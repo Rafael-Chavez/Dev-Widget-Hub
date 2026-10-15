@@ -4,7 +4,12 @@ import './LogoTickerPage.css';
 
 interface Logo {
   id: string;
-  url: string;
+  type: 'image' | 'text';
+  url?: string;
+  text?: string;
+  textColor?: string;
+  fontSize?: number;
+  fontWeight?: string;
   link?: string;
 }
 
@@ -64,12 +69,12 @@ const LogoTickerPage: React.FC = () => {
   const applyTemplate = (templateId: string) => {
     if (templateId === 'colorful') {
       const defaultLogos: Logo[] = [
-        { id: '1', url: createPlaceholderLogo('LOGO 1', '#3498db') },
-        { id: '2', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
-        { id: '3', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
-        { id: '4', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
-        { id: '5', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
-        { id: '6', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
+        { id: '1', type: 'image', url: createPlaceholderLogo('LOGO 1', '#3498db') },
+        { id: '2', type: 'image', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
+        { id: '3', type: 'image', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
+        { id: '4', type: 'image', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
+        { id: '5', type: 'image', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
+        { id: '6', type: 'image', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
       ];
       setLogos(defaultLogos);
       setSettings({
@@ -90,11 +95,11 @@ const LogoTickerPage: React.FC = () => {
       });
     } else if (templateId === 'gradient') {
       const gradientLogos: Logo[] = [
-        { id: '1', url: createPlaceholderLogo('BRAND 1', '#ffffff') },
-        { id: '2', url: createPlaceholderLogo('BRAND 2', '#ffffff') },
-        { id: '3', url: createPlaceholderLogo('BRAND 3', '#ffffff') },
-        { id: '4', url: createPlaceholderLogo('BRAND 4', '#ffffff') },
-        { id: '5', url: createPlaceholderLogo('BRAND 5', '#ffffff') }
+        { id: '1', type: 'image', url: createPlaceholderLogo('BRAND 1', '#ffffff') },
+        { id: '2', type: 'image', url: createPlaceholderLogo('BRAND 2', '#ffffff') },
+        { id: '3', type: 'image', url: createPlaceholderLogo('BRAND 3', '#ffffff') },
+        { id: '4', type: 'image', url: createPlaceholderLogo('BRAND 4', '#ffffff') },
+        { id: '5', type: 'image', url: createPlaceholderLogo('BRAND 5', '#ffffff') }
       ];
       setLogos(gradientLogos);
       setSettings({
@@ -115,12 +120,12 @@ const LogoTickerPage: React.FC = () => {
       });
     } else if (templateId === 'dark') {
       const darkLogos: Logo[] = [
-        { id: '1', url: createPlaceholderLogo('TECH', '#10b981') },
-        { id: '2', url: createPlaceholderLogo('START', '#3b82f6') },
-        { id: '3', url: createPlaceholderLogo('INNOV', '#8b5cf6') },
-        { id: '4', url: createPlaceholderLogo('CLOUD', '#06b6d4') },
-        { id: '5', url: createPlaceholderLogo('AI PRO', '#f59e0b') },
-        { id: '6', url: createPlaceholderLogo('CODE', '#ec4899') }
+        { id: '1', type: 'image', url: createPlaceholderLogo('TECH', '#10b981') },
+        { id: '2', type: 'image', url: createPlaceholderLogo('START', '#3b82f6') },
+        { id: '3', type: 'image', url: createPlaceholderLogo('INNOV', '#8b5cf6') },
+        { id: '4', type: 'image', url: createPlaceholderLogo('CLOUD', '#06b6d4') },
+        { id: '5', type: 'image', url: createPlaceholderLogo('AI PRO', '#f59e0b') },
+        { id: '6', type: 'image', url: createPlaceholderLogo('CODE', '#ec4899') }
       ];
       setLogos(darkLogos);
       setSettings({
@@ -141,10 +146,10 @@ const LogoTickerPage: React.FC = () => {
       });
     } else if (templateId === 'minimal') {
       const minimalLogos: Logo[] = [
-        { id: '1', url: createPlaceholderLogo('BRAND', '#333333') },
-        { id: '2', url: createPlaceholderLogo('STUDIO', '#333333') },
-        { id: '3', url: createPlaceholderLogo('AGENCY', '#333333') },
-        { id: '4', url: createPlaceholderLogo('DESIGN', '#333333') }
+        { id: '1', type: 'image', url: createPlaceholderLogo('BRAND', '#333333') },
+        { id: '2', type: 'image', url: createPlaceholderLogo('STUDIO', '#333333') },
+        { id: '3', type: 'image', url: createPlaceholderLogo('AGENCY', '#333333') },
+        { id: '4', type: 'image', url: createPlaceholderLogo('DESIGN', '#333333') }
       ];
       setLogos(minimalLogos);
       setSettings({
@@ -171,12 +176,12 @@ const LogoTickerPage: React.FC = () => {
     // Load default logos only if not showing templates
     if (!showTemplates && logos.length === 0) {
       const defaultLogos: Logo[] = [
-        { id: '1', url: createPlaceholderLogo('LOGO 1', '#3498db') },
-        { id: '2', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
-        { id: '3', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
-        { id: '4', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
-        { id: '5', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
-        { id: '6', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
+        { id: '1', type: 'image', url: createPlaceholderLogo('LOGO 1', '#3498db') },
+        { id: '2', type: 'image', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
+        { id: '3', type: 'image', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
+        { id: '4', type: 'image', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
+        { id: '5', type: 'image', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
+        { id: '6', type: 'image', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
       ];
       setLogos(defaultLogos);
     }
@@ -211,6 +216,7 @@ const LogoTickerPage: React.FC = () => {
         reader.onload = (event) => {
           const newLogo: Logo = {
             id: Date.now().toString() + Math.random(),
+            type: 'image',
             url: event.target?.result as string
           };
           setLogos(prev => [...prev, newLogo]);
@@ -218,6 +224,24 @@ const LogoTickerPage: React.FC = () => {
         reader.readAsDataURL(file);
       }
     });
+  };
+
+  const addTextItem = () => {
+    const newTextItem: Logo = {
+      id: Date.now().toString() + Math.random(),
+      type: 'text',
+      text: 'Sample Text',
+      textColor: '#000000',
+      fontSize: 24,
+      fontWeight: 'bold'
+    };
+    setLogos(prev => [...prev, newTextItem]);
+  };
+
+  const updateTextItem = (id: string, field: string, value: string | number) => {
+    setLogos(prev => prev.map(logo =>
+      logo.id === id ? { ...logo, [field]: value } : logo
+    ));
   };
 
   const removeLogo = (id: string) => {
@@ -233,12 +257,12 @@ const LogoTickerPage: React.FC = () => {
   const resetToDefaults = () => {
     if (window.confirm('Reset to default logos and settings?')) {
       const defaultLogos: Logo[] = [
-        { id: '1', url: createPlaceholderLogo('LOGO 1', '#3498db') },
-        { id: '2', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
-        { id: '3', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
-        { id: '4', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
-        { id: '5', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
-        { id: '6', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
+        { id: '1', type: 'image', url: createPlaceholderLogo('LOGO 1', '#3498db') },
+        { id: '2', type: 'image', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
+        { id: '3', type: 'image', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
+        { id: '4', type: 'image', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
+        { id: '5', type: 'image', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
+        { id: '6', type: 'image', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
       ];
       setLogos(defaultLogos);
       setSettings({
@@ -262,7 +286,6 @@ const LogoTickerPage: React.FC = () => {
 
   const generateEmbedCode = (): string => {
     const cornerRadius = settings.cornerStyle === 'custom' ? settings.cornerRadius : settings.cornerStyle;
-    const logoData = logos.map(logo => ({ url: logo.url, link: logo.link || '' }));
     const background = settings.bgType === 'gradient'
       ? `linear-gradient(${settings.gradientDirection}deg, ${settings.gradientColor1}, ${settings.gradientColor2})`
       : settings.bgColor;
@@ -270,18 +293,25 @@ const LogoTickerPage: React.FC = () => {
     const filterStyle = settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none';
     const targetAttr = settings.openInNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
 
-    // Generate logo HTML (duplicated for infinite scroll)
-    const logosHtml = [...logoData, ...logoData].map(logo => {
-      const imgTag = `<img src="${logo.url}" alt="Logo" style="height: ${settings.logoSize}px; width: auto; object-fit: contain; margin-right: ${settings.spacing}px; filter: ${filterStyle}; transition: all 0.3s;${logo.link ? ' cursor: pointer;' : ''}">`;
-      return logo.link
-        ? `<a href="${logo.link}"${targetAttr} style="display: inline-block; text-decoration: none;">${imgTag}</a>`
-        : `<div style="display: inline-block;">${imgTag}</div>`;
+    // Generate items HTML (duplicated for infinite scroll)
+    const itemsHtml = [...logos, ...logos].map(logo => {
+      if (logo.type === 'image') {
+        const imgTag = `<img src="${logo.url}" alt="Logo" style="height: ${settings.logoSize}px; width: auto; object-fit: contain; margin-right: ${settings.spacing}px; filter: ${filterStyle}; transition: all 0.3s;${logo.link ? ' cursor: pointer;' : ''}">`;
+        return logo.link
+          ? `<a href="${logo.link}"${targetAttr} style="display: inline-block; text-decoration: none;">${imgTag}</a>`
+          : `<div style="display: inline-block;">${imgTag}</div>`;
+      } else {
+        const textTag = `<span style="font-size: ${logo.fontSize}px; font-weight: ${logo.fontWeight}; color: ${logo.textColor}; white-space: nowrap; display: inline-flex; align-items: center; height: ${settings.logoSize}px; margin-right: ${settings.spacing}px;${logo.link ? ' cursor: pointer;' : ''}">${logo.text}</span>`;
+        return logo.link
+          ? `<a href="${logo.link}"${targetAttr} style="display: inline-block; text-decoration: none;">${textTag}</a>`
+          : `<div style="display: inline-block;">${textTag}</div>`;
+      }
     }).join('');
 
     return `<!-- Logo Ticker Widget -->
 <div id="logo-ticker-container" style="background: ${background}; border-radius: ${cornerRadius}px; overflow: hidden; position: relative; width: 100%;">
   <div id="logo-ticker-track" style="display: flex; width: max-content; animation: ticker-scroll ${settings.speed}s linear infinite; padding: 40px 0;" onmouseenter="this.style.animationPlayState='paused'" onmouseleave="this.style.animationPlayState='running'">
-    ${logosHtml}
+    ${itemsHtml}
   </div>
 </div>
 <style>
@@ -290,7 +320,7 @@ const LogoTickerPage: React.FC = () => {
     100% { transform: translateX(-50%); }
   }
   @media (max-width: 768px) {
-    #logo-ticker-container img {
+    #logo-ticker-container img, #logo-ticker-container span {
       height: ${settings.logoSizeMobile}px !important;
       margin-right: ${settings.spacingMobile}px !important;
     }
@@ -494,9 +524,14 @@ const LogoTickerPage: React.FC = () => {
                 </div>
               </div>
 
-              <button className="add-logo-btn" onClick={() => document.getElementById('fileInput')?.click()}>
-                <span>+ Add Logo</span>
-              </button>
+              <div style={{ display: 'flex', gap: '10px', marginBottom: '20px' }}>
+                <button className="add-logo-btn" style={{ flex: 1 }} onClick={() => document.getElementById('fileInput')?.click()}>
+                  <span>+ Add Image</span>
+                </button>
+                <button className="add-logo-btn" style={{ flex: 1 }} onClick={addTextItem}>
+                  <span>+ Add Text</span>
+                </button>
+              </div>
               <input
                 type="file"
                 id="fileInput"
@@ -507,22 +542,87 @@ const LogoTickerPage: React.FC = () => {
               />
 
               <div className="content-section">
-                <h3 className="section-title">Your Logos</h3>
+                <h3 className="section-title">Your Items</h3>
                 <div className="logo-grid">
                   {logos.length === 0 ? (
-                    <div className="empty-state"><p>No logos added yet</p></div>
+                    <div className="empty-state"><p>No items added yet</p></div>
                   ) : (
                     logos.map(logo => (
                       <div key={logo.id} className="logo-grid-item">
-                        <img src={logo.url} alt="Logo" />
-                        <button className="remove-logo" onClick={() => removeLogo(logo.id)}>×</button>
-                        <input
-                          type="url"
-                          className="logo-link-input"
-                          placeholder="Add link (optional)"
-                          value={logo.link || ''}
-                          onChange={(e) => updateLogoLink(logo.id, e.target.value)}
-                        />
+                        {logo.type === 'image' ? (
+                          <>
+                            <img src={logo.url} alt="Logo" />
+                            <button className="remove-logo" onClick={() => removeLogo(logo.id)}>×</button>
+                            <input
+                              type="url"
+                              className="logo-link-input"
+                              placeholder="Add link (optional)"
+                              value={logo.link || ''}
+                              onChange={(e) => updateLogoLink(logo.id, e.target.value)}
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <div style={{
+                              width: '100%',
+                              height: '80px',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              backgroundColor: '#f5f5f5',
+                              borderRadius: '8px',
+                              fontSize: logo.fontSize + 'px',
+                              fontWeight: logo.fontWeight,
+                              color: logo.textColor,
+                              padding: '10px'
+                            }}>
+                              {logo.text}
+                            </div>
+                            <button className="remove-logo" onClick={() => removeLogo(logo.id)}>×</button>
+                            <input
+                              type="text"
+                              className="logo-link-input"
+                              placeholder="Text content"
+                              value={logo.text || ''}
+                              onChange={(e) => updateTextItem(logo.id, 'text', e.target.value)}
+                              style={{ marginBottom: '5px' }}
+                            />
+                            <div style={{ display: 'flex', gap: '5px', marginBottom: '5px' }}>
+                              <input
+                                type="color"
+                                value={logo.textColor || '#000000'}
+                                onChange={(e) => updateTextItem(logo.id, 'textColor', e.target.value)}
+                                title="Text Color"
+                                style={{ width: '50px', height: '30px', cursor: 'pointer' }}
+                              />
+                              <input
+                                type="number"
+                                placeholder="Size"
+                                value={logo.fontSize || 24}
+                                onChange={(e) => updateTextItem(logo.id, 'fontSize', parseInt(e.target.value))}
+                                style={{ width: '60px', padding: '5px' }}
+                                min="12"
+                                max="72"
+                              />
+                              <select
+                                value={logo.fontWeight || 'bold'}
+                                onChange={(e) => updateTextItem(logo.id, 'fontWeight', e.target.value)}
+                                style={{ flex: 1, padding: '5px' }}
+                              >
+                                <option value="normal">Normal</option>
+                                <option value="bold">Bold</option>
+                                <option value="900">Black</option>
+                              </select>
+                            </div>
+                            <input
+                              type="url"
+                              className="logo-link-input"
+                              placeholder="Add link (optional)"
+                              value={logo.link || ''}
+                              onChange={(e) => updateLogoLink(logo.id, e.target.value)}
+                            />
+                          </>
+                        )}
                       </div>
                     ))
                   )}
@@ -868,32 +968,70 @@ const LogoTickerPage: React.FC = () => {
                     className="ticker-item"
                     style={{marginRight: `${settings.spacing}px`}}
                   >
-                    {logo.link ? (
-                      <a
-                        href={logo.link}
-                        target={settings.openInNewTab ? "_blank" : "_self"}
-                        rel={settings.openInNewTab ? "noopener noreferrer" : undefined}
-                        style={{ display: 'inline-block', textDecoration: 'none' }}
-                      >
+                    {logo.type === 'image' ? (
+                      logo.link ? (
+                        <a
+                          href={logo.link}
+                          target={settings.openInNewTab ? "_blank" : "_self"}
+                          rel={settings.openInNewTab ? "noopener noreferrer" : undefined}
+                          style={{ display: 'inline-block', textDecoration: 'none' }}
+                        >
+                          <img
+                            src={logo.url}
+                            alt="Logo"
+                            style={{
+                              height: `${settings.logoSize}px`,
+                              filter: settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none',
+                              cursor: 'pointer'
+                            }}
+                          />
+                        </a>
+                      ) : (
                         <img
                           src={logo.url}
                           alt="Logo"
                           style={{
                             height: `${settings.logoSize}px`,
-                            filter: settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none',
-                            cursor: 'pointer'
+                            filter: settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none'
                           }}
                         />
-                      </a>
+                      )
                     ) : (
-                      <img
-                        src={logo.url}
-                        alt="Logo"
-                        style={{
+                      logo.link ? (
+                        <a
+                          href={logo.link}
+                          target={settings.openInNewTab ? "_blank" : "_self"}
+                          rel={settings.openInNewTab ? "noopener noreferrer" : undefined}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            height: `${settings.logoSize}px`,
+                            textDecoration: 'none',
+                            cursor: 'pointer'
+                          }}
+                        >
+                          <span style={{
+                            fontSize: `${logo.fontSize}px`,
+                            fontWeight: logo.fontWeight,
+                            color: logo.textColor,
+                            whiteSpace: 'nowrap'
+                          }}>
+                            {logo.text}
+                          </span>
+                        </a>
+                      ) : (
+                        <span style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
                           height: `${settings.logoSize}px`,
-                          filter: settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none'
-                        }}
-                      />
+                          fontSize: `${logo.fontSize}px`,
+                          fontWeight: logo.fontWeight,
+                          color: logo.textColor,
+                          whiteSpace: 'nowrap'
+                        }}>
+                          {logo.text}
+                        </span>
+                      )
                     )}
                   </div>
                 ))}

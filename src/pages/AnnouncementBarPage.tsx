@@ -403,6 +403,16 @@ const AnnouncementBarPage: React.FC = () => {
                     <option value="image">Background Image</option>
                   </select>
 
+                  {settings.bgType === 'solid' && (
+                    <input
+                      type="color"
+                      className="w-full h-10 rounded-xl border-slate-200 cursor-pointer"
+                      value={settings.bgColor}
+                      onChange={(e) => setSettings({...settings, bgColor: e.target.value})}
+                      title="Background Color"
+                    />
+                  )}
+
                   {settings.bgType === 'gradient' && (
                     <div className="grid grid-cols-2 gap-2">
                       <input
@@ -632,7 +642,7 @@ const AnnouncementBarPage: React.FC = () => {
                 <div className="relative h-full overflow-y-auto">
                   {isVisible && (
                     <div
-                      className="py-3 px-6 flex items-center justify-center gap-3 relative"
+                      className="w-full py-3 px-6 flex items-center justify-center gap-3 relative"
                       style={{
                         background: settings.bgType === 'gradient'
                           ? `linear-gradient(135deg, ${settings.bgGradientStart}, ${settings.bgGradientEnd})`
