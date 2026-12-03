@@ -1,4 +1,7 @@
-import { createPopupEmbed, createPopupPreview, isPopupSelector, popupPresets, popupUrl } from './popupEmbed';
+import {
+  createPopupEmbed, createPopupPreview, describePopupRules, isPopupSelector,
+  parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
+} from './popupEmbed';
 
 function parse(source: string): Document {
   return new DOMParser().parseFromString(source, 'text/html');
@@ -46,4 +49,46 @@ test('keeps user-supplied labels as text and validates destinations and selector
   expect(popupUrl('mailto:hello@example.com')).toBe('');
   expect(isPopupSelector('[data-popup-trigger]')).toBe(true);
   expect(isPopupSelector('[')).toBe(false);
+});
+
+test('parses exact paths and section wildcards and rejects unsupported formats', () => {
+  const { rules, invalid } = parsePopupPageRules(
+    ' /products/*\n/checkout/\n/checkout\n/*\n\nhttps://example.com/cart\n//example.com\n/cart?view=1\n/shop/*/sale',
+  );
+
+  expect(rules).toEqual([
+    { path: '/products', descendants: true },
+    { path: '/checkout', descendants: false },
+    { path: '/', descendants: true },
+  ]);
+  expect(invalid).toEqual(['https://example.com/cart', '//example.com', '/cart?view=1', '/shop/*/sale']);
+  expect(parsePopupPagePath('/résumé/')).toBe('/r%C3%A9sum%C3%A9');
+  expect(parsePopupPagePath('/products/*')).toBeNull();
+});
+
+test('summarizes the display rules and sends them to the preview and embed', () => {
+  const settings = {
+    ...popupPresets.coupon,
+    includePages: '/products/*',
+    excludePages: '/products/checkout',
+    dismissalCooldownDays: 7,
+  };
+  const include = parsePopupPageRules(settings.includePages).rules;
+  const exclude = parsePopupPageRules(settings.excludePages).rules;
+  expect(describePopupRules(include, exclude, 7, true)).toBe(
+    'Show on /products/*. Skip /products/checkout. After dismissal, wait 7 days in this browser. Show at most once per tab session.',
+  );
+  expect(describePopupRules([], [], 0, false)).toBe('Show on all pages. No cooldown after dismissal.');
+  expect([0, 1, 365, 366, -1, 1.5, NaN].map(validPopupCooldown)).toEqual([
+    true, true, true, false, false, false, false,
+  ]);
+
+  const getConfig = (html: string) => JSON.parse(parse(html).querySelector('script[type="application/json"]')!.textContent!);
+  expect(getConfig(createPopupEmbed(settings))).toMatchObject({
+    includePages: include,
+    excludePages: exclude,
+    dismissalCooldownDays: 7,
+  });
+  expect(getConfig(createPopupPreview(settings, true, '/products/demo/')).previewPath).toBe('/products/demo');
+  expect(getConfig(createPopupPreview(settings, false)).previewPath).toBeUndefined();
 });
