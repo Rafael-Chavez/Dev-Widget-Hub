@@ -1,9 +1,43 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import App from './App';
 
-test('renders learn react link', () => {
+test('shows the FAQ demo, widget previews, and the existing catalog links', () => {
   render(<App />);
-  const linkElement = screen.getByText(/learn react/i);
-  expect(linkElement).toBeInTheDocument();
+
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/build a widget/i);
+  expect(screen.getByText('Can I match my brand?').closest('details')).toHaveAttribute('open');
+  expect(screen.getByText('How do I add a widget to my site?').closest('details')).not.toHaveAttribute('open');
+
+  const library = within(screen.getByRole('region', { name: 'Widget library' }));
+  expect(library.getAllByRole('listitem')).toHaveLength(12);
+  expect(library.getByRole('link', { name: 'Customize Pricing Table' })).toHaveAttribute('href', '/pricing-table');
+  expect(library.getByRole('link', { name: 'Browse email templates' })).toHaveAttribute('href', '/email-templates');
+  expect(library.queryByRole('link', { name: /Instagram Feed/ })).not.toBeInTheDocument();
+  expect(library.getAllByText('Coming soon')).toHaveLength(2);
+});
+
+test('combines category filters and search, and resets empty results', () => {
+  render(<App />);
+
+  const library = within(screen.getByRole('region', { name: 'Widget library' }));
+  const search = library.getByRole('searchbox');
+  fireEvent.click(library.getByRole('button', { name: 'Email templates' }));
+  expect(library.getByRole('status')).toHaveTextContent('1 result');
+  expect(library.getByRole('heading', { name: 'Email Templates' })).toBeInTheDocument();
+
+  fireEvent.change(search, { target: { value: ' countdown ' } });
+  expect(library.getByRole('status')).toHaveTextContent('0 results');
+  expect(library.getByRole('heading', { name: 'No matches' })).toBeInTheDocument();
+
+  fireEvent.click(library.getByRole('button', { name: 'Website widgets' }));
+  expect(library.getByRole('status')).toHaveTextContent('1 result');
+  expect(library.getByRole('link', { name: 'Customize Countdown Timer +' })).toHaveAttribute('href', '/countdown-timer');
+
+  fireEvent.change(search, { target: { value: 'no matching widget' } });
+  fireEvent.click(library.getByRole('button', { name: 'Clear filters' }));
+  expect(search).toHaveValue('');
+  expect(search).toHaveFocus();
+  expect(library.getByRole('button', { name: 'All', pressed: true })).toBeInTheDocument();
+  expect(library.getByRole('status')).toHaveTextContent('12 results');
 });
