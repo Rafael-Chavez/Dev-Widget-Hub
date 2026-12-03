@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  createPopupEmbed, createPopupPreview, isPopupSelector, popupPresets, popupUrl,
+  createPopupEmbed, createPopupPreview, describePopupRules, isPopupSelector,
+  parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
   PopupAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger,
 } from './popupEmbed';
 import './PopupWidgetPage.css';
@@ -35,9 +36,14 @@ function PopupWidgetPage() {
   const [section, setSection] = useState<EditorSection>('content');
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [test, setTest] = useState(false);
+  const [testPath, setTestPath] = useState('/');
   const [showCode, setShowCode] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
-  const preview = useMemo(() => createPopupPreview(settings, test), [settings, test]);
+  const preview = useMemo(() => createPopupPreview(settings, test, testPath), [settings, test, testPath]);
+  const include = parsePopupPageRules(settings.includePages);
+  const exclude = parsePopupPageRules(settings.excludePages);
+  const pathError = 'Use paths that start with / and put any wildcard at the end, such as /products/*.';
+  const invalidTestPath = test && parsePopupPagePath(testPath) === null;
   const errors = {
     title: !settings.title.trim() ? 'Add a headline for the popup.' : '',
     image: settings.imageUrl.trim() && !popupUrl(settings.imageUrl) ? 'Enter an HTTP(S) or relative image URL.' : '',
@@ -49,8 +55,15 @@ function PopupWidgetPage() {
       ? 'Enter a valid CSS selector to identify the button on your site.' : '',
     delay: settings.trigger === 'delay' && !(settings.delaySeconds >= 1 && settings.delaySeconds <= 120)
       ? 'Enter a delay between 1 and 120 seconds.' : '',
+    include: include.invalid.length ? 'Include rules: ' + pathError : '',
+    exclude: exclude.invalid.length ? 'Exclude rules: ' + pathError : '',
+    cooldown: validPopupCooldown(settings.dismissalCooldownDays) ? '' : 'Enter a whole number from 0 to 365 days.',
   };
   const exportError = Object.values(errors).find(Boolean);
+  const rulesError = errors.include || errors.exclude || errors.cooldown;
+  const rulesSummary = rulesError ? 'Fix the highlighted display rules to see the summary.' : describePopupRules(
+    include.rules, exclude.rules, settings.dismissalCooldownDays, settings.oncePerSession,
+  );
 
   function update<Key extends keyof PopupSettings>(key: Key, value: PopupSettings[Key]) {
     setDrafts((current) => ({ ...current, [preset]: { ...current[preset], [key]: value } }));
@@ -263,6 +276,40 @@ function PopupWidgetPage() {
                       onChange={(event) => update('oncePerSession', event.target.checked)} />
                     Show once per browser tab session
                   </label>
+                  <fieldset className="popup-display-rules" aria-describedby="popup-path-hint">
+                    <legend>Display rules</legend>
+                    <p className="popup-hint" id="popup-path-hint">
+                      Enter one path per line. Use /products/* for a section and its subpages. Exclusions take priority.
+                    </p>
+                    <label>
+                      <span id="popup-include-label">Include pages</span>
+                      <textarea rows={2} placeholder="/products/*" value={settings.includePages}
+                        onChange={(event) => update('includePages', event.target.value)} aria-labelledby="popup-include-label"
+                        aria-invalid={Boolean(errors.include)} aria-describedby={errors.include ? 'popup-include-error' : 'popup-include-hint'} />
+                      <small id="popup-include-hint">Leave blank to include all pages.</small>
+                      {errors.include && <small id="popup-include-error">{pathError}</small>}
+                    </label>
+                    <label>
+                      <span id="popup-exclude-label">Exclude pages</span>
+                      <textarea rows={2} placeholder="/checkout" value={settings.excludePages}
+                        onChange={(event) => update('excludePages', event.target.value)} aria-labelledby="popup-exclude-label"
+                        aria-invalid={Boolean(errors.exclude)} aria-describedby={errors.exclude ? 'popup-exclude-error' : undefined} />
+                      {errors.exclude && <small id="popup-exclude-error">{pathError}</small>}
+                    </label>
+                    <label>
+                      <span id="popup-cooldown-label">Dismissal cooldown (days)</span>
+                      <input type="number" min="0" max="365" step="1" aria-labelledby="popup-cooldown-label"
+                        value={Number.isNaN(settings.dismissalCooldownDays) ? '' : settings.dismissalCooldownDays}
+                        onChange={(event) => update('dismissalCooldownDays', event.target.valueAsNumber)}
+                        aria-invalid={Boolean(errors.cooldown)} aria-describedby={errors.cooldown ? 'popup-cooldown-error' : 'popup-cooldown-hint'} />
+                      <small id="popup-cooldown-hint">Use 0 to turn the cooldown off.</small>
+                      {errors.cooldown && <small id="popup-cooldown-error">{errors.cooldown}</small>}
+                    </label>
+                    <div className="popup-rules-summary">
+                      <h3>Rules summary</h3>
+                      <p>{rulesSummary}</p>
+                    </div>
+                  </fieldset>
                 </>
               )}
             </div>
@@ -283,8 +330,16 @@ function PopupWidgetPage() {
             </div>
           </div>
           <p className="popup-preview-hint">
-            {test ? 'Test when the popup opens and how it closes. Links show their destination here.' : 'The preview uses the same popup as the exported code.'}
+            {test ? 'Test where and when the popup opens. Links show their destination here.' : 'The preview uses the same popup as the exported code.'}
           </p>
+          {test && (
+            <label className="popup-test-path">
+              <span id="popup-test-path-label">Test page path</span>
+              <input value={testPath} onChange={(event) => setTestPath(event.target.value)} aria-labelledby="popup-test-path-label"
+                aria-invalid={invalidTestPath} aria-describedby={invalidTestPath ? 'popup-test-path-error' : undefined} />
+              {invalidTestPath && <small id="popup-test-path-error">Enter a page path such as /products/demo.</small>}
+            </label>
+          )}
           <div className="popup-frame-stage">
             <iframe className={'popup-frame popup-frame-' + device} title="Popup preview"
               sandbox="allow-scripts" allow="clipboard-write *" srcDoc={preview} />

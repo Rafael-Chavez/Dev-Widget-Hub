@@ -126,7 +126,7 @@
 .popup-tabs button { flex: 1; }
 .popup-tabs button[aria-pressed="true"], .popup-device-switch button[aria-pressed="true"] { background: #fff; color: var(--popup-accent); }
 
-.popup-fields label, .popup-export label {
+.popup-fields label, .popup-export label, .popup-test-path {
   display: grid;
   gap: 4px;
   min-width: 0;
@@ -167,6 +167,21 @@
 .popup-preview-header { justify-content: space-between; }
 .popup-preview h2 { font-size: 1.45rem; font-weight: 730; letter-spacing: -.04em; }
 .popup-preview-hint { margin-block: 8px; }
+
+.popup-display-rules {
+  display: grid;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--popup-border);
+  border-radius: 9px;
+}
+
+.popup-display-rules legend { margin: 0; padding-inline: 4px; }
+.popup-rules-summary { padding: 9px; border-radius: 7px; background: var(--popup-tint); overflow-wrap: anywhere; }
+.popup-rules-summary h3 { font-size: .85rem; font-weight: 700; }
+.popup-rules-summary p { margin-top: 4px; color: var(--popup-muted); font-size: .8rem; }
+.popup-test-path { max-width: 22rem; margin-block: 8px; }
+.popup-test-path small { color: #9f263c; font-size: .78rem; }
 
 .popup-frame-stage {
   display: grid;

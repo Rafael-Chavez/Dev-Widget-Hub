@@ -30,6 +30,9 @@ export interface PopupSettings {
   delaySeconds: number;
   clickSelector: string;
   oncePerSession: boolean;
+  includePages: string;
+  excludePages: string;
+  dismissalCooldownDays: number;
 }
 
 const base: PopupSettings = {
@@ -59,6 +62,9 @@ const base: PopupSettings = {
   delaySeconds: 6,
   clickSelector: '[data-popup-trigger]',
   oncePerSession: true,
+  includePages: '',
+  excludePages: '',
+  dismissalCooldownDays: 0,
 };
 
 export const popupPresets: Record<PopupPreset, PopupSettings> = {
@@ -99,6 +105,51 @@ export function isPopupSelector(value: string): boolean {
   } catch {
     return false;
   }
+}
+
+interface PopupPageRule {
+  path: string;
+  descendants: boolean;
+}
+
+export function parsePopupPagePath(input: string): string | null {
+  const path = input.trim();
+  if (!path.startsWith('/') || path.startsWith('//') || /[?#*\\\s]/.test(path)) return null;
+  return new URL(path, 'https://example.com').pathname.replace(/\/+$/, '') || '/';
+}
+
+export function parsePopupPageRules(input: string): { rules: PopupPageRule[]; invalid: string[] } {
+  const rules: PopupPageRule[] = [];
+  const invalid: string[] = [];
+  const lines = input.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+
+  for (const value of lines) {
+    const descendants = value.endsWith('/*');
+    const path = parsePopupPagePath(descendants ? value.slice(0, -1) : value);
+    if (path === null) invalid.push(value);
+    else if (!rules.some((rule) => rule.path === path && rule.descendants === descendants)) {
+      rules.push({ path, descendants });
+    }
+  }
+  return { rules, invalid };
+}
+
+export function validPopupCooldown(days: number): boolean {
+  return Number.isInteger(days) && days >= 0 && days <= 365;
+}
+
+export function describePopupRules(
+  include: PopupPageRule[], exclude: PopupPageRule[], cooldownDays: number, oncePerSession: boolean,
+): string {
+  const list = (rules: PopupPageRule[]) => rules.map(({ path, descendants }) => (
+    descendants ? (path === '/' ? '/*' : path + '/*') : path
+  )).join(', ');
+  const pages = include.length ? 'Show on ' + list(include) : 'Show on all pages';
+  const exclusions = exclude.length ? ' Skip ' + list(exclude) + '.' : '';
+  const cooldown = cooldownDays
+    ? ' After dismissal, wait ' + cooldownDays + (cooldownDays === 1 ? ' day' : ' days') + ' in this browser.'
+    : ' No cooldown after dismissal.';
+  return pages + '.' + exclusions + cooldown + (oncePerSession ? ' Show at most once per tab session.' : '');
 }
 
 function escapeHtml(value: string): string {
@@ -184,6 +235,10 @@ const popupRuntime = `
   const status = root.querySelector('.dsp-status');
   const mode = root.dataset.mode;
   const storageKey = 'decostudio-popup:' + config.campaign;
+  const dismissalKey = storageKey + ':dismissed';
+  const cooldownMs = config.dismissalCooldownDays * 86400000;
+  const ruleStatus = mode === 'behavior' ? document.querySelector('[data-dsp-rule-status]') : null;
+  let lastDismissed = 0;
   let shown = false;
   let opener;
 
@@ -192,8 +247,33 @@ const popupRuntime = `
     catch { return false; }
   }
 
+  function cooldownIsActive() {
+    if (!cooldownMs) return false;
+    let stored = 0;
+    if (mode === 'embed') {
+      try { stored = Number(localStorage.getItem(dismissalKey)) || 0; }
+      catch { /* The current page still remembers the dismissal. */ }
+    }
+    const latest = Math.max(lastDismissed, stored);
+    return latest > 0 && Date.now() - latest < cooldownMs;
+  }
+
+  function blockedReason() {
+    const pathname = mode === 'embed' ? location.pathname.replace(new RegExp('/+$'), '') || '/' : config.previewPath;
+    const matches = ({ path, descendants }) => pathname === path
+      || (descendants && (path === '/' || pathname.startsWith(path + '/')));
+    if (!pathname || config.excludePages.some(matches)) return 'The popup is excluded on this page.';
+    if (config.includePages.length && !config.includePages.some(matches)) return 'This page is outside the include rules.';
+    if (cooldownIsActive()) return 'The dismissal cooldown is active.';
+    if (config.oncePerSession && (shown || seenInSession())) return 'This popup already opened in this tab session.';
+    return '';
+  }
+
   function openPopup(force = false) {
-    if (dialog.open || (!force && config.oncePerSession && (shown || seenInSession()))) return;
+    if (dialog.open) return;
+    const reason = force ? '' : blockedReason();
+    if (ruleStatus) ruleStatus.textContent = reason;
+    if (reason) return;
     if (!force && shown && config.trigger !== 'click') return;
 
     opener = document.activeElement;
@@ -208,12 +288,28 @@ const popupRuntime = `
     }
   }
 
+  function dismissPopup() {
+    if (cooldownMs && mode !== 'appearance') {
+      lastDismissed = Date.now();
+      if (mode === 'embed') {
+        try { localStorage.setItem(dismissalKey, String(lastDismissed)); }
+        catch { /* The current page still remembers the dismissal. */ }
+      }
+    }
+    dialog.close();
+  }
+
+  dialog.addEventListener('cancel', event => {
+    event.preventDefault();
+    dismissPopup();
+  });
+
   dialog.addEventListener('close', () => {
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   });
 
   dialog.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && !config.modal) dialog.close();
+    if (event.key === 'Escape' && !config.modal) dismissPopup();
   });
 
   dialog.addEventListener('click', async event => {
@@ -223,14 +319,14 @@ const popupRuntime = `
       if (event.target === dialog && config.modal) {
         const rect = dialog.getBoundingClientRect();
         if (event.clientX < rect.left || event.clientX > rect.right
-          || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+          || event.clientY < rect.top || event.clientY > rect.bottom) dismissPopup();
       }
       return;
     }
 
     switch (target.dataset.dspAction) {
       case 'dismiss':
-        dialog.close();
+        dismissPopup();
         break;
       case 'link':
         if (mode !== 'embed') {
@@ -282,7 +378,7 @@ const popupRuntime = `
 })();
 `;
 
-export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'embed'): string {
+export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'embed', previewPath = '/'): string {
   const title = settings.title.trim();
   const picture = popupUrl(settings.imageUrl);
   const label = settings.buttonLabel.trim();
@@ -298,6 +394,10 @@ export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'emb
     delaySeconds: numberInRange(settings.delaySeconds, 1, 120, base.delaySeconds),
     clickSelector: settings.clickSelector.trim(),
     oncePerSession: settings.oncePerSession,
+    includePages: parsePopupPageRules(settings.includePages).rules,
+    excludePages: parsePopupPageRules(settings.excludePages).rules,
+    dismissalCooldownDays: validPopupCooldown(settings.dismissalCooldownDays) ? settings.dismissalCooldownDays : 0,
+    previewPath: mode === 'behavior' ? parsePopupPagePath(previewPath) : undefined,
     coupon,
   }).replace(/</g, '\\u003c');
   const styles = [
@@ -347,7 +447,7 @@ export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'emb
 <script>${popupRuntime}</script>`;
 }
 
-export function createPopupPreview(settings: PopupSettings, test: boolean): string {
+export function createPopupPreview(settings: PopupSettings, test: boolean, path = '/'): string {
   const labels = { delay: 'Show popup now', click: 'Click to open popup', exit: 'Simulate desktop exit intent' };
   return `<!doctype html>
 <html lang="en">
@@ -368,7 +468,8 @@ export function createPopupPreview(settings: PopupSettings, test: boolean): stri
   <h1>Find something you love.</h1>
   <p>This page simulates a site with your popup installed.</p>
   ${!test || settings.trigger !== 'delay' ? `<button type="button" data-dsp-test>${test ? labels[settings.trigger] : 'Show preview again'}</button>` : ''}
+  ${test ? '<p role="status" data-dsp-rule-status></p>' : ''}
 </main>
-${createPopupEmbed(settings, test ? 'behavior' : 'appearance')}
+${createPopupEmbed(settings, test ? 'behavior' : 'appearance', path)}
 </html>`;
 }
