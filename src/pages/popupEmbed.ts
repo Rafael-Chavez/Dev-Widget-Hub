@@ -1,0 +1,374 @@
+export type PopupPreset = 'coupon' | 'announcement';
+export type PopupLayout = 'modal' | 'left-pane' | 'right-pane' | 'sticky-bar';
+export type PopupTrigger = 'delay' | 'click' | 'exit';
+export type PopupAction = 'copy' | 'link' | 'dismiss';
+
+export interface PopupSettings {
+  title: string;
+  message: string;
+  badge: string;
+  imageUrl: string;
+  imageAlt: string;
+  coupon: string;
+  buttonLabel: string;
+  buttonAction: PopupAction;
+  buttonUrl: string;
+  dismissLabel: string;
+  layout: PopupLayout;
+  width: number;
+  backdropBlur: boolean;
+  background: string;
+  headingColor: string;
+  textColor: string;
+  accent: string;
+  buttonColor: string;
+  couponBackground: string;
+  couponColor: string;
+  badgeColor: string;
+  buttonRadius: number;
+  trigger: PopupTrigger;
+  delaySeconds: number;
+  clickSelector: string;
+  oncePerSession: boolean;
+}
+
+const base: PopupSettings = {
+  title: 'Take 15% off your first order',
+  message: 'Use this code at checkout to save on your next order.',
+  badge: 'Welcome offer',
+  imageUrl: 'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=600&h=700&fit=crop',
+  imageAlt: '',
+  coupon: 'SWEET15',
+  buttonLabel: 'Copy discount code',
+  buttonAction: 'copy',
+  buttonUrl: '',
+  dismissLabel: 'No thanks',
+  layout: 'modal',
+  width: 540,
+  backdropBlur: true,
+  background: '#ffffff',
+  headingColor: '#191b37',
+  textColor: '#4d5570',
+  accent: '#4539b8',
+  buttonColor: '#ffffff',
+  couponBackground: '#eeedff',
+  couponColor: '#382b9f',
+  badgeColor: '#4539b8',
+  buttonRadius: 12,
+  trigger: 'delay',
+  delaySeconds: 6,
+  clickSelector: '[data-popup-trigger]',
+  oncePerSession: true,
+};
+
+export const popupPresets: Record<PopupPreset, PopupSettings> = {
+  coupon: base,
+  announcement: {
+    ...base,
+    title: 'Our new collection is here',
+    message: 'Explore the latest arrivals and find your next favorite.',
+    badge: 'New arrivals',
+    imageUrl: '',
+    coupon: '',
+    buttonLabel: 'Explore the collection',
+    buttonAction: 'link',
+    buttonUrl: '/collections/new',
+    dismissLabel: 'Maybe later',
+    layout: 'sticky-bar',
+    delaySeconds: 3,
+  },
+};
+
+export function popupUrl(value: string): string {
+  const input = value.trim();
+  if (!input || Array.from(input).some((char) => char.charCodeAt(0) < 32 || char.charCodeAt(0) === 127)) return '';
+
+  try {
+    const url = new URL(input, 'https://example.com');
+    return url.protocol === 'https:' || url.protocol === 'http:' ? input : '';
+  } catch {
+    return '';
+  }
+}
+
+export function isPopupSelector(value: string): boolean {
+  if (!value.trim()) return false;
+  try {
+    document.createDocumentFragment().querySelector(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function cssColor(value: string, fallback: string): string {
+  return /^#[\da-f]{6}$/i.test(value) ? value : fallback;
+}
+
+function numberInRange(value: number, min: number, max: number, fallback: number): number {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
+}
+
+type PopupMode = 'embed' | 'appearance' | 'behavior';
+
+const popupCss = `
+.dsp-root .dsp-dialog {
+  all: initial;
+  box-sizing: border-box;
+  position: fixed;
+  inset: auto;
+  z-index: 2147483000;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: var(--dsp-background);
+  color: var(--dsp-text);
+  box-shadow: 0 20px 56px #14163242;
+  font: 400 16px/1.5 system-ui, sans-serif;
+  width: min(var(--dsp-width), calc(100% - 32px));
+  max-width: none;
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.dsp-root .dsp-dialog:not([open]) { display: none; }
+.dsp-root .dsp-dialog *, .dsp-root .dsp-dialog *::before { box-sizing: border-box; }
+.dsp-root .dsp-dialog::backdrop { background: #1518338c; backdrop-filter: var(--dsp-blur); }
+.dsp-root .dsp-modal { left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.dsp-root :is(.dsp-left-pane, .dsp-right-pane) { top: 16px; bottom: 16px; }
+.dsp-root .dsp-left-pane { left: 16px; }
+.dsp-root .dsp-right-pane { right: 16px; }
+.dsp-root .dsp-sticky-bar { inset: auto 16px 16px; margin-inline: auto; width: min(100% - 32px, 70rem); }
+.dsp-root .dsp-dialog .dsp-content { display: flex; min-width: 0; }
+.dsp-root .dsp-dialog .dsp-image { width: 38%; flex: none; object-fit: cover; min-height: 0; }
+.dsp-root :is(.dsp-left-pane, .dsp-right-pane) .dsp-content { flex-direction: column; }
+.dsp-root :is(.dsp-left-pane, .dsp-right-pane) .dsp-image { width: 100%; max-height: 200px; }
+.dsp-root .dsp-sticky-bar .dsp-image { width: min(25%, 160px); }
+.dsp-root .dsp-dialog .dsp-copy { padding: 28px; padding-top: 45px; flex: 1; min-width: 0; }
+.dsp-root .dsp-sticky-bar .dsp-copy { padding: 24px 52px 24px 24px; }
+.dsp-root .dsp-dialog :is(h2, p) { margin: 0; }
+.dsp-root .dsp-dialog h2 { color: var(--dsp-heading); font: 750 clamp(20px, 4vw, 29px)/1.15 system-ui, sans-serif; letter-spacing: -.035em; white-space: pre-line; }
+.dsp-root .dsp-dialog .dsp-message { margin-top: 10px; white-space: pre-line; color: var(--dsp-text); }
+.dsp-root .dsp-dialog .dsp-badge { display: block; margin-bottom: 8px; color: var(--dsp-badge); font-size: 13px; font-weight: 700; }
+.dsp-root .dsp-dialog .dsp-coupon { display: block; width: fit-content; max-width: 100%; margin-top: 14px; padding: .4em .75em; border: 1px dashed currentColor; border-radius: 8px; background: var(--dsp-coupon-background); color: var(--dsp-coupon-color); font: 700 16px/1.5 ui-monospace, monospace; user-select: text; }
+.dsp-root .dsp-dialog .dsp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin-top: 16px; }
+.dsp-root .dsp-dialog :is(button, a) { box-sizing: border-box; font: 650 14px/1.3 system-ui, sans-serif; cursor: pointer; }
+.dsp-root .dsp-dialog .dsp-primary { display: inline-flex; min-height: 44px; align-items: center; max-width: 100%; padding: 9px 14px; border: 0; border-radius: var(--dsp-radius); background: var(--dsp-accent); color: var(--dsp-button-color); text-align: left; text-decoration: none; }
+.dsp-root .dsp-dialog .dsp-primary:hover { filter: brightness(.9); }
+.dsp-root .dsp-dialog .dsp-dismiss { min-height: 44px; padding: 6px 0; border: 0; color: var(--dsp-text); background: transparent; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.dsp-root .dsp-dialog .dsp-close { display: grid; place-items: center; position: absolute; inset: 5px 5px auto auto; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: var(--dsp-background); color: var(--dsp-heading); font-size: 24px; }
+.dsp-root .dsp-dialog :is(button, a):focus-visible { outline: 2px solid var(--dsp-heading); outline-offset: 2px; }
+.dsp-root .dsp-dialog .dsp-status { margin-top: 8px; color: var(--dsp-text); font-size: 13px; }
+.dsp-root .dsp-dialog .dsp-status:empty { display: none; }
+@media (max-width: 480px) {
+  .dsp-root .dsp-dialog .dsp-content { flex-direction: column; }
+  .dsp-root .dsp-dialog .dsp-image { width: 100%; max-height: 128px; }
+  .dsp-root .dsp-dialog .dsp-copy { padding: 18px; }
+  .dsp-root .dsp-dialog .dsp-content:not(:has(.dsp-image)) .dsp-copy { padding-top: 40px; }
+}
+`;
+
+// This script is used verbatim by both the standalone embed and the editor iframe.
+const popupRuntime = `
+(() => {
+  const root = document.currentScript.previousElementSibling;
+  const dialog = root.querySelector('.dsp-dialog');
+  const config = JSON.parse(root.querySelector('script[type="application/json"]').textContent);
+  const status = root.querySelector('.dsp-status');
+  const mode = root.dataset.mode;
+  const storageKey = 'decostudio-popup:' + config.campaign;
+  let shown = false;
+  let opener;
+
+  function seenInSession() {
+    try { return sessionStorage.getItem(storageKey) === '1'; }
+    catch { return false; }
+  }
+
+  function openPopup(force = false) {
+    if (dialog.open || (!force && config.oncePerSession && (shown || seenInSession()))) return;
+    if (!force && shown && config.trigger !== 'click') return;
+
+    opener = document.activeElement;
+    status.textContent = '';
+    if (config.modal) dialog.showModal();
+    else dialog.show();
+    shown = true;
+
+    if (mode === 'embed' && config.oncePerSession) {
+      try { sessionStorage.setItem(storageKey, '1'); }
+      catch { /* The per-page guard still applies if storage is unavailable. */ }
+    }
+  }
+
+  dialog.addEventListener('close', () => {
+    if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+  });
+
+  dialog.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !config.modal) dialog.close();
+  });
+
+  dialog.addEventListener('click', async event => {
+    if (!(event.target instanceof Element)) return;
+    const target = event.target.closest('[data-dsp-action]');
+    if (!target) {
+      if (event.target === dialog && config.modal) {
+        const rect = dialog.getBoundingClientRect();
+        if (event.clientX < rect.left || event.clientX > rect.right
+          || event.clientY < rect.top || event.clientY > rect.bottom) dialog.close();
+      }
+      return;
+    }
+
+    switch (target.dataset.dspAction) {
+      case 'dismiss':
+        dialog.close();
+        break;
+      case 'link':
+        if (mode !== 'embed') {
+          event.preventDefault();
+          status.textContent = 'Opens ' + target.getAttribute('href') + ' on your site.';
+        }
+        break;
+      case 'copy':
+        try {
+          await navigator.clipboard.writeText(config.coupon);
+          status.textContent = 'Coupon code copied.';
+        } catch {
+          const code = dialog.querySelector('.dsp-coupon');
+          const selection = window.getSelection();
+          if (code && selection) {
+            const range = document.createRange();
+            range.selectNodeContents(code);
+            selection.removeAllRanges();
+            selection.addRange(range);
+          }
+          status.textContent = 'Copy the coupon code shown above.';
+        }
+        break;
+    }
+  });
+
+  if (mode !== 'embed') {
+    document.querySelector('[data-dsp-test]')?.addEventListener('click', () => openPopup(mode === 'appearance'));
+  }
+
+  if (mode === 'appearance') {
+    openPopup(true);
+  } else if (config.trigger === 'delay') {
+    const startDelay = () => setTimeout(openPopup, config.delaySeconds * 1000);
+    if (document.readyState === 'complete') startDelay();
+    else window.addEventListener('load', startDelay, { once: true });
+  } else if (config.trigger === 'click' && mode === 'embed') {
+    try { document.querySelector(config.clickSelector); }
+    catch { return; }
+    document.addEventListener('click', event => {
+      if (event.defaultPrevented || !(event.target instanceof Element) || root.contains(event.target)) return;
+      if (event.target.closest(config.clickSelector)) openPopup();
+    });
+  } else if (config.trigger === 'exit' && mode === 'embed' && window.matchMedia('(any-hover: hover) and (any-pointer: fine)').matches) {
+    document.documentElement.addEventListener('mouseleave', event => {
+      if (event.clientY <= 0) openPopup();
+    });
+  }
+})();
+`;
+
+export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'embed'): string {
+  const title = settings.title.trim();
+  const picture = popupUrl(settings.imageUrl);
+  const label = settings.buttonLabel.trim();
+  const url = popupUrl(settings.buttonUrl);
+  const coupon = settings.coupon.trim();
+  const campaign = JSON.stringify([
+    title, settings.message, coupon, settings.layout, label, settings.buttonAction, url, picture,
+  ]);
+  const config = JSON.stringify({
+    campaign,
+    modal: settings.layout === 'modal',
+    trigger: settings.trigger,
+    delaySeconds: numberInRange(settings.delaySeconds, 1, 120, base.delaySeconds),
+    clickSelector: settings.clickSelector.trim(),
+    oncePerSession: settings.oncePerSession,
+    coupon,
+  }).replace(/</g, '\\u003c');
+  const styles = [
+    '--dsp-width:' + numberInRange(settings.width, 260, 780, base.width) + 'px',
+    '--dsp-blur:' + (settings.backdropBlur ? 'blur(5px)' : 'none'),
+    '--dsp-background:' + cssColor(settings.background, base.background),
+    '--dsp-heading:' + cssColor(settings.headingColor, base.headingColor),
+    '--dsp-text:' + cssColor(settings.textColor, base.textColor),
+    '--dsp-accent:' + cssColor(settings.accent, base.accent),
+    '--dsp-button-color:' + cssColor(settings.buttonColor, base.buttonColor),
+    '--dsp-coupon-background:' + cssColor(settings.couponBackground, base.couponBackground),
+    '--dsp-coupon-color:' + cssColor(settings.couponColor, base.couponColor),
+    '--dsp-badge:' + cssColor(settings.badgeColor, base.badgeColor),
+    '--dsp-radius:' + numberInRange(settings.buttonRadius, 0, 50, base.buttonRadius) + 'px',
+  ].join(';');
+
+  let action = '';
+  if (label) {
+    if (settings.buttonAction === 'link' && url) {
+      action = `<a class="dsp-primary" data-dsp-action="link" href="${escapeHtml(url)}">${escapeHtml(label)}</a>`;
+    } else if (settings.buttonAction === 'dismiss' || (settings.buttonAction === 'copy' && coupon)) {
+      action = `<button type="button" class="dsp-primary" data-dsp-action="${settings.buttonAction}">${escapeHtml(label)}</button>`;
+    }
+  }
+
+  const dismiss = settings.dismissLabel.trim();
+  const secondary = dismiss ? `<button type="button" class="dsp-dismiss" data-dsp-action="dismiss">${escapeHtml(dismiss)}</button>` : '';
+  return `<!-- DecoStudio Popup Widget -->
+<style>${popupCss}</style>
+<div class="dsp-root" data-mode="${mode}" style="${styles}">
+  <script type="application/json">${config}</script>
+  <dialog class="dsp-dialog dsp-${settings.layout}" aria-label="${escapeHtml(title || 'Popup')}">
+    <div class="dsp-content">
+      ${picture ? `<img class="dsp-image" src="${escapeHtml(picture)}" alt="${escapeHtml(settings.imageAlt)}">` : ''}
+      <div class="dsp-copy">
+        ${settings.badge.trim() ? `<span class="dsp-badge">${escapeHtml(settings.badge)}</span>` : ''}
+        ${title ? `<h2>${escapeHtml(title)}</h2>` : ''}
+        ${settings.message.trim() ? `<p class="dsp-message">${escapeHtml(settings.message)}</p>` : ''}
+        ${coupon ? `<code class="dsp-coupon">${escapeHtml(coupon)}</code>` : ''}
+        ${action || secondary ? `<div class="dsp-actions">${action}${secondary}</div>` : ''}
+        <p class="dsp-status" role="status"></p>
+      </div>
+      <button type="button" class="dsp-close" data-dsp-action="dismiss" aria-label="Close popup" autofocus>×</button>
+    </div>
+  </dialog>
+</div>
+<script>${popupRuntime}</script>`;
+}
+
+export function createPopupPreview(settings: PopupSettings, test: boolean): string {
+  const labels = { delay: 'Show popup now', click: 'Click to open popup', exit: 'Simulate desktop exit intent' };
+  return `<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Popup preview</title>
+<style>
+  body { margin: 0; background: #edf0f8; color: #18203a; font: 16px/1.5 system-ui, sans-serif; }
+  header { background: #fff; padding: 12px 20px; font-weight: 750; border-bottom: 1px solid #d1d7e8; }
+  main { padding: 28px min(7vw, 40px); }
+  h1 { max-width: 14ch; font-size: clamp(24px, 6vw, 40px); line-height: 1.1; margin: 0; }
+  p { margin: 10px 0 14px; color: #394461; }
+  button { font: 650 14px system-ui, sans-serif; cursor: pointer; }
+  button[data-dsp-test] { min-height: 44px; padding: 10px 14px; border: 0; border-radius: 9px; background: #4539b8; color: white; }
+</style>
+<header>Sample storefront</header>
+<main>
+  <h1>Find something you love.</h1>
+  <p>This page simulates a site with your popup installed.</p>
+  ${!test || settings.trigger !== 'delay' ? `<button type="button" data-dsp-test>${test ? labels[settings.trigger] : 'Show preview again'}</button>` : ''}
+</main>
+${createPopupEmbed(settings, test ? 'behavior' : 'appearance')}
+</html>`;
+}
