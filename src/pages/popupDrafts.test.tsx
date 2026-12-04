@@ -2,7 +2,7 @@ import React from 'react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { randomUUID } from 'crypto';
 import App from '../App';
-import { listPopupDrafts, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
+import { createPopupDraftBackup, importPopupDraftBackup, listPopupDrafts, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
 import { popupPresets } from './popupEmbed';
 
 Object.defineProperty(window, 'crypto', { configurable: true, value: { randomUUID } });
@@ -10,6 +10,49 @@ Object.defineProperty(window, 'crypto', { configurable: true, value: { randomUUI
 beforeEach(() => {
   localStorage.clear();
   window.history.replaceState(null, '', '/popup-widget');
+});
+
+test('restores a backup with campaign IDs, timestamps, and unfinished settings intact', () => {
+  const draft = writePopupDraft({
+    name: 'Newsletter launch', preset: 'newsletter', settings: {
+      ...popupPresets,
+      newsletter: { ...popupPresets.newsletter, newsletterDestination: 'https://example.com/signup', dismissalCooldownDays: NaN },
+    },
+  }, 'newsletter-campaign');
+  const backup = createPopupDraftBackup(listPopupDrafts());
+  localStorage.clear();
+
+  expect(importPopupDraftBackup('\uFEFF' + backup)).toEqual({ imported: 1, skipped: 0, failed: 0 });
+  expect(readPopupDraft(draft.id)).toEqual(draft);
+  writePopupDraft({ ...draft, name: 'Updated on this browser' }, draft.id);
+  expect(importPopupDraftBackup(backup)).toEqual({ imported: 0, skipped: 1, failed: 0 });
+  expect(readPopupDraft(draft.id)?.name).toBe('Updated on this browser');
+});
+
+test('validates every record before storing any drafts', () => {
+  const draft = { id: 'ready-to-import', name: 'Coupon', updatedAt: 1, preset: 'coupon' as const, settings: popupPresets };
+  expect(() => importPopupDraftBackup('bad JSON')).toThrow(/valid JSON/);
+  expect(() => importPopupDraftBackup(createPopupDraftBackup([draft]).replace('"version": 1', '"version": 2'))).toThrow(/version/);
+  expect(() => importPopupDraftBackup(createPopupDraftBackup([draft, draft]))).toThrow(/duplicate draft/);
+  const broken = { ...draft, id: 'bad', settings: { ...popupPresets, coupon: { ...popupPresets.coupon, trigger: 'typo' } } };
+  expect(() => importPopupDraftBackup(JSON.stringify({ ...JSON.parse(createPopupDraftBackup([draft])), drafts: [draft, broken] }))).toThrow(/invalid/);
+  expect(listPopupDrafts()).toEqual([]);
+});
+
+test('reports unwritable drafts and allows a retry without overwriting earlier imports', () => {
+  const base = { name: 'Coupon', updatedAt: 1, preset: 'coupon' as const, settings: popupPresets };
+  const backup = createPopupDraftBackup([{ ...base, id: 'one' }, { ...base, id: 'two' }]);
+  const store = Storage.prototype.setItem;
+  const failing = jest.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (key.endsWith(':two')) throw new Error('Storage full');
+    store.call(this, key, value);
+  });
+  try {
+    expect(importPopupDraftBackup(backup)).toEqual({ imported: 1, skipped: 0, failed: 1 });
+  } finally {
+    failing.mockRestore();
+  }
+  expect(importPopupDraftBackup(backup)).toEqual({ imported: 1, skipped: 1, failed: 0 });
 });
 
 test('loads the defaults for countdown in older drafts and saves countdown settings', () => {

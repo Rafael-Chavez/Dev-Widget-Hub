@@ -85,6 +85,7 @@
 .popup-draft-actions, .popup-draft-picker { display: flex; gap: 6px; }
 .popup-draft-actions { flex-wrap: wrap; }
 .popup-draft-picker select { min-width: 0; }
+.popup-draft-backup { display: grid; gap: 6px; padding-top: 8px; border-top: 1px solid var(--popup-border); }
 .popup-builder fieldset { min-width: 0; }
 .popup-builder legend { font-size: .875rem; font-weight: 700; margin-bottom: 8px; }
 .popup-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
