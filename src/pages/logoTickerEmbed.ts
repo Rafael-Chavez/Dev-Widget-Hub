@@ -12,6 +12,8 @@ export interface Logo {
 
 export interface LogoTickerSettings {
   speed: number;
+  scrollDirection: 'left' | 'right';
+  pauseOnHover: boolean;
   logoSize: number;
   spacing: number;
   logoSizeMobile: number;
@@ -54,12 +56,14 @@ function clamp(value: number | undefined, min: number, max: number, fallback: nu
 const tickerStyles = `
 .dwh-logo-ticker {
   --dwh-height: var(--dwh-desktop-height); --dwh-gap: var(--dwh-desktop-gap);
+  --dwh-animation-direction: normal;
   box-sizing: border-box; width: 100%; border-radius: var(--dwh-radius);
   background: var(--dwh-background); overflow: hidden; direction: ltr;
 }
 .dwh-logo-ticker[data-preview-device="mobile"] {
   --dwh-height: var(--dwh-mobile-height); --dwh-gap: var(--dwh-mobile-gap);
 }
+.dwh-logo-ticker[data-scroll-direction="right"] { --dwh-animation-direction: reverse; }
 @media (max-width: 768px) {
   .dwh-logo-ticker:not([data-preview-device="desktop"]) {
     --dwh-height: var(--dwh-mobile-height); --dwh-gap: var(--dwh-mobile-gap);
@@ -94,9 +98,14 @@ const tickerStyles = `
 .dwh-logo-ticker[data-moving] .dwh-ticker-list { padding-inline-end: var(--dwh-gap); }
 .dwh-logo-ticker[data-moving] .dwh-ticker-track {
   margin-inline: 0; animation: dwh-logo-ticker-loop var(--dwh-duration) linear infinite;
+  animation-direction: var(--dwh-animation-direction);
 }
-.dwh-logo-ticker[data-paused] .dwh-ticker-track,
-.dwh-logo-ticker .dwh-ticker-window:hover .dwh-ticker-track { animation-play-state: paused; }
+.dwh-logo-ticker[data-paused] .dwh-ticker-track { animation-play-state: paused; }
+@media (hover: hover) {
+  .dwh-logo-ticker[data-pause-on-hover="true"] .dwh-ticker-window:hover .dwh-ticker-track {
+    animation-play-state: paused;
+  }
+}
 .dwh-logo-ticker[data-moving] .dwh-ticker-window:is(:focus-visible, :has(a:focus-visible)) { overflow-x: auto; }
 .dwh-logo-ticker .dwh-ticker-window:is(:focus-visible, :has(a:focus-visible)) .dwh-ticker-track { animation: none; }
 .dwh-logo-ticker .dwh-ticker-window:is(:focus-visible, :has(a:focus-visible)) [data-ticker-clone] { display: none; }
@@ -202,7 +211,9 @@ export function renderLogoTicker(
 
   return `<!-- Dev Widget Hub Logo Ticker -->
 <style>${tickerStyles}</style>
-<section class="dwh-logo-ticker" aria-label="Logo ticker" style="${style}"${previewDevice ? ` data-preview-device="${previewDevice}"` : ''}>
+<section class="dwh-logo-ticker" aria-label="Logo ticker" style="${style}"
+  data-scroll-direction="${settings.scrollDirection === 'right' ? 'right' : 'left'}"
+  data-pause-on-hover="${settings.pauseOnHover !== false}"${previewDevice ? ` data-preview-device="${previewDevice}"` : ''}>
   <div class="dwh-ticker-window" role="group" aria-label="Logo list" tabindex="0">
     <div class="dwh-ticker-track">
       <ul class="dwh-ticker-list">${items.join('')}</ul>

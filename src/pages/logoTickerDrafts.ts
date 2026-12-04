@@ -11,7 +11,10 @@ interface LogoTickerContent {
   settings: LogoTickerSettings;
 }
 
-export interface LogoTickerDraft extends LogoTickerDraftInfo, LogoTickerContent {}
+export interface LogoTickerDraft extends LogoTickerDraftInfo {
+  logos: Logo[];
+  settings: Partial<LogoTickerSettings>;
+}
 
 export const logoTickerDraftNameLimit = 80;
 const detailsStore = 'draft-details';
@@ -77,7 +80,7 @@ export async function listLogoTickerDrafts(): Promise<LogoTickerDraftInfo[]> {
 export async function readLogoTickerDraft(id: string): Promise<LogoTickerDraft | null> {
   const db = await database();
   const transaction = db.transaction([detailsStore, contentStore]);
-  const [info, content]: [LogoTickerDraftInfo | undefined, LogoTickerContent | undefined] = await Promise.all([
+  const [info, content]: [LogoTickerDraftInfo | undefined, Pick<LogoTickerDraft, 'logos' | 'settings'> | undefined] = await Promise.all([
     result(transaction.objectStore(detailsStore).get(id)),
     result(transaction.objectStore(contentStore).get(id)),
   ]);
