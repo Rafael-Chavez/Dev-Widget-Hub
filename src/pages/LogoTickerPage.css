@@ -744,6 +744,82 @@
     background: #c0392b;
 }
 
+.ticker-drafts {
+    display: grid;
+    gap: 12px;
+    width: 100%;
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 20px 24px;
+    border-radius: 8px;
+    background: #fff;
+    color: #1e293b;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+}
+
+.templates-page > .ticker-drafts {
+    margin-bottom: 24px;
+}
+
+.ticker-drafts h2 {
+    font-size: 1.2rem;
+    font-weight: 700;
+}
+
+.ticker-drafts p {
+    color: #475569;
+    font-size: 0.875rem;
+}
+
+.ticker-drafts form,
+.ticker-draft-row,
+.ticker-draft-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 8px;
+}
+
+.ticker-drafts label {
+    display: grid;
+    gap: 4px;
+    flex: 1 1 200px;
+    min-width: 0;
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.ticker-drafts input,
+.ticker-drafts select,
+.ticker-drafts button {
+    min-height: 38px;
+    padding: 6px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 0.875rem;
+}
+
+.ticker-drafts input,
+.ticker-drafts select {
+    width: 100%;
+    background: #fff;
+}
+
+.ticker-drafts button {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.ticker-drafts button:disabled {
+    cursor: default;
+    opacity: 0.55;
+}
+
+.ticker-draft-status:empty {
+    display: none;
+}
+
 .ticker-preview-header {
     display: flex;
     flex-wrap: wrap;
