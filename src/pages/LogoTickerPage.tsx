@@ -4,9 +4,10 @@ import './LogoTickerPage.css';
 
 import { renderLogoTicker, tickerLink } from './logoTickerEmbed';
 import type { Logo, LogoTickerSettings } from './logoTickerEmbed';
+import { createLogoTickerBackup, parseLogoTickerBackup } from './logoTickerBackup';
 import {
   copyLogoTickerDraftName, listLogoTickerDrafts, logoTickerDraftNameLimit, logoTickerDraftUrl,
-  readLogoTickerDraft, renameLogoTickerDraft, saveLogoTickerDraft,
+  readLogoTickerDraft, readLogoTickerDraftsForBackup, renameLogoTickerDraft, restoreLogoTickerDrafts, saveLogoTickerDraft,
 } from './logoTickerDrafts';
 import type { LogoTickerDraftInfo } from './logoTickerDrafts';
 
@@ -56,10 +57,13 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
   const [loadingDraft, setLoadingDraft] = useState(Boolean(draftId));
   const [savingDraft, setSavingDraft] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [backupAction, setBackupAction] = useState<'import' | 'export' | null>(null);
+  const [backupStatus, setBackupStatus] = useState('');
+  const backupInput = useRef<HTMLInputElement | null>(null);
   const [drag, setDrag] = useState<{ sourceId: string; targetId?: string } | null>(null);
   const [reorderStatus, setReorderStatus] = useState('');
   const moveButton = useRef<HTMLButtonElement | null>(null);
-  const draftBusy = savingDraft || uploading;
+  const draftBusy = savingDraft || uploading || backupAction !== null;
   const dirty = logos !== savedContent.logos || settings !== savedContent.settings ||
     draftName.trim() !== (savedDraft?.name ?? '');
 
@@ -148,6 +152,64 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
   function leaveEditor(destination: string, replace = false) {
     if (dirty && !window.confirm('Leave this ticker without saving your changes?')) return;
     navigate(destination, { replace });
+  }
+
+  async function exportBackup() {
+    if (draftBusy) return;
+    setBackupAction('export');
+    setBackupStatus('');
+    try {
+      const saved = await readLogoTickerDraftsForBackup();
+      if (!saved.length) {
+        setBackupStatus('There are no saved drafts to export.');
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([createLogoTickerBackup(saved)], { type: 'application/json' }));
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = 'logo-ticker-drafts-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(download);
+      try {
+        download.click();
+        setBackupStatus('Backup downloaded.');
+      } finally {
+        download.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      setBackupStatus('Could not export the saved drafts. Try reopening the builder.');
+    } finally {
+      setBackupAction(null);
+    }
+  }
+
+  async function importBackup(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || draftBusy) return;
+    setBackupAction('import');
+    setBackupStatus('');
+    try {
+      const contents = await file.text().catch(() => { throw new Error('Could not read the backup file.'); });
+      const saved = parseLogoTickerBackup(contents);
+      if (!saved.length) {
+        setBackupStatus('This backup contains no drafts.');
+        return;
+      }
+      const { imported, skipped } = await restoreLogoTickerDrafts(saved).catch(() => {
+        throw new Error('Could not restore the backup. Check browser storage and available space. No drafts were restored.');
+      });
+      const summary = `Imported ${imported} ${imported === 1 ? 'draft' : 'drafts'}.` +
+        (skipped ? ` Skipped ${skipped} already saved in this browser.` : '');
+      setBackupStatus(summary);
+      await listLogoTickerDrafts().then(setDrafts, () => {
+        setBackupStatus(summary + ' Reload the builder to refresh the list.');
+      });
+    } catch (error) {
+      setBackupStatus(error instanceof Error ? error.message : 'Could not import the backup.');
+    } finally {
+      setBackupAction(null);
+    }
   }
 
   async function writeDraft(action: 'save' | 'rename' | 'duplicate') {
@@ -431,6 +493,15 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
       <p role="status" className="ticker-draft-status">
         {uploading ? 'Adding images…' : savingDraft ? 'Saving draft…' : draftStatus ||
           (showTemplates && !drafts.length ? 'No saved drafts yet.' : '')}
+      </p>
+      <div className="ticker-draft-actions">
+        <button type="button" disabled={draftBusy || !drafts.length} onClick={() => void exportBackup()}>Export JSON</button>
+        <button type="button" disabled={draftBusy} onClick={() => backupInput.current?.click()}>Import JSON</button>
+        <input ref={backupInput} type="file" accept=".json,application/json" aria-label="Logo Ticker backup file"
+          hidden onChange={(event) => void importBackup(event)} />
+      </div>
+      <p role="status" className="ticker-draft-status">
+        {backupAction === 'export' ? 'Preparing backup…' : backupAction === 'import' ? 'Importing backup…' : backupStatus}
       </p>
     </section>
   );
