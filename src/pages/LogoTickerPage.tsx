@@ -1,56 +1,35 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './LogoTickerPage.css';
 
-interface Logo {
-  id: string;
-  type: 'image' | 'text';
-  url?: string;
-  text?: string;
-  textColor?: string;
-  fontSize?: number;
-  fontWeight?: string;
-  link?: string;
-}
+import { renderLogoTicker, tickerLink } from './logoTickerEmbed';
+import type { Logo, LogoTickerSettings } from './logoTickerEmbed';
 
-interface Settings {
-  speed: number;
-  logoSize: number;
-  spacing: number;
-  logoSizeMobile: number;
-  spacingMobile: number;
-  bgColor: string;
-  bgType: 'solid' | 'gradient';
-  gradientColor1: string;
-  gradientColor2: string;
-  gradientDirection: number;
-  cornerStyle: string;
-  cornerRadius: number;
-  logoColorScheme: 'original' | 'grayscale';
-  openInNewTab: boolean;
-}
+const defaultSettings: LogoTickerSettings = {
+  speed: 20,
+  logoSize: 60,
+  spacing: 60,
+  logoSizeMobile: 40,
+  spacingMobile: 40,
+  bgColor: '#ffffff',
+  bgType: 'solid',
+  gradientColor1: '#3498db',
+  gradientColor2: '#9b59b6',
+  gradientDirection: 90,
+  cornerStyle: '0',
+  cornerRadius: 0,
+  logoColorScheme: 'original',
+  openInNewTab: true,
+};
 
 const LogoTickerPage: React.FC = () => {
   const navigate = useNavigate();
   const [showTemplates, setShowTemplates] = useState(true);
   const [activeTab, setActiveTab] = useState<'content' | 'layout' | 'style'>('content');
   const [logos, setLogos] = useState<Logo[]>([]);
-  const [settings, setSettings] = useState<Settings>({
-    speed: 20,
-    logoSize: 60,
-    spacing: 60,
-    logoSizeMobile: 40,
-    spacingMobile: 40,
-    bgColor: '#ffffff',
-    bgType: 'solid',
-    gradientColor1: '#3498db',
-    gradientColor2: '#9b59b6',
-    gradientDirection: 90,
-    cornerStyle: '0',
-    cornerRadius: 0,
-    logoColorScheme: 'original',
-    openInNewTab: true
-  });
+  const [settings, setSettings] = useState(defaultSettings);
+  const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
+  const [copyStatus, setCopyStatus] = useState('');
 
   const gradientPresets = [
     { angle: 248, color1: '#3d48e4', color2: '#ee4975' },
@@ -69,37 +48,22 @@ const LogoTickerPage: React.FC = () => {
   const applyTemplate = (templateId: string) => {
     if (templateId === 'colorful') {
       const defaultLogos: Logo[] = [
-        { id: '1', type: 'image', url: createPlaceholderLogo('LOGO 1', '#3498db') },
-        { id: '2', type: 'image', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
-        { id: '3', type: 'image', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
-        { id: '4', type: 'image', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
-        { id: '5', type: 'image', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
-        { id: '6', type: 'image', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
+        { id: '1', type: 'image', alt: 'LOGO 1', url: createPlaceholderLogo('LOGO 1', '#3498db') },
+        { id: '2', type: 'image', alt: 'LOGO 2', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
+        { id: '3', type: 'image', alt: 'LOGO 3', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
+        { id: '4', type: 'image', alt: 'LOGO 4', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
+        { id: '5', type: 'image', alt: 'LOGO 5', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
+        { id: '6', type: 'image', alt: 'LOGO 6', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
       ];
       setLogos(defaultLogos);
-      setSettings({
-        speed: 20,
-        logoSize: 60,
-        spacing: 60,
-        logoSizeMobile: 40,
-        spacingMobile: 40,
-        bgColor: '#ffffff',
-        bgType: 'solid',
-        gradientColor1: '#3498db',
-        gradientColor2: '#9b59b6',
-        gradientDirection: 90,
-        cornerStyle: '0',
-        cornerRadius: 0,
-        logoColorScheme: 'original',
-        openInNewTab: true
-      });
+      setSettings(defaultSettings);
     } else if (templateId === 'gradient') {
       const gradientLogos: Logo[] = [
-        { id: '1', type: 'image', url: createPlaceholderLogo('BRAND 1', '#ffffff') },
-        { id: '2', type: 'image', url: createPlaceholderLogo('BRAND 2', '#ffffff') },
-        { id: '3', type: 'image', url: createPlaceholderLogo('BRAND 3', '#ffffff') },
-        { id: '4', type: 'image', url: createPlaceholderLogo('BRAND 4', '#ffffff') },
-        { id: '5', type: 'image', url: createPlaceholderLogo('BRAND 5', '#ffffff') }
+        { id: '1', type: 'image', alt: 'BRAND 1', url: createPlaceholderLogo('BRAND 1', '#ffffff') },
+        { id: '2', type: 'image', alt: 'BRAND 2', url: createPlaceholderLogo('BRAND 2', '#ffffff') },
+        { id: '3', type: 'image', alt: 'BRAND 3', url: createPlaceholderLogo('BRAND 3', '#ffffff') },
+        { id: '4', type: 'image', alt: 'BRAND 4', url: createPlaceholderLogo('BRAND 4', '#ffffff') },
+        { id: '5', type: 'image', alt: 'BRAND 5', url: createPlaceholderLogo('BRAND 5', '#ffffff') }
       ];
       setLogos(gradientLogos);
       setSettings({
@@ -120,12 +84,12 @@ const LogoTickerPage: React.FC = () => {
       });
     } else if (templateId === 'dark') {
       const darkLogos: Logo[] = [
-        { id: '1', type: 'image', url: createPlaceholderLogo('TECH', '#10b981') },
-        { id: '2', type: 'image', url: createPlaceholderLogo('START', '#3b82f6') },
-        { id: '3', type: 'image', url: createPlaceholderLogo('INNOV', '#8b5cf6') },
-        { id: '4', type: 'image', url: createPlaceholderLogo('CLOUD', '#06b6d4') },
-        { id: '5', type: 'image', url: createPlaceholderLogo('AI PRO', '#f59e0b') },
-        { id: '6', type: 'image', url: createPlaceholderLogo('CODE', '#ec4899') }
+        { id: '1', type: 'image', alt: 'TECH', url: createPlaceholderLogo('TECH', '#10b981') },
+        { id: '2', type: 'image', alt: 'START', url: createPlaceholderLogo('START', '#3b82f6') },
+        { id: '3', type: 'image', alt: 'INNOV', url: createPlaceholderLogo('INNOV', '#8b5cf6') },
+        { id: '4', type: 'image', alt: 'CLOUD', url: createPlaceholderLogo('CLOUD', '#06b6d4') },
+        { id: '5', type: 'image', alt: 'AI PRO', url: createPlaceholderLogo('AI PRO', '#f59e0b') },
+        { id: '6', type: 'image', alt: 'CODE', url: createPlaceholderLogo('CODE', '#ec4899') }
       ];
       setLogos(darkLogos);
       setSettings({
@@ -146,10 +110,10 @@ const LogoTickerPage: React.FC = () => {
       });
     } else if (templateId === 'minimal') {
       const minimalLogos: Logo[] = [
-        { id: '1', type: 'image', url: createPlaceholderLogo('BRAND', '#333333') },
-        { id: '2', type: 'image', url: createPlaceholderLogo('STUDIO', '#333333') },
-        { id: '3', type: 'image', url: createPlaceholderLogo('AGENCY', '#333333') },
-        { id: '4', type: 'image', url: createPlaceholderLogo('DESIGN', '#333333') }
+        { id: '1', type: 'image', alt: 'BRAND', url: createPlaceholderLogo('BRAND', '#333333') },
+        { id: '2', type: 'image', alt: 'STUDIO', url: createPlaceholderLogo('STUDIO', '#333333') },
+        { id: '3', type: 'image', alt: 'AGENCY', url: createPlaceholderLogo('AGENCY', '#333333') },
+        { id: '4', type: 'image', alt: 'DESIGN', url: createPlaceholderLogo('DESIGN', '#333333') }
       ];
       setLogos(minimalLogos);
       setSettings({
@@ -168,24 +132,14 @@ const LogoTickerPage: React.FC = () => {
         logoColorScheme: 'grayscale',
         openInNewTab: true
       });
+    } else if (templateId === 'blank') {
+      setLogos([]);
+      setSettings(defaultSettings);
     }
+    setCopyStatus('');
+    setActiveTab('content');
     setShowTemplates(false);
   };
-
-  useEffect(() => {
-    // Load default logos only if not showing templates
-    if (!showTemplates && logos.length === 0) {
-      const defaultLogos: Logo[] = [
-        { id: '1', type: 'image', url: createPlaceholderLogo('LOGO 1', '#3498db') },
-        { id: '2', type: 'image', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
-        { id: '3', type: 'image', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
-        { id: '4', type: 'image', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
-        { id: '5', type: 'image', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
-        { id: '6', type: 'image', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
-      ];
-      setLogos(defaultLogos);
-    }
-  }, [showTemplates, logos.length]);
 
   const createPlaceholderLogo = (text: string, color: string): string => {
     const canvas = document.createElement('canvas');
@@ -207,16 +161,16 @@ const LogoTickerPage: React.FC = () => {
   };
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files) return;
-
-    Array.from(files).forEach(file => {
+    const files = Array.from(e.target.files ?? []);
+    e.target.value = '';
+    files.forEach(file => {
       if (file.type.startsWith('image/')) {
         const reader = new FileReader();
         reader.onload = (event) => {
           const newLogo: Logo = {
             id: Date.now().toString() + Math.random(),
             type: 'image',
+            alt: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '),
             url: event.target?.result as string
           };
           setLogos(prev => [...prev, newLogo]);
@@ -238,7 +192,7 @@ const LogoTickerPage: React.FC = () => {
     setLogos(prev => [...prev, newTextItem]);
   };
 
-  const updateTextItem = (id: string, field: string, value: string | number) => {
+  const updateItem = (id: string, field: 'alt' | 'text' | 'textColor' | 'fontSize' | 'fontWeight', value: string | number) => {
     setLogos(prev => prev.map(logo =>
       logo.id === id ? { ...logo, [field]: value } : logo
     ));
@@ -257,97 +211,35 @@ const LogoTickerPage: React.FC = () => {
   const resetToDefaults = () => {
     if (window.confirm('Reset to default logos and settings?')) {
       const defaultLogos: Logo[] = [
-        { id: '1', type: 'image', url: createPlaceholderLogo('LOGO 1', '#3498db') },
-        { id: '2', type: 'image', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
-        { id: '3', type: 'image', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
-        { id: '4', type: 'image', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
-        { id: '5', type: 'image', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
-        { id: '6', type: 'image', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
+        { id: '1', type: 'image', alt: 'LOGO 1', url: createPlaceholderLogo('LOGO 1', '#3498db') },
+        { id: '2', type: 'image', alt: 'LOGO 2', url: createPlaceholderLogo('LOGO 2', '#e74c3c') },
+        { id: '3', type: 'image', alt: 'LOGO 3', url: createPlaceholderLogo('LOGO 3', '#2ecc71') },
+        { id: '4', type: 'image', alt: 'LOGO 4', url: createPlaceholderLogo('LOGO 4', '#f39c12') },
+        { id: '5', type: 'image', alt: 'LOGO 5', url: createPlaceholderLogo('LOGO 5', '#9b59b6') },
+        { id: '6', type: 'image', alt: 'LOGO 6', url: createPlaceholderLogo('LOGO 6', '#1abc9c') }
       ];
       setLogos(defaultLogos);
-      setSettings({
-        speed: 20,
-        logoSize: 60,
-        spacing: 60,
-        logoSizeMobile: 40,
-        spacingMobile: 40,
-        bgColor: '#ffffff',
-        bgType: 'solid',
-        gradientColor1: '#3498db',
-        gradientColor2: '#9b59b6',
-        gradientDirection: 90,
-        cornerStyle: '0',
-        cornerRadius: 0,
-        logoColorScheme: 'original',
-        openInNewTab: true
-      });
+      setSettings(defaultSettings);
+      setCopyStatus('');
     }
   };
 
-  const generateEmbedCode = (): string => {
-    const cornerRadius = settings.cornerStyle === 'custom' ? settings.cornerRadius : settings.cornerStyle;
-    const background = settings.bgType === 'gradient'
-      ? `linear-gradient(${settings.gradientDirection}deg, ${settings.gradientColor1}, ${settings.gradientColor2})`
-      : settings.bgColor;
+  const embedCode = showTemplates ? '' : renderLogoTicker(logos, settings);
+  const previewCode = embedCode ? renderLogoTicker(logos, settings, previewDevice) : '';
+  const previewHeight = Math.max(
+    previewDevice === 'mobile' ? settings.logoSizeMobile : settings.logoSize,
+    ...logos.map((logo) => logo.type === 'text' ? Math.min(logo.fontSize || 24, 72) * 1.4 : 0),
+  ) + 124;
+  const invalidLinks = logos.some((logo) => logo.link?.trim() && !tickerLink(logo.link));
 
-    const filterStyle = settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none';
-    const targetAttr = settings.openInNewTab ? ' target="_blank" rel="noopener noreferrer"' : '';
-
-    // Generate items HTML (duplicated for infinite scroll)
-    const itemsHtml = [...logos, ...logos].map(logo => {
-      if (logo.type === 'image') {
-        const imgTag = `<img src="${logo.url}" alt="Logo" style="height: ${settings.logoSize}px; width: auto; object-fit: contain; margin-right: ${settings.spacing}px; filter: ${filterStyle}; transition: all 0.3s;${logo.link ? ' cursor: pointer;' : ''}">`;
-        return logo.link
-          ? `<a href="${logo.link}"${targetAttr} style="display: inline-block; text-decoration: none;">${imgTag}</a>`
-          : `<div style="display: inline-block;">${imgTag}</div>`;
-      } else {
-        const textTag = `<span style="font-size: ${logo.fontSize}px; font-weight: ${logo.fontWeight}; color: ${logo.textColor}; white-space: nowrap; display: inline-flex; align-items: center; height: ${settings.logoSize}px; margin-right: ${settings.spacing}px;${logo.link ? ' cursor: pointer;' : ''}">${logo.text}</span>`;
-        return logo.link
-          ? `<a href="${logo.link}"${targetAttr} style="display: inline-block; text-decoration: none;">${textTag}</a>`
-          : `<div style="display: inline-block;">${textTag}</div>`;
-      }
-    }).join('');
-
-    return `<!-- Logo Ticker Widget -->
-<div id="logo-ticker-container" style="background: ${background}; border-radius: ${cornerRadius}px; overflow: hidden; position: relative; width: 100%;">
-  <div id="logo-ticker-track" style="display: flex; width: max-content; animation: ticker-scroll ${settings.speed}s linear infinite; padding: 40px 0;" onmouseenter="this.style.animationPlayState='paused'" onmouseleave="this.style.animationPlayState='running'">
-    ${itemsHtml}
-  </div>
-</div>
-<style>
-  @keyframes ticker-scroll {
-    0% { transform: translateX(0); }
-    100% { transform: translateX(-50%); }
-  }
-  @media (max-width: 768px) {
-    #logo-ticker-container img, #logo-ticker-container span {
-      height: ${settings.logoSizeMobile}px !important;
-      margin-right: ${settings.spacingMobile}px !important;
+  async function copyEmbedCode() {
+    try {
+      await navigator.clipboard.writeText(embedCode);
+      setCopyStatus('Embed code copied.');
+    } catch {
+      setCopyStatus('Select and copy the embed code below.');
     }
   }
-</style>`;
-  };
-
-  const copyEmbedCode = () => {
-    const code = generateEmbedCode();
-    navigator.clipboard.writeText(code).then(() => {
-      alert('Embed code copied to clipboard!');
-    });
-  };
-
-  const getBackground = () => {
-    if (settings.bgType === 'gradient') {
-      return `linear-gradient(${settings.gradientDirection}deg, ${settings.gradientColor1}, ${settings.gradientColor2})`;
-    }
-    return settings.bgColor;
-  };
-
-  const getBorderRadius = () => {
-    if (settings.cornerStyle === 'custom') {
-      return settings.cornerRadius + 'px';
-    }
-    return settings.cornerStyle + 'px';
-  };
 
   if (showTemplates) {
     return (
@@ -441,7 +333,7 @@ const LogoTickerPage: React.FC = () => {
             </div>
           </div>
 
-          <div className="template-card" onClick={() => setShowTemplates(false)}>
+          <div className="template-card" onClick={() => applyTemplate('blank')}>
             <div className="template-preview blank-template">
               <svg width="80" height="80" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                 <rect x="3" y="3" width="18" height="18" rx="2" stroke="currentColor" strokeWidth="2" strokeDasharray="4 4"/>
@@ -551,12 +443,21 @@ const LogoTickerPage: React.FC = () => {
                       <div key={logo.id} className="logo-grid-item">
                         {logo.type === 'image' ? (
                           <>
-                            <img src={logo.url} alt="Logo" />
-                            <button className="remove-logo" onClick={() => removeLogo(logo.id)}>×</button>
+                            <img src={logo.url} alt={logo.alt || 'Logo'} />
+                            <button className="remove-logo" aria-label="Remove item" onClick={() => removeLogo(logo.id)}>×</button>
+                            <input
+                              type="text"
+                              className="logo-link-input"
+                              placeholder="Logo description"
+                              aria-label="Logo description"
+                              value={logo.alt || ''}
+                              onChange={(e) => updateItem(logo.id, 'alt', e.target.value)}
+                            />
                             <input
                               type="url"
                               className="logo-link-input"
                               placeholder="Add link (optional)"
+                              aria-invalid={Boolean(logo.link?.trim() && !tickerLink(logo.link))}
                               value={logo.link || ''}
                               onChange={(e) => updateLogoLink(logo.id, e.target.value)}
                             />
@@ -578,20 +479,20 @@ const LogoTickerPage: React.FC = () => {
                             }}>
                               {logo.text}
                             </div>
-                            <button className="remove-logo" onClick={() => removeLogo(logo.id)}>×</button>
+                            <button className="remove-logo" aria-label="Remove item" onClick={() => removeLogo(logo.id)}>×</button>
                             <input
                               type="text"
                               className="logo-link-input"
                               placeholder="Text content"
                               value={logo.text || ''}
-                              onChange={(e) => updateTextItem(logo.id, 'text', e.target.value)}
+                              onChange={(e) => updateItem(logo.id, 'text', e.target.value)}
                               style={{ marginBottom: '5px' }}
                             />
                             <div style={{ display: 'flex', gap: '5px', marginBottom: '5px' }}>
                               <input
                                 type="color"
                                 value={logo.textColor || '#000000'}
-                                onChange={(e) => updateTextItem(logo.id, 'textColor', e.target.value)}
+                                onChange={(e) => updateItem(logo.id, 'textColor', e.target.value)}
                                 title="Text Color"
                                 style={{ width: '50px', height: '30px', cursor: 'pointer' }}
                               />
@@ -599,14 +500,14 @@ const LogoTickerPage: React.FC = () => {
                                 type="number"
                                 placeholder="Size"
                                 value={logo.fontSize || 24}
-                                onChange={(e) => updateTextItem(logo.id, 'fontSize', parseInt(e.target.value))}
+                                onChange={(e) => updateItem(logo.id, 'fontSize', parseInt(e.target.value))}
                                 style={{ width: '60px', padding: '5px' }}
                                 min="12"
                                 max="72"
                               />
                               <select
                                 value={logo.fontWeight || 'bold'}
-                                onChange={(e) => updateTextItem(logo.id, 'fontWeight', e.target.value)}
+                                onChange={(e) => updateItem(logo.id, 'fontWeight', e.target.value)}
                                 style={{ flex: 1, padding: '5px' }}
                               >
                                 <option value="normal">Normal</option>
@@ -618,6 +519,7 @@ const LogoTickerPage: React.FC = () => {
                               type="url"
                               className="logo-link-input"
                               placeholder="Add link (optional)"
+                              aria-invalid={Boolean(logo.link?.trim() && !tickerLink(logo.link))}
                               value={logo.link || ''}
                               onChange={(e) => updateLogoLink(logo.id, e.target.value)}
                             />
@@ -948,103 +850,35 @@ const LogoTickerPage: React.FC = () => {
 
       <div className="main-content">
         <div className="preview-area">
-          <div className="ticker-container">
-            <div
-              className="ticker-wrapper"
-              style={{
-                background: getBackground(),
-                borderRadius: getBorderRadius()
-              }}
-            >
-              <div
-                className="ticker-track"
-                style={{
-                  animationDuration: `${settings.speed}s`
-                }}
-              >
-                {[...logos, ...logos].map((logo, index) => (
-                  <div
-                    key={index}
-                    className="ticker-item"
-                    style={{marginRight: `${settings.spacing}px`}}
-                  >
-                    {logo.type === 'image' ? (
-                      logo.link ? (
-                        <a
-                          href={logo.link}
-                          target={settings.openInNewTab ? "_blank" : "_self"}
-                          rel={settings.openInNewTab ? "noopener noreferrer" : undefined}
-                          style={{ display: 'inline-block', textDecoration: 'none' }}
-                        >
-                          <img
-                            src={logo.url}
-                            alt="Logo"
-                            style={{
-                              height: `${settings.logoSize}px`,
-                              filter: settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none',
-                              cursor: 'pointer'
-                            }}
-                          />
-                        </a>
-                      ) : (
-                        <img
-                          src={logo.url}
-                          alt="Logo"
-                          style={{
-                            height: `${settings.logoSize}px`,
-                            filter: settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none'
-                          }}
-                        />
-                      )
-                    ) : (
-                      logo.link ? (
-                        <a
-                          href={logo.link}
-                          target={settings.openInNewTab ? "_blank" : "_self"}
-                          rel={settings.openInNewTab ? "noopener noreferrer" : undefined}
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            height: `${settings.logoSize}px`,
-                            textDecoration: 'none',
-                            cursor: 'pointer'
-                          }}
-                        >
-                          <span style={{
-                            fontSize: `${logo.fontSize}px`,
-                            fontWeight: logo.fontWeight,
-                            color: logo.textColor,
-                            whiteSpace: 'nowrap'
-                          }}>
-                            {logo.text}
-                          </span>
-                        </a>
-                      ) : (
-                        <span style={{
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          height: `${settings.logoSize}px`,
-                          fontSize: `${logo.fontSize}px`,
-                          fontWeight: logo.fontWeight,
-                          color: logo.textColor,
-                          whiteSpace: 'nowrap'
-                        }}>
-                          {logo.text}
-                        </span>
-                      )
-                    )}
-                  </div>
-                ))}
+          <section className="export-section" aria-labelledby="ticker-preview-heading">
+            <div className="ticker-preview-header">
+              <h2 id="ticker-preview-heading">Live preview</h2>
+              <div className="ticker-preview-controls" role="group" aria-label="Preview device">
+                <button type="button" aria-pressed={previewDevice === 'desktop'} onClick={() => setPreviewDevice('desktop')}>Desktop</button>
+                <button type="button" aria-pressed={previewDevice === 'mobile'} onClick={() => setPreviewDevice('mobile')}>Mobile</button>
               </div>
             </div>
-          </div>
+            {previewCode ? (
+              <iframe className="ticker-preview-frame" title="Logo Ticker preview" sandbox="allow-scripts"
+                data-device={previewDevice} style={{ height: previewHeight }}
+                srcDoc={'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>' +
+                  '<body style="margin:0;background:#f8fafc">' + previewCode + '</body></html>'} />
+            ) : <p className="ticker-preview-empty">Add an image or text item to preview your ticker.</p>}
+          </section>
 
-          <div className="export-section">
-            <h2>Embed Code</h2>
-            <p>Copy the code below and paste it into your website where you want the logo ticker to appear. It's completely self-contained and ready to use!</p>
-            <div className="code-box">{generateEmbedCode()}</div>
-            <button className="copy-btn" onClick={copyEmbedCode}>Copy to Clipboard</button>
-          </div>
+          <section className="export-section" aria-labelledby="ticker-embed-heading">
+            <h2 id="ticker-embed-heading">Embed Code</h2>
+            {embedCode ? (
+              <>
+                <p>Paste the snippet into a custom HTML block that supports scripts.</p>
+                {invalidLinks && <p role="alert">Use an HTTP or HTTPS link, or a path on your site. Items with invalid links appear without a link.</p>}
+                <textarea className="code-box" aria-label="Generated Logo Ticker embed" readOnly value={embedCode} rows={7}
+                  onFocus={(event) => event.currentTarget.select()} />
+                <button className="copy-btn" type="button" onClick={copyEmbedCode}>Copy to Clipboard</button>
+                <span className="ticker-copy-status" role="status">{copyStatus}</span>
+              </>
+            ) : <p>Add an item to generate your embed code.</p>}
+          </section>
         </div>
       </div>
     </div>
