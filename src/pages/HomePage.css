@@ -380,7 +380,6 @@
 .deco-mini-lines { display: grid; gap: 5px; padding: 8px; }
 .deco-mini-lines i { width: 70%; height: 4px; border-radius: 4px; background: var(--deco-tint); }
 .deco-mini-lines i + i { width: 45%; }
-.deco-mini-stars { color: var(--deco-accent); letter-spacing: .15em; }
 
 .deco-mini-button {
   display: inline-block;

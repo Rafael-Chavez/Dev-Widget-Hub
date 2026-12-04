@@ -12,9 +12,10 @@ test('shows the FAQ demo, widget previews, and the existing catalog links', () =
   const library = within(screen.getByRole('region', { name: 'Widget library' }));
   expect(library.getAllByRole('listitem')).toHaveLength(12);
   expect(library.getByRole('link', { name: 'Customize Pricing Table' })).toHaveAttribute('href', '/pricing-table');
+  expect(library.getByRole('link', { name: 'Customize Google Reviews' })).toHaveAttribute('href', '/google-reviews');
   expect(library.getByRole('link', { name: 'Browse email templates' })).toHaveAttribute('href', '/email-templates');
   expect(library.queryByRole('link', { name: /Instagram Feed/ })).not.toBeInTheDocument();
-  expect(library.getAllByText('Coming soon')).toHaveLength(2);
+  expect(library.getAllByText('Coming soon')).toHaveLength(1);
 });
 
 test('combines category filters and search, and resets empty results', () => {
