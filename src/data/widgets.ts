@@ -128,15 +128,16 @@ export const widgets: Widget[] = [
   {
     id: 'google-reviews',
     name: 'Google Reviews',
-    description: 'Display Google My Business reviews to build trust',
+    description: 'Link to your reviews on Google and optionally show a map',
     category: 'reviews',
     icon: 'star',
     isBestSeller: true,
-    tags: ['google', 'reviews', 'testimonials'],
+    tags: ['google', 'reviews', 'maps'],
     customizationOptions: [
-      { id: 'placeId', name: 'Google Place ID', type: 'text', defaultValue: '' },
-      { id: 'reviewCount', name: 'Number of Reviews', type: 'number', defaultValue: 5 },
-      { id: 'showRating', name: 'Show Star Rating', type: 'boolean', defaultValue: true }
+      { id: 'businessName', name: 'Business Name', type: 'text', defaultValue: '' },
+      { id: 'listingUrl', name: 'Google Maps Listing Link', type: 'text', defaultValue: '' },
+      { id: 'reviewUrl', name: 'Leave a Review Link', type: 'text', defaultValue: '' },
+      { id: 'mapEmbed', name: 'Map Embed', type: 'textarea', defaultValue: '' }
     ]
   },
   {
