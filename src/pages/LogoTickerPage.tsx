@@ -12,6 +12,8 @@ import type { LogoTickerDraftInfo } from './logoTickerDrafts';
 
 const defaultSettings: LogoTickerSettings = {
   speed: 20,
+  scrollDirection: 'left',
+  pauseOnHover: true,
   logoSize: 60,
   spacing: 60,
   logoSizeMobile: 40,
@@ -220,20 +222,17 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
       ];
       setLogos(gradientLogos);
       setSettings({
+        ...defaultSettings,
         speed: 25,
         logoSize: 70,
         spacing: 80,
         logoSizeMobile: 50,
         spacingMobile: 50,
-        bgColor: '#ffffff',
         bgType: 'gradient',
         gradientColor1: '#3d48e4',
         gradientColor2: '#ee4975',
         gradientDirection: 248,
         cornerStyle: '8',
-        cornerRadius: 0,
-        logoColorScheme: 'original',
-        openInNewTab: true
       });
     } else if (templateId === 'dark') {
       const darkLogos: Logo[] = [
@@ -246,20 +245,14 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
       ];
       setLogos(darkLogos);
       setSettings({
+        ...defaultSettings,
         speed: 30,
         logoSize: 65,
         spacing: 70,
         logoSizeMobile: 45,
         spacingMobile: 45,
         bgColor: '#1e1e1e',
-        bgType: 'solid',
-        gradientColor1: '#3498db',
-        gradientColor2: '#9b59b6',
-        gradientDirection: 90,
         cornerStyle: '8',
-        cornerRadius: 0,
-        logoColorScheme: 'original',
-        openInNewTab: true
       });
     } else if (templateId === 'minimal') {
       const minimalLogos: Logo[] = [
@@ -270,20 +263,14 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
       ];
       setLogos(minimalLogos);
       setSettings({
+        ...defaultSettings,
         speed: 18,
         logoSize: 55,
         spacing: 90,
         logoSizeMobile: 40,
         spacingMobile: 60,
         bgColor: '#f5f5f5',
-        bgType: 'solid',
-        gradientColor1: '#3498db',
-        gradientColor2: '#9b59b6',
-        gradientDirection: 90,
-        cornerStyle: '0',
-        cornerRadius: 0,
         logoColorScheme: 'grayscale',
-        openInNewTab: true
       });
     } else if (templateId === 'blank') {
       setLogos(emptyLogos);
@@ -800,6 +787,27 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
                     value={settings.speed}
                     onChange={(e) => setSettings({...settings, speed: parseInt(e.target.value)})}
                   />
+                </div>
+                <div className="control-group">
+                  <label htmlFor="ticker-scroll-direction">Scroll direction</label>
+                  <select id="ticker-scroll-direction" className="logo-link-input" value={settings.scrollDirection}
+                    onChange={(event) => {
+                      const scrollDirection = event.target.value === 'right' ? 'right' : 'left';
+                      setSettings((current) => ({ ...current, scrollDirection }));
+                    }}>
+                    <option value="left">Left</option>
+                    <option value="right">Right</option>
+                  </select>
+                </div>
+                <div className="control-group">
+                  <label>
+                    Pause on hover
+                    <input type="checkbox" checked={settings.pauseOnHover}
+                      onChange={(event) => {
+                        const pauseOnHover = event.target.checked;
+                        setSettings((current) => ({ ...current, pauseOnHover }));
+                      }} />
+                  </label>
                 </div>
               </div>
 

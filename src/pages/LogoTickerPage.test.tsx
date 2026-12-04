@@ -65,10 +65,15 @@ test('fills a wide viewport with a short track and exposes one keyboard stop per
   fireEvent.change(firstLink, { target: { value: 'https://example.com/partner' } });
   fireEvent.change(secondLink, { target: { value: 'javascript:alert(1)' } });
   expect(screen.getByRole('alert')).toHaveTextContent('Items with invalid links appear without a link.');
+  fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+  fireEvent.change(screen.getByLabelText('Scroll direction'), { target: { value: 'right' } });
+  fireEvent.click(screen.getByLabelText('Pause on hover'));
 
   const template = document.createElement('template');
   template.innerHTML = embedCode();
   const widget = template.content.querySelector<HTMLElement>('.dwh-logo-ticker')!;
+  expect(widget.getAttribute('data-scroll-direction')).toBe('right');
+  expect(widget.getAttribute('data-pause-on-hover')).toBe('false');
   const viewport = widget.querySelector('.dwh-ticker-window')!;
   const source = widget.querySelector('.dwh-ticker-list')!;
   Object.defineProperty(viewport, 'clientWidth', { value: 750 });
@@ -145,8 +150,14 @@ test('keeps a dragged logo and text order in the preview, embed, reopened draft,
     .toEqual(['Original caption', 'partner mark']);
   fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
   fireEvent.change(screen.getByLabelText(/Mobile Height/i), { target: { value: '77' } });
+  fireEvent.change(screen.getByLabelText('Scroll direction'), { target: { value: 'right' } });
+  fireEvent.click(screen.getByLabelText('Pause on hover'));
   fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Partner ticker' } });
   const original = embedCode();
+  expect(original).toContain('data-scroll-direction="right"');
+  expect(original).toContain('data-pause-on-hover="false"');
+  expect(screen.getByTitle('Logo Ticker preview').getAttribute('srcdoc')?.replace(' data-preview-device="desktop"', ''))
+    .toContain(original);
   fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
   await screen.findByRole('button', { name: 'Rename' });
   expect(embedCode()).toBe(original);
@@ -162,11 +173,32 @@ test('keeps a dragged logo and text order in the preview, embed, reopened draft,
   expect(screen.getByLabelText('Draft name')).toHaveValue('Partners (copy)');
   expect(tickerOrder(embedCode())).toEqual(['Copy caption', 'partner mark']);
   expect(stored.get('2')?.logos[1]).toEqual(stored.get('1')?.logos[1]);
+  expect(stored.get('2')?.settings).toMatchObject({ scrollDirection: 'right', pauseOnHover: false });
 
   fireEvent.change(screen.getByLabelText('Saved Logo Tickers'), { target: { value: '1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Open draft' }));
   await waitFor(() => expect(screen.getByLabelText('Draft name')).toHaveValue('Partners'));
   expect(embedCode()).toBe(original);
+});
+
+test('defaults an older draft to scrolling left with pause on hover enabled', async () => {
+  jest.mocked(readLogoTickerDraft).mockResolvedValue({
+    id: 'legacy',
+    name: 'Existing ticker',
+    updatedAt: 0,
+    logos: [{ id: '1', type: 'text', text: 'Existing logo' }],
+    settings: { speed: 27 },
+  });
+  await act(async () => {
+    render(<MemoryRouter initialEntries={['/logo-ticker?draft=legacy']}><LogoTickerPage /></MemoryRouter>);
+  });
+
+  fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+  expect(screen.getByLabelText('Scroll direction')).toHaveValue('left');
+  expect(screen.getByLabelText('Pause on hover')).toBeChecked();
+  expect(embedCode()).toContain('data-scroll-direction="left"');
+  expect(embedCode()).toContain('data-pause-on-hover="true"');
+  expect(embedCode()).toContain('--dwh-duration:27s');
 });
 
 test('moves items in both directions with the arrow controls and keeps focus on the moved item', async () => {
