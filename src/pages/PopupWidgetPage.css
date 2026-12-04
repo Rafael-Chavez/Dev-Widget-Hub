@@ -202,6 +202,17 @@
 .popup-test-path small { color: #9f263c; font-size: .78rem; }
 .popup-schedule-error { color: #9f263c; font-size: .8rem; }
 .popup-campaign-state { color: var(--popup-accent); font-weight: 750; }
+.popup-test-result {
+  display: grid;
+  gap: 3px;
+  margin-block: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--popup-border);
+  border-radius: 9px;
+  background: var(--popup-tint);
+  font-size: .85rem;
+}
+.popup-test-result span { color: var(--popup-muted); }
 
 .popup-frame-stage {
   display: grid;
