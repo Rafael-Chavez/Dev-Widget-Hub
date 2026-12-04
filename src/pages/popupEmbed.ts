@@ -1,6 +1,7 @@
 import { campaignInstant, localCampaignTimeZone, resolveCampaignSchedule } from './popupSchedule';
+import { newsletterEndpoint, newsletterRequestOptions, newsletterTimeoutMs } from './popupNewsletter';
 
-export type PopupPreset = 'coupon' | 'announcement' | 'countdown';
+export type PopupPreset = 'coupon' | 'announcement' | 'countdown' | 'newsletter';
 export type PopupLayout = 'modal' | 'left-pane' | 'right-pane' | 'sticky-bar';
 export type PopupTrigger = 'delay' | 'click' | 'exit';
 export type PopupAction = 'copy' | 'link' | 'dismiss';
@@ -43,6 +44,8 @@ export interface PopupSettings {
   countdownEnd: string;
   countdownAction: PopupCountdownAction;
   countdownMessage: string;
+  newsletterEnabled: boolean;
+  newsletterDestination: string;
 }
 
 const base: PopupSettings = {
@@ -81,6 +84,8 @@ const base: PopupSettings = {
   countdownEnd: '',
   countdownAction: 'hide',
   countdownMessage: 'This offer has ended. Check back for the next one.',
+  newsletterEnabled: false,
+  newsletterDestination: '',
 };
 
 export const popupPresets: Record<PopupPreset, PopupSettings> = {
@@ -110,6 +115,17 @@ export const popupPresets: Record<PopupPreset, PopupSettings> = {
     buttonAction: 'link',
     buttonUrl: '/collections/sale',
     delaySeconds: 3,
+  },
+  newsletter: {
+    ...base,
+    title: 'Get the next update',
+    message: 'Sign up for news, new arrivals, and offers in your inbox.',
+    badge: '',
+    imageUrl: '',
+    coupon: '',
+    buttonLabel: '',
+    buttonAction: 'dismiss',
+    newsletterEnabled: true,
   },
 };
 
@@ -239,6 +255,12 @@ const popupCss = `
 .dsp-root .dsp-dialog .dsp-coupon { display: block; width: fit-content; max-width: 100%; margin-top: 14px; padding: .4em .75em; border: 1px dashed currentColor; border-radius: 8px; background: var(--dsp-coupon-background); color: var(--dsp-coupon-color); font: 700 16px/1.5 ui-monospace, monospace; user-select: text; }
 .dsp-root .dsp-dialog [hidden] { display: none !important; }
 .dsp-root .dsp-dialog .dsp-countdown { display: block; width: fit-content; margin-top: 14px; padding: .4em .7em; border-radius: 8px; background: var(--dsp-coupon-background); color: var(--dsp-coupon-color); font: 700 17px/1.5 ui-monospace, monospace; }
+.dsp-root .dsp-dialog .dsp-signup { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; margin-top: 16px; }
+.dsp-root .dsp-dialog .dsp-signup label { display: grid; gap: 4px; min-width: min(100%, 145px); flex: 1; font-weight: 650; }
+.dsp-root .dsp-dialog .dsp-signup input { width: 100%; min-height: 44px; padding: 8px 10px; border: 1px solid var(--dsp-text); border-radius: 8px; background: var(--dsp-background); color: var(--dsp-text); font: 16px system-ui, sans-serif; }
+.dsp-root .dsp-dialog .dsp-signup input:focus-visible { outline: 2px solid var(--dsp-heading); outline-offset: 2px; }
+.dsp-root .dsp-dialog .dsp-signup button:disabled { opacity: .65; cursor: wait; }
+.dsp-root .dsp-dialog .dsp-signup-status:not(:empty) { margin-top: 8px; font-weight: 650; }
 .dsp-root .dsp-dialog .dsp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin-top: 16px; }
 .dsp-root .dsp-dialog :is(button, a) { box-sizing: border-box; font: 650 14px/1.3 system-ui, sans-serif; cursor: pointer; }
 .dsp-root .dsp-dialog .dsp-primary { display: inline-flex; min-height: 44px; align-items: center; max-width: 100%; padding: 9px 14px; border: 0; border-radius: var(--dsp-radius); background: var(--dsp-accent); color: var(--dsp-button-color); text-align: left; text-decoration: none; }
@@ -478,6 +500,47 @@ const popupRuntime = `
     }
   });
 
+  const signup = dialog.querySelector('.dsp-signup');
+  if (signup) {
+    const email = signup.querySelector('input');
+    const submit = signup.querySelector('button');
+    const feedback = dialog.querySelector('.dsp-signup-status');
+
+    signup.addEventListener('submit', async event => {
+      event.preventDefault();
+      if (submit.disabled || signup.hidden || !signup.reportValidity()) return;
+      submit.disabled = true;
+      signup.setAttribute('aria-busy', 'true');
+      feedback.textContent = 'Signing up…';
+      try {
+        if (mode === 'embed') {
+          if (!config.newsletterDestination) throw new Error('Missing signup destination');
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), ${newsletterTimeoutMs});
+          try {
+            const response = await fetch(config.newsletterDestination, {
+              ...${JSON.stringify(newsletterRequestOptions)},
+              signal: controller.signal,
+              body: JSON.stringify({ email: email.value.trim(), campaignId: config.analyticsCampaignId, test: false }),
+            });
+            if (!response.ok) throw new Error('Signup failed');
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+        email.value = '';
+        signup.hidden = true;
+        feedback.textContent = mode === 'embed' ? 'Thanks for signing up!' : 'Preview: signup succeeded. No email was sent.';
+        if (dialog.open) feedback.focus({ preventScroll: true });
+      } catch {
+        feedback.textContent = 'We couldn’t sign you up. Please try again.';
+      } finally {
+        signup.removeAttribute('aria-busy');
+        submit.disabled = false;
+      }
+    });
+  }
+
   if (mode !== 'embed') {
     document.querySelector('[data-dsp-test]')?.addEventListener('click', () => openPopup(mode === 'appearance'));
   }
@@ -527,6 +590,8 @@ function renderPopup(
   const config = JSON.stringify({
     campaign,
     analyticsCampaignId,
+    newsletterDestination: mode === 'embed' && settings.newsletterEnabled
+      ? newsletterEndpoint(settings.newsletterDestination) : undefined,
     modal: settings.layout === 'modal',
     trigger: settings.trigger,
     delaySeconds: numberInRange(settings.delaySeconds, 1, 120, base.delaySeconds),
@@ -581,6 +646,11 @@ function renderPopup(
           ${settings.message.trim() ? `<p class="dsp-message">${escapeHtml(settings.message)}</p>` : ''}
           ${countdown ? '<div class="dsp-countdown" role="timer" aria-label="Time remaining"></div>' : ''}
           ${coupon ? `<code class="dsp-coupon">${escapeHtml(coupon)}</code>` : ''}
+          ${settings.newsletterEnabled ? `<form class="dsp-signup">
+            <label>Email address <input type="email" name="email" autocomplete="email" maxlength="254" required></label>
+            <button class="dsp-primary" type="submit">Sign up</button>
+          </form>
+          <p class="dsp-signup-status" role="status" tabindex="-1"></p>` : ''}
           ${action || secondary ? `<div class="dsp-actions">${action}${secondary}</div>` : ''}
         </div>
         ${countdown?.action === 'follow-up' ? `<div class="dsp-countdown-followup" hidden><h2 tabindex="-1">Offer ended</h2><p class="dsp-message">${escapeHtml(settings.countdownMessage.trim())}</p></div>` : ''}

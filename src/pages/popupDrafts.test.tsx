@@ -19,10 +19,20 @@ test('loads the defaults for countdown in older drafts and saves countdown setti
   }));
   expect(readPopupDraft('old')?.settings.coupon.title).toBe('My coupon');
   expect(readPopupDraft('old')?.settings.countdown.countdownEnd).toBe('');
+  expect(readPopupDraft('old')?.settings.newsletter.newsletterDestination).toBe('');
 
   const settings = { ...popupPresets, countdown: { ...popupPresets.countdown, countdownEnd: '2026-12-12T09:00' } };
   writePopupDraft({ name: 'Countdown sale', preset: 'countdown', settings }, 'new');
   expect(readPopupDraft('new')).toMatchObject({ preset: 'countdown', settings: { countdown: { countdownEnd: '2026-12-12T09:00' } } });
+});
+
+test('reopens the newsletter preset with its submission destination', () => {
+  const destination = 'https://example.com/subscriptions';
+  const settings = { ...popupPresets, newsletter: { ...popupPresets.newsletter, newsletterDestination: destination } };
+  const draft = writePopupDraft({ name: 'Newsletter', preset: 'newsletter', settings }, 'signup');
+  window.history.replaceState(null, '', popupDraftUrl(draft.id));
+  render(<App />);
+  expect(screen.getByLabelText('Submission destination')).toHaveValue(destination);
 });
 
 test('saves, renames, duplicates, and reopens independent popup drafts', () => {

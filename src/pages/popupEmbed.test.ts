@@ -3,10 +3,27 @@ import {
   parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
 } from './popupEmbed';
 import { campaignInstant, resolveCampaignSchedule } from './popupSchedule';
+import { newsletterEndpoint } from './popupNewsletter';
 
 function parse(source: string): Document {
   return new DOMParser().parseFromString(source, 'text/html');
 }
+
+test('renders a signup form and keeps the actual destination out of the preview', () => {
+  const destination = 'https://example.com/api/newsletter';
+  const settings = { ...popupPresets.newsletter, newsletterDestination: destination };
+  const config = (html: Document) => JSON.parse(html.querySelector('script[type="application/json"]')!.textContent!);
+  const embed = parse(createPopupEmbed(settings, 'newsletter-campaign'));
+  const preview = parse(createPopupPreview(settings, true));
+  expect(embed.querySelector('form input[type="email"][required]')).not.toBeNull();
+  expect(preview.querySelector('dialog')?.outerHTML).toBe(embed.querySelector('dialog')?.outerHTML);
+  expect(config(embed)).toMatchObject({ newsletterDestination: destination, analyticsCampaignId: 'newsletter-campaign' });
+  expect(config(preview).newsletterDestination).toBeUndefined();
+  expect(parse(createPopupEmbed(popupPresets.coupon)).querySelector('.dsp-signup')).toBeNull();
+  expect(newsletterEndpoint('  ' + destination)).toBe(destination);
+  expect(newsletterEndpoint('http://example.com/api/newsletter')).toBe('');
+  expect(newsletterEndpoint('https://example.com/signup#form')).toBe('');
+});
 
 test('retains the supplied analytics ID across edits and leaves it out of previews', () => {
   const config = (html: string) => JSON.parse(parse(html).querySelector('script[type="application/json"]')!.textContent!);
