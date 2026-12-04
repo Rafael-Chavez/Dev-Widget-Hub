@@ -27,6 +27,22 @@ test('exports absolute schedule bounds and keeps the simulated date in the previ
   expect(config(createPopupPreview(settings, true, '/', '2026-12-12T12:00')).previewInstant).toBe(embed.schedule.end);
 });
 
+test('includes visitor history only in the behavior preview', () => {
+  const settings = { ...popupPresets.coupon, dismissalCooldownDays: 7, campaignTimeZone: 'UTC' };
+  const config = (html: string) => JSON.parse(parse(html).querySelector('script[type="application/json"]')!.textContent!);
+  expect(config(createPopupPreview(settings, true)).previewScenario).toBe('first-visit');
+  for (const scenario of ['recent-dismissal', 'expired-cooldown'] as const) {
+    expect(config(createPopupPreview(settings, true, '/shop', '2026-12-12T12:00', scenario))).toMatchObject({
+      previewScenario: scenario,
+      previewPath: '/shop',
+      previewInstant: Date.parse('2026-12-12T12:00:00Z'),
+      dismissalCooldownDays: 7,
+    });
+    expect(config(createPopupPreview(settings, false, '/', '', scenario)).previewScenario).toBeUndefined();
+  }
+  expect(config(createPopupEmbed(settings)).previewScenario).toBeUndefined();
+});
+
 test('exports a coupon with a copy action and an announcement with a destination', () => {
   const coupon = parse(createPopupEmbed(popupPresets.coupon));
   expect(coupon.querySelector('code')?.textContent).toBe('SWEET15');

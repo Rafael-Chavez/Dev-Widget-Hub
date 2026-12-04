@@ -4,6 +4,7 @@ export type PopupPreset = 'coupon' | 'announcement';
 export type PopupLayout = 'modal' | 'left-pane' | 'right-pane' | 'sticky-bar';
 export type PopupTrigger = 'delay' | 'click' | 'exit';
 export type PopupAction = 'copy' | 'link' | 'dismiss';
+export type PopupVisitorScenario = 'first-visit' | 'recent-dismissal' | 'expired-cooldown';
 
 export interface PopupSettings {
   title: string;
@@ -245,8 +246,11 @@ const popupRuntime = `
   const storageKey = 'decostudio-popup:' + config.campaign;
   const dismissalKey = storageKey + ':dismissed';
   const cooldownMs = config.dismissalCooldownDays * 86400000;
-  const ruleStatus = mode === 'behavior' ? document.querySelector('[data-dsp-rule-status]') : null;
-  let lastDismissed = 0;
+  const previewScenario = mode === 'behavior' ? config.previewScenario : undefined;
+  const previewStarted = config.previewInstant ?? Date.now();
+  const firstDismissal = previewScenario === 'recent-dismissal' ? previewStarted - 300000
+    : previewScenario === 'expired-cooldown' ? previewStarted - cooldownMs : null;
+  let lastDismissed = firstDismissal;
   let shown = false;
   let opener;
   let cancelEndTimer;
@@ -274,8 +278,12 @@ const popupRuntime = `
       try { stored = Number(localStorage.getItem(dismissalKey)) || 0; }
       catch { /* The current page still remembers the dismissal. */ }
     }
-    const latest = Math.max(lastDismissed, stored);
-    return latest > 0 && Date.now() - latest < cooldownMs;
+    const latest = Math.max(lastDismissed ?? -Infinity, stored || -Infinity);
+    return (config.previewInstant ?? Date.now()) - latest < cooldownMs;
+  }
+
+  function reportPreview(visible, reason) {
+    if (mode === 'behavior') parent.postMessage({ type: 'decostudio-popup-preview', visible, reason }, '*');
   }
 
   function blockedReason() {
@@ -295,15 +303,22 @@ const popupRuntime = `
   function openPopup(force = false) {
     if (dialog.open) return;
     const reason = force ? '' : blockedReason();
-    if (ruleStatus) ruleStatus.textContent = reason;
-    if (reason) return;
-    if (!force && shown && config.trigger !== 'click') return;
+    if (reason || (!force && shown && config.trigger !== 'click')) {
+      reportPreview(false, reason || 'This trigger already opened the popup on this visit.');
+      return;
+    }
 
     opener = document.activeElement;
     status.textContent = '';
     if (config.modal) dialog.showModal();
     else dialog.show();
     shown = true;
+    if (previewScenario) {
+      const trigger = { delay: 'The delay elapsed.', click: 'The test button was clicked.', exit: 'Exit intent was simulated.' }[config.trigger];
+      const history = previewScenario === 'first-visit' && lastDismissed === null ? ' This visitor has no prior dismissal.'
+        : !cooldownMs ? ' The dismissal cooldown is turned off.' : ' The dismissal cooldown has expired.';
+      reportPreview(true, trigger + history);
+    }
 
     if (mode === 'embed' && config.schedule) {
       cancelEndTimer = atTime(config.schedule.end, () => { if (dialog.open) dialog.close(); });
@@ -317,13 +332,14 @@ const popupRuntime = `
 
   function dismissPopup() {
     if (cooldownMs && mode !== 'appearance') {
-      lastDismissed = Date.now();
+      lastDismissed = config.previewInstant ?? Date.now();
       if (mode === 'embed') {
         try { localStorage.setItem(dismissalKey, String(lastDismissed)); }
         catch { /* The current page still remembers the dismissal. */ }
       }
     }
     dialog.close();
+    reportPreview(false, 'You dismissed the popup.' + (cooldownMs ? ' The dismissal cooldown is active.' : ''));
   }
 
   dialog.addEventListener('cancel', event => {
@@ -413,7 +429,10 @@ const popupRuntime = `
 })();
 `;
 
-export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'embed', previewPath = '/', previewDate = ''): string {
+export function createPopupEmbed(
+  settings: PopupSettings, mode: PopupMode = 'embed', previewPath = '/', previewDate = '',
+  scenario: PopupVisitorScenario = 'first-visit',
+): string {
   const title = settings.title.trim();
   const picture = popupUrl(settings.imageUrl);
   const label = settings.buttonLabel.trim();
@@ -436,6 +455,7 @@ export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'emb
     previewPath: mode === 'behavior' ? parsePopupPagePath(previewPath) : undefined,
     schedule,
     previewInstant: mode === 'behavior' && previewDate ? campaignInstant(previewDate, settings.campaignTimeZone) : undefined,
+    previewScenario: mode === 'behavior' ? scenario : undefined,
     coupon,
   }).replace(/</g, '\\u003c');
   const styles = [
@@ -485,7 +505,9 @@ export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'emb
 <script>${popupRuntime}</script>`;
 }
 
-export function createPopupPreview(settings: PopupSettings, test: boolean, path = '/', date = ''): string {
+export function createPopupPreview(
+  settings: PopupSettings, test: boolean, path = '/', date = '', scenario: PopupVisitorScenario = 'first-visit',
+): string {
   const labels = { delay: 'Show popup now', click: 'Click to open popup', exit: 'Simulate desktop exit intent' };
   return `<!doctype html>
 <html lang="en">
@@ -506,8 +528,7 @@ export function createPopupPreview(settings: PopupSettings, test: boolean, path 
   <h1>Find something you love.</h1>
   <p>This page simulates a site with your popup installed.</p>
   ${!test || settings.trigger !== 'delay' ? `<button type="button" data-dsp-test>${test ? labels[settings.trigger] : 'Show preview again'}</button>` : ''}
-  ${test ? '<p role="status" data-dsp-rule-status></p>' : ''}
 </main>
-${createPopupEmbed(settings, test ? 'behavior' : 'appearance', path, date)}
+${createPopupEmbed(settings, test ? 'behavior' : 'appearance', path, date, scenario)}
 </html>`;
 }

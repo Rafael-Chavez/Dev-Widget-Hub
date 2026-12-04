@@ -1,9 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   createPopupEmbed, createPopupPreview, describePopupRules, isPopupSelector,
   parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
-  PopupAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger,
+  PopupAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger, PopupVisitorScenario,
 } from './popupEmbed';
 import { listPopupDrafts, popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
 import { campaignInstant, campaignTimeZones, resolveCampaignSchedule } from './popupSchedule';
@@ -30,6 +30,36 @@ const colorFields = [
 
 const presetNames = { coupon: 'Coupon Offer', announcement: 'Announcement' } as const;
 const presetHints = { coupon: 'Share a discount code', announcement: 'Send visitors to a page' } as const;
+
+function PopupTestFrame({ source, device, trigger }: { source: string; device: 'desktop' | 'mobile'; trigger: PopupTrigger }) {
+  const frame = useRef<HTMLIFrameElement>(null);
+  const [result, setResult] = useState<{ visible: boolean; reason: string }>();
+  const pending = { delay: 'Waiting for the configured delay.', click: 'Click the test button to evaluate the rules.', exit: 'Simulate exit intent to evaluate the rules.' };
+
+  useEffect(() => {
+    function onResult(event: MessageEvent) {
+      if (event.source !== frame.current?.contentWindow || event.origin !== 'null') return;
+      const message = event.data;
+      if (message?.type !== 'decostudio-popup-preview' || typeof message.visible !== 'boolean' || typeof message.reason !== 'string') return;
+      setResult({ visible: message.visible, reason: message.reason });
+    }
+    window.addEventListener('message', onResult);
+    return () => window.removeEventListener('message', onResult);
+  }, []);
+
+  return (
+    <>
+      <p className="popup-test-result" role="status">
+        <strong>{result ? result.visible ? 'Popup appears' : 'Popup stays hidden' : 'Waiting for trigger'}</strong>
+        <span>{result?.reason ?? pending[trigger]}</span>
+      </p>
+      <div className="popup-frame-stage">
+        <iframe ref={frame} className={'popup-frame popup-frame-' + device} title="Popup preview"
+          sandbox="allow-scripts" allow="clipboard-write *" srcDoc={source} />
+      </div>
+    </>
+  );
+}
 
 function PopupWidgetPage() {
   const [params] = useSearchParams();
@@ -123,10 +153,12 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
   const [test, setTest] = useState(false);
   const [testPath, setTestPath] = useState('/');
   const [testDate, setTestDate] = useState('');
+  const [visitorScenario, setVisitorScenario] = useState<PopupVisitorScenario>('first-visit');
   const [timeZones] = useState(campaignTimeZones);
   const [showCode, setShowCode] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
-  const preview = useMemo(() => createPopupPreview(settings, test, testPath, testDate), [settings, test, testPath, testDate]);
+  const preview = useMemo(() => createPopupPreview(settings, test, testPath, testDate, visitorScenario),
+    [settings, test, testPath, testDate, visitorScenario]);
   const campaign = resolveCampaignSchedule(settings.campaignStart, settings.campaignEnd, settings.campaignTimeZone);
   const simulatedInstant = test && testDate ? campaignInstant(testDate, settings.campaignTimeZone) : null;
   const invalidTestDate = Boolean(test && testDate && simulatedInstant === null);
@@ -484,8 +516,19 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
             </div>
           </div>
           <p className="popup-preview-hint">
-            {test ? 'Test where and when the popup opens. Links show their destination here.' : 'The preview uses the same popup as the exported code.'}
+            {test ? 'Test how this popup behaves for a visitor. Links show their destination here.' : 'The preview uses the same popup as the exported code.'}
           </p>
+          {test && (
+            <label className="popup-test-path">
+              <span id="popup-test-visitor-label">Visitor scenario</span>
+              <select value={visitorScenario} aria-labelledby="popup-test-visitor-label"
+                onChange={(event) => setVisitorScenario(event.target.value as PopupVisitorScenario)}>
+                <option value="first-visit">First visit</option>
+                <option value="recent-dismissal">Recent dismissal</option>
+                <option value="expired-cooldown">Expired cooldown</option>
+              </select>
+            </label>
+          )}
           {test && (
             <label className="popup-test-path">
               <span id="popup-test-path-label">Test page path</span>
@@ -506,11 +549,16 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
               {campaignState && <output className="popup-campaign-state">{campaignState}</output>}
             </label>
           )}
-          <div className="popup-frame-stage">
-            {test && (invalidTestDate || campaign.error) ? <p className="popup-schedule-error">Correct the schedule or test time to run the preview.</p>
-              : <iframe className={'popup-frame popup-frame-' + device} title="Popup preview"
-                sandbox="allow-scripts" allow="clipboard-write *" srcDoc={preview} />}
-          </div>
+          {test ? (
+            invalidTestPath || invalidTestDate || exportError
+              ? <p className="popup-test-result" role="status">Correct the popup settings or preview inputs to run this scenario.</p>
+              : <PopupTestFrame key={preview} source={preview} device={device} trigger={settings.trigger} />
+          ) : (
+            <div className="popup-frame-stage">
+              <iframe className={'popup-frame popup-frame-' + device} title="Popup preview"
+                sandbox="allow-scripts" allow="clipboard-write *" srcDoc={preview} />
+            </div>
+          )}
           <div className="popup-export">
             <button type="button" className="popup-secondary" onClick={() => setShowCode((current) => !current)}
               disabled={Boolean(exportError)} aria-expanded={showCode}>{showCode ? 'Hide embed code' : 'View embed code'}</button>
