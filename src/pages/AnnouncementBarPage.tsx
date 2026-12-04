@@ -1,8 +1,12 @@
-import { useState } from 'react';
-import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import type { FormEvent, ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { announcementUrl, renderAnnouncementBar } from './announcementBarEmbed';
 import type { AnnouncementSettings } from './announcementBarEmbed';
+import {
+  announcementDraftNameLimit, announcementDraftUrl, copyAnnouncementDraftName, createAnnouncementBarId,
+  listAnnouncementDrafts, readAnnouncementDraft, writeAnnouncementDraft,
+} from './announcementBarDrafts';
 
 const templates = [
   { name: 'Sale Promo', message: 'Flash sale: 50% off sitewide with code SUMMER50', color: '#9a3412', action: 'Shop now', icon: '🔥' },
@@ -31,6 +35,7 @@ function initialSettings(): AnnouncementSettings {
 
 const inputClass = 'block w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-normal text-slate-900';
 const panelClass = 'min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6';
+const draftButtonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50';
 
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return <label className="grid gap-1.5 text-sm font-semibold">{label}{children}</label>;
@@ -44,15 +49,99 @@ const demoContent = '<!doctype html><html lang="en"><head><meta charset="utf-8">
   '<div style="height:70px;border-radius:8px;background:#e2e8f0"></div>'.repeat(3) + '</div></main>';
 
 export default function AnnouncementBarPage() {
-  const [settings, setSettings] = useState(initialSettings);
-  const [barId] = useState(() => globalThis.crypto?.randomUUID?.() ?? (Date.now().toString(36) + Math.random().toString(36).slice(2)));
-  const [templateName, setTemplateName] = useState(templates[0].name);
+  const [params] = useSearchParams();
+  const { key } = useLocation();
+  const id = params.get('draft');
+  return <AnnouncementBarEditor key={id ?? key} draftId={id} />;
+}
+
+function AnnouncementBarEditor({ draftId }: { draftId: string | null }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [defaults] = useState(initialSettings);
+  const [savedDraft, setSavedDraft] = useState(() => draftId ? readAnnouncementDraft(draftId, defaults) : null);
+  const [savedList, setSavedList] = useState(() => listAnnouncementDrafts(defaults));
+  const [selectedDraftId, setSelectedDraftId] = useState(savedDraft?.id ?? '');
+  const [draftName, setDraftName] = useState(savedDraft?.name ?? '');
+  const [draftStatus, setDraftStatus] = useState<string>(location.state?.draftNotice ??
+    (draftId && !savedDraft ? 'This draft is unavailable in this browser.' : ''));
+  const [settings, setSettings] = useState(savedDraft?.settings ?? defaults);
+  const [barId] = useState(() => savedDraft?.id ?? createAnnouncementBarId());
+  const [templateName, setTemplateName] = useState(savedDraft?.templateName ?? templates[0].name);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [previewVersion, setPreviewVersion] = useState(0);
   const [copyStatus, setCopyStatus] = useState('');
+  const savedSettings = savedDraft?.settings ?? defaults;
+  const dirty = Object.keys(settings).some((key) => {
+    const field = key as keyof AnnouncementSettings;
+    return settings[field] !== savedSettings[field];
+  }) || templateName !== (savedDraft?.templateName ?? templates[0].name) ||
+    draftName.trim() !== (savedDraft?.name ?? '');
+
+  useEffect(() => {
+    const refresh = () => setSavedList(listAnnouncementDrafts(defaults));
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, [defaults]);
+
+  function openDraft(id?: string) {
+    if (dirty && !window.confirm('Leave this draft without saving your changes?')) return;
+    navigate(id ? announcementDraftUrl(id) : '/announcement-bar', { replace: !id && !draftId });
+  }
+
+  function saveDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draftName.trim()) {
+      setDraftStatus('Enter a name for this draft.');
+      return;
+    }
+    try {
+      const draft = writeAnnouncementDraft({ id: barId, name: draftName, settings, templateName });
+      if (!savedDraft) {
+        navigate(announcementDraftUrl(draft.id), { replace: true, state: { draftNotice: 'Draft saved.' } });
+        return;
+      }
+      setSavedDraft(draft);
+      setDraftName(draft.name);
+      setSavedList(listAnnouncementDrafts(defaults));
+      setDraftStatus('Draft saved.');
+    } catch {
+      setDraftStatus('Could not save the draft. Check that browser storage is available.');
+    }
+  }
+
+  function renameDraft() {
+    if (!savedDraft || !draftName.trim()) return;
+    const latest = readAnnouncementDraft(savedDraft.id, defaults);
+    if (!latest) {
+      setDraftStatus('This draft is unavailable in this browser.');
+      return;
+    }
+    try {
+      const renamed = writeAnnouncementDraft({ ...latest, name: draftName });
+      setSavedDraft({ ...savedDraft, name: renamed.name, updatedAt: renamed.updatedAt });
+      setDraftName(renamed.name);
+      setSavedList(listAnnouncementDrafts(defaults));
+      setDraftStatus('Draft renamed.');
+    } catch {
+      setDraftStatus('Could not rename the draft. Check that browser storage is available.');
+    }
+  }
+
+  function duplicateDraft() {
+    if (!savedDraft) return;
+    try {
+      const name = copyAnnouncementDraftName(draftName.trim() || savedDraft.name, listAnnouncementDrafts(defaults));
+      const copy = writeAnnouncementDraft({ id: createAnnouncementBarId(), name, settings, templateName });
+      navigate(announcementDraftUrl(copy.id), { state: { draftNotice: 'Draft duplicated.' } });
+    } catch {
+      setDraftStatus('Could not duplicate the draft. Check that browser storage is available.');
+    }
+  }
 
   function update<Key extends keyof AnnouncementSettings>(key: Key, value: AnnouncementSettings[Key]) {
     setSettings((current) => ({ ...current, [key]: value }));
+    setDraftStatus('');
     setCopyStatus('');
   }
 
@@ -67,6 +156,7 @@ export default function AnnouncementBarPage() {
       countdownDate: tomorrow(),
     }));
     setPreviewVersion((version) => version + 1);
+    setDraftStatus('');
     setCopyStatus('');
   }
 
@@ -96,6 +186,51 @@ export default function AnnouncementBarPage() {
 
         <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <section className={panelClass} aria-labelledby="announcement-settings">
+            <section className="mb-5 grid gap-3 border-b border-slate-200 pb-5" aria-labelledby="announcement-drafts">
+              <h2 id="announcement-drafts" className="text-lg font-bold">Saved drafts</h2>
+              <p className="text-sm text-slate-600">Drafts are saved in this browser.</p>
+              <div className="flex flex-wrap items-end gap-2">
+                {savedList.length > 0 && (
+                  <>
+                    <div className="min-w-40 flex-1">
+                      <Field label="Saved announcement bars">
+                        <select className={inputClass} value={selectedDraftId}
+                          onChange={(event) => setSelectedDraftId(event.target.value)}>
+                          <option value="">Choose a draft</option>
+                          {savedList.map((draft) => <option key={draft.id} value={draft.id}>{draft.name}</option>)}
+                        </select>
+                      </Field>
+                    </div>
+                    <button type="button" className={draftButtonClass}
+                      disabled={!selectedDraftId || selectedDraftId === savedDraft?.id}
+                      onClick={() => openDraft(selectedDraftId)}>Open draft</button>
+                  </>
+                )}
+                <button type="button" className={draftButtonClass} disabled={!draftId && !dirty}
+                  onClick={() => openDraft()}>New draft</button>
+              </div>
+              <form className="grid gap-2" onSubmit={saveDraft}>
+                <Field label="Draft name">
+                  <input className={inputClass} value={draftName} maxLength={announcementDraftNameLimit}
+                    onChange={(event) => { setDraftName(event.target.value); setDraftStatus(''); }} />
+                </Field>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700">
+                    Save draft
+                  </button>
+                  {savedDraft && (
+                    <>
+                      <button type="button" className={draftButtonClass} onClick={renameDraft}
+                        disabled={!draftName.trim() || draftName.trim() === savedDraft.name}>Rename</button>
+                      <button type="button" className={draftButtonClass} onClick={duplicateDraft}>Duplicate</button>
+                    </>
+                  )}
+                </div>
+              </form>
+              <p role="status" className="text-sm text-slate-600 empty:hidden">
+                {draftStatus || (savedDraft && dirty ? 'Unsaved changes' : '')}
+              </p>
+            </section>
             <h2 id="announcement-settings" className="text-lg font-bold">Bar settings</h2>
             <div className="mt-4 grid gap-5">
               <fieldset>
