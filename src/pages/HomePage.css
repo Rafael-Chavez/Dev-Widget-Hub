@@ -199,6 +199,23 @@
   background: #f9faff;
 }
 
+.deco-continue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 18px;
+  margin-bottom: 24px;
+  padding: 12px 16px;
+  border: 1px solid var(--deco-border);
+  border-radius: 12px;
+  background: var(--deco-tint);
+  overflow-wrap: anywhere;
+}
+
+.deco-continue h2 { font-size: 1rem; font-weight: 750; }
+.deco-continue p { color: var(--deco-muted); font-size: .875rem; }
+
 .deco-library-title, .deco-library-tools {
   display: flex;
   flex-wrap: wrap;

@@ -1,10 +1,11 @@
-import React, { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   createPopupEmbed, createPopupPreview, describePopupRules, isPopupSelector,
   parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
   PopupAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger,
 } from './popupEmbed';
+import { listPopupDrafts, popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
 import './PopupWidgetPage.css';
 
 type EditorSection = 'content' | 'appearance' | 'behavior';
@@ -30,8 +31,91 @@ const presetNames = { coupon: 'Coupon Offer', announcement: 'Announcement' } as 
 const presetHints = { coupon: 'Share a discount code', announcement: 'Send visitors to a page' } as const;
 
 function PopupWidgetPage() {
-  const [preset, setPreset] = useState<PopupPreset>('coupon');
-  const [drafts, setDrafts] = useState(popupPresets);
+  const [params] = useSearchParams();
+  const id = params.get('draft');
+  return <PopupEditor key={id ?? ''} draftId={id} />;
+}
+
+function PopupEditor({ draftId }: { draftId: string | null }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [savedDraft, setSavedDraft] = useState(() => draftId ? readPopupDraft(draftId) : null);
+  const [savedList, setSavedList] = useState(listPopupDrafts);
+  const [selectedDraftId, setSelectedDraftId] = useState(savedDraft?.id ?? '');
+  const [draftName, setDraftName] = useState(savedDraft?.name ?? '');
+  const [draftMessage, setDraftMessage] = useState<string>(location.state?.draftNotice ?? '');
+  const [preset, setPreset] = useState<PopupPreset>(savedDraft?.preset ?? 'coupon');
+  const [drafts, setDrafts] = useState(savedDraft?.settings ?? popupPresets);
+  const dirty = drafts !== (savedDraft?.settings ?? popupPresets)
+    || preset !== (savedDraft?.preset ?? 'coupon') || draftName.trim() !== (savedDraft?.name ?? '');
+
+  useEffect(() => {
+    const refresh = () => setSavedList(listPopupDrafts());
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
+
+  function openDraft(nextId?: string) {
+    if (dirty && !window.confirm('Leave this draft without saving your changes?')) return;
+    navigate(nextId ? popupDraftUrl(nextId) : '/popup-widget');
+  }
+
+  function saveDraft(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draftName.trim()) {
+      setDraftMessage('Enter a name for this draft.');
+      return;
+    }
+    try {
+      const saved = writePopupDraft({ name: draftName, preset, settings: drafts }, savedDraft?.id);
+      if (savedDraft) {
+        setSavedDraft(saved);
+        setDraftName(saved.name);
+        setSavedList(listPopupDrafts());
+        setDraftMessage('Draft saved.');
+      } else {
+        navigate(popupDraftUrl(saved.id), { replace: true, state: { draftNotice: 'Draft saved.' } });
+      }
+    } catch {
+      setDraftMessage('Could not save the draft. Check that browser storage is available.');
+    }
+  }
+
+  function renameDraft() {
+    if (!savedDraft || !draftName.trim()) return;
+    const latest = readPopupDraft(savedDraft.id);
+    if (!latest) {
+      setDraftMessage('This draft isn’t available in this browser.');
+      return;
+    }
+    try {
+      const renamed = writePopupDraft({ name: draftName, preset: latest.preset, settings: latest.settings }, latest.id);
+      setSavedDraft({ ...renamed, preset: savedDraft.preset, settings: savedDraft.settings });
+      setDraftName(renamed.name);
+      setSavedList(listPopupDrafts());
+      setDraftMessage('Draft renamed.');
+    } catch {
+      setDraftMessage('Could not rename the draft. Check that browser storage is available.');
+    }
+  }
+
+  function duplicateDraft() {
+    if (!savedDraft) return;
+    const names = new Set(listPopupDrafts().map((draft) => draft.name));
+    let copy = 1;
+    let name: string;
+    do {
+      const suffix = copy === 1 ? ' (copy)' : ' (copy ' + copy + ')';
+      name = (draftName.trim() || savedDraft.name).slice(0, popupDraftNameLimit - suffix.length).trimEnd() + suffix;
+      copy++;
+    } while (names.has(name));
+    try {
+      const saved = writePopupDraft({ name, preset, settings: drafts });
+      navigate(popupDraftUrl(saved.id), { state: { draftNotice: 'Draft duplicated.' } });
+    } catch {
+      setDraftMessage('Could not duplicate the draft. Check that browser storage is available.');
+    }
+  }
   const settings = drafts[preset];
   const [section, setSection] = useState<EditorSection>('content');
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
@@ -92,7 +176,10 @@ function PopupWidgetPage() {
     <main className="popup-builder">
       <header className="popup-builder-header">
         <div>
-          <Link className="popup-home-link" to="/">← Widget library</Link>
+          <Link className="popup-home-link" to="/" onClick={(event) => {
+            if (dirty && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+              && !window.confirm('Leave this draft without saving your changes?')) event.preventDefault();
+          }}>← Widget library</Link>
           <h1>Popup builder</h1>
         </div>
         <button className="popup-primary" type="button" disabled={Boolean(exportError)} onClick={copyEmbed}>
@@ -102,6 +189,39 @@ function PopupWidgetPage() {
 
       <div className="popup-workspace">
         <div className="popup-controls">
+          <section className="popup-saved-drafts" aria-labelledby="popup-drafts-title">
+            <h2 id="popup-drafts-title">Saved drafts</h2>
+            <p>Drafts stay in this browser.</p>
+            {draftId && !savedDraft && <p role="alert">This draft isn’t available in this browser.</p>}
+            <form onSubmit={saveDraft}>
+              <label>
+                Draft name
+                <input value={draftName} maxLength={popupDraftNameLimit} onChange={(event) => setDraftName(event.target.value)} />
+              </label>
+              <div className="popup-draft-actions">
+                <button className="popup-primary" type="submit">{savedDraft ? 'Save changes' : 'Save draft'}</button>
+                {savedDraft && <>
+                  <button className="popup-secondary" type="button" onClick={renameDraft}
+                    disabled={!draftName.trim() || draftName.trim() === savedDraft.name}>Rename</button>
+                  <button className="popup-secondary" type="button" onClick={duplicateDraft}>Duplicate</button>
+                  <button className="popup-secondary" type="button" onClick={() => openDraft()}>New draft</button>
+                </>}
+              </div>
+            </form>
+            {savedList.length > 0 && (
+              <form onSubmit={(event) => { event.preventDefault(); if (selectedDraftId) openDraft(selectedDraftId); }}>
+                <label htmlFor="popup-open-draft">Choose a saved draft</label>
+                <div className="popup-draft-picker">
+                  <select id="popup-open-draft" value={selectedDraftId} onChange={(event) => setSelectedDraftId(event.target.value)}>
+                    <option value="">Select a draft</option>
+                    {savedList.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                  <button className="popup-secondary" type="submit" disabled={!selectedDraftId || selectedDraftId === savedDraft?.id}>Open</button>
+                </div>
+              </form>
+            )}
+            <p role="status">{draftMessage}</p>
+          </section>
           <fieldset className="popup-presets">
             <legend>Start with a preset</legend>
             <div className="popup-preset-grid">

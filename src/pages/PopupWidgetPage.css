@@ -67,6 +67,24 @@
 }
 
 .popup-controls, .popup-config, .popup-fields { display: grid; gap: 16px; }
+
+.popup-saved-drafts {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--popup-border);
+  border-radius: 14px;
+  background: white;
+}
+
+.popup-saved-drafts h2 { font-size: 1rem; font-weight: 750; }
+.popup-saved-drafts p { color: var(--popup-muted); font-size: .8rem; }
+.popup-saved-drafts p:empty { display: none; }
+.popup-saved-drafts form, .popup-saved-drafts label { display: grid; gap: 5px; }
+.popup-saved-drafts label { font-size: .875rem; font-weight: 650; }
+.popup-draft-actions, .popup-draft-picker { display: flex; gap: 6px; }
+.popup-draft-actions { flex-wrap: wrap; }
+.popup-draft-picker select { min-width: 0; }
 .popup-builder fieldset { min-width: 0; }
 .popup-builder legend { font-size: .875rem; font-weight: 700; margin-bottom: 8px; }
 .popup-preset-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

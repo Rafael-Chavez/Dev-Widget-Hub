@@ -1,7 +1,8 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import HomeWidgetPreview, { homeWidgets } from '../components/HomeWidgetPreview';
 import './HomePage.css';
+import { listPopupDrafts, popupDraftUrl } from './popupDrafts';
 
 const categories = [
   { id: 'all', label: 'All' },
@@ -25,6 +26,12 @@ const faqs = [
 ];
 
 function HomePage() {
+  const [recentDraft, setRecentDraft] = useState(() => listPopupDrafts()[0]);
+  useEffect(() => {
+    const refresh = () => setRecentDraft(listPopupDrafts()[0]);
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
   const [category, setCategory] = useState<(typeof categories)[number]['id']>('all');
   const [search, setSearch] = useState('');
   const [reportStatus, setReportStatus] = useState('');
@@ -104,6 +111,17 @@ function HomePage() {
 
         <section className="deco-library" id="widgets-grid" aria-labelledby="deco-library-title">
           <div className="deco-container">
+            {recentDraft && (
+              <section className="deco-continue" aria-labelledby="deco-continue-title">
+                <div>
+                  <h2 id="deco-continue-title">Continue editing</h2>
+                  <p>{recentDraft.name}</p>
+                </div>
+                <Link className="deco-text-link" to={popupDraftUrl(recentDraft.id)} aria-label={'Open popup draft: ' + recentDraft.name}>
+                  Open popup draft <span aria-hidden="true">↗</span>
+                </Link>
+              </section>
+            )}
             <div className="deco-library-title">
               <h2 id="deco-library-title">Widget library</h2>
               <label className="deco-search">
