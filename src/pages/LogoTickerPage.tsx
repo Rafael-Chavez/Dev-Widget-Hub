@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './LogoTickerPage.css';
 
@@ -54,6 +54,9 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
   const [loadingDraft, setLoadingDraft] = useState(Boolean(draftId));
   const [savingDraft, setSavingDraft] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [drag, setDrag] = useState<{ sourceId: string; targetId?: string } | null>(null);
+  const [reorderStatus, setReorderStatus] = useState('');
+  const moveButton = useRef<HTMLButtonElement | null>(null);
   const draftBusy = savingDraft || uploading;
   const dirty = logos !== savedContent.logos || settings !== savedContent.settings ||
     draftName.trim() !== (savedDraft?.name ?? '');
@@ -95,6 +98,50 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
       window.removeEventListener('focus', refresh);
     };
   }, [draftId]);
+
+  useLayoutEffect(() => {
+    moveButton.current?.focus();
+    moveButton.current = null;
+  }, [logos]);
+
+  function moveLogo(sourceId: string, targetId: string, button?: HTMLButtonElement) {
+    const from = logos.findIndex(({ id }) => id === sourceId);
+    const to = logos.findIndex(({ id }) => id === targetId);
+    if (draftBusy || from < 0 || to < 0 || from === to) return;
+
+    const reordered = [...logos];
+    const [item] = reordered.splice(from, 1);
+    reordered.splice(to, 0, item);
+    moveButton.current = button ?? null;
+    setLogos(reordered);
+    setCopyStatus('');
+    const label = (item.type === 'image' ? item.alt : item.text)?.trim() || 'Item';
+    setReorderStatus(`${label} moved to position ${to + 1} of ${reordered.length}.`);
+  }
+
+  function startLogoDrag(event: React.DragEvent, sourceId: string) {
+    if (draftBusy || logos.length < 2) {
+      event.preventDefault();
+      return;
+    }
+    event.dataTransfer.effectAllowed = 'move';
+    event.dataTransfer.setData('text/plain', sourceId);
+    setDrag({ sourceId });
+  }
+
+  function dragOverLogo(event: React.DragEvent, targetId: string) {
+    if (!drag || drag.sourceId === targetId || draftBusy) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    if (drag.targetId !== targetId) setDrag({ ...drag, targetId });
+  }
+
+  function dropOnLogo(event: React.DragEvent, targetId: string) {
+    if (!drag) return;
+    event.preventDefault();
+    moveLogo(drag.sourceId, targetId);
+    setDrag(null);
+  }
 
   function leaveEditor(destination: string, replace = false) {
     if (dirty && !window.confirm('Leave this ticker without saving your changes?')) return;
@@ -340,8 +387,9 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
     }
   };
 
-  const embedCode = showTemplates ? '' : renderLogoTicker(logos, settings);
-  const previewCode = embedCode ? renderLogoTicker(logos, settings, previewDevice) : '';
+  const embedCode = useMemo(() => showTemplates ? '' : renderLogoTicker(logos, settings), [logos, settings, showTemplates]);
+  const previewCode = useMemo(() => embedCode ? renderLogoTicker(logos, settings, previewDevice) : '',
+    [embedCode, logos, previewDevice, settings]);
   const previewHeight = Math.max(
     previewDevice === 'mobile' ? settings.logoSizeMobile : settings.logoSize,
     ...logos.map((logo) => logo.type === 'text' ? Math.min(logo.fontSize || 24, 72) * 1.4 : 0),
@@ -598,17 +646,48 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
               />
 
               <div className="content-section">
-                <h3 className="section-title">Your Items</h3>
-                <div className="logo-grid">
+                <h3 className="section-title" id="ticker-items-heading">Your Items</h3>
+                {logos.length > 1 && <p className="logo-order-help">Drag an item to a new position or use the arrow buttons.</p>}
+                <p role="status" className="sr-only">{reorderStatus}</p>
+                <div className="logo-grid" role="list" aria-labelledby="ticker-items-heading">
                   {logos.length === 0 ? (
-                    <div className="empty-state"><p>No items added yet</p></div>
+                    <div className="empty-state" role="listitem"><p>No items added yet</p></div>
                   ) : (
-                    logos.map(logo => (
-                      <div key={logo.id} className="logo-grid-item">
+                    logos.map((logo, index) => (
+                      <div key={logo.id} className="logo-grid-item" role="listitem"
+                        data-dragging={drag?.sourceId === logo.id || undefined}
+                        data-drop-target={drag?.targetId === logo.id || undefined}
+                        onDragOver={(event) => dragOverLogo(event, logo.id)}
+                        onDragLeave={(event) => {
+                          const next = event.relatedTarget;
+                          if (drag?.targetId === logo.id && !(next instanceof Node && event.currentTarget.contains(next))) {
+                            setDrag({ sourceId: drag.sourceId });
+                          }
+                        }}
+                        onDrop={(event) => dropOnLogo(event, logo.id)}>
+                        {logos.length > 1 && (
+                          <div className="logo-order-controls">
+                            <span className="logo-drag-handle" draggable aria-hidden="true" title="Drag to reorder"
+                              onDragStart={(event) => startLogoDrag(event, logo.id)} onDragEnd={() => setDrag(null)}>⠿</span>
+                            <span aria-hidden="true">{index + 1}</span>
+                            <button type="button" aria-label={`Move item ${index + 1} earlier`}
+                              aria-disabled={index === 0}
+                              onClick={(event) => {
+                                const previous = logos[index - 1];
+                                if (previous) moveLogo(logo.id, previous.id, event.currentTarget);
+                              }}>↑</button>
+                            <button type="button" aria-label={`Move item ${index + 1} later`}
+                              aria-disabled={index === logos.length - 1}
+                              onClick={(event) => {
+                                const next = logos[index + 1];
+                                if (next) moveLogo(logo.id, next.id, event.currentTarget);
+                              }}>↓</button>
+                          </div>
+                        )}
+                        <button type="button" className="remove-logo" aria-label="Remove item" onClick={() => removeLogo(logo.id)}>×</button>
                         {logo.type === 'image' ? (
                           <>
-                            <img src={logo.url} alt={logo.alt || 'Logo'} />
-                            <button className="remove-logo" aria-label="Remove item" onClick={() => removeLogo(logo.id)}>×</button>
+                            <img src={logo.url} alt={logo.alt || 'Logo'} draggable={false} />
                             <input
                               type="text"
                               className="logo-link-input"
@@ -628,7 +707,7 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
                           </>
                         ) : (
                           <>
-                            <div style={{
+                            <div className="logo-text-preview" style={{
                               width: '100%',
                               height: '80px',
                               display: 'flex',
@@ -643,7 +722,6 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
                             }}>
                               {logo.text}
                             </div>
-                            <button className="remove-logo" aria-label="Remove item" onClick={() => removeLogo(logo.id)}>×</button>
                             <input
                               type="text"
                               className="logo-link-input"
@@ -652,27 +730,27 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
                               onChange={(e) => updateItem(logo.id, 'text', e.target.value)}
                               style={{ marginBottom: '5px' }}
                             />
-                            <div style={{ display: 'flex', gap: '5px', marginBottom: '5px' }}>
+                            <div className="logo-text-style-controls">
                               <input
                                 type="color"
                                 value={logo.textColor || '#000000'}
                                 onChange={(e) => updateItem(logo.id, 'textColor', e.target.value)}
                                 title="Text Color"
-                                style={{ width: '50px', height: '30px', cursor: 'pointer' }}
+                                style={{ height: '30px', cursor: 'pointer' }}
                               />
                               <input
                                 type="number"
                                 placeholder="Size"
                                 value={logo.fontSize || 24}
                                 onChange={(e) => updateItem(logo.id, 'fontSize', parseInt(e.target.value))}
-                                style={{ width: '60px', padding: '5px' }}
+                                style={{ padding: '5px' }}
                                 min="12"
                                 max="72"
                               />
                               <select
                                 value={logo.fontWeight || 'bold'}
                                 onChange={(e) => updateItem(logo.id, 'fontWeight', e.target.value)}
-                                style={{ flex: 1, padding: '5px' }}
+                                style={{ padding: '5px' }}
                               >
                                 <option value="normal">Normal</option>
                                 <option value="bold">Bold</option>

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import LogoTickerPage from './LogoTickerPage';
 import { listLogoTickerDrafts, readLogoTickerDraft, renameLogoTickerDraft, saveLogoTickerDraft } from './logoTickerDrafts';
@@ -23,6 +23,13 @@ async function renderTicker() {
 
 function embedCode() {
   return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated Logo Ticker embed' }).value;
+}
+
+function tickerOrder(code: string) {
+  const fragment = document.createElement('template');
+  fragment.innerHTML = code;
+  return Array.from(fragment.content.querySelectorAll('.dwh-ticker-list > li'),
+    (item) => item.querySelector('img')?.alt ?? item.textContent);
 }
 
 test('starts empty, matches the exported ticker in mobile preview, and stays empty after removing the last item', async () => {
@@ -101,7 +108,7 @@ test('fills a wide viewport with a short track and exposes one keyboard stop per
   }
 });
 
-test('reopens and duplicates drafts with uploaded images and settings while rename preserves the saved content', async () => {
+test('keeps a dragged logo and text order in the preview, embed, reopened draft, and duplicate', async () => {
   const stored = new Map<string, LogoTickerDraft>();
   jest.mocked(listLogoTickerDrafts).mockImplementation(async () => Array.from(stored.values()));
   jest.mocked(readLogoTickerDraft).mockImplementation(async (id) => stored.get(id) ?? null);
@@ -124,6 +131,18 @@ test('reopens and duplicates drafts with uploaded images and settings while rena
   fireEvent.change(screen.getByPlaceholderText('Add link (optional)'), { target: { value: '/partners' } });
   fireEvent.click(screen.getByRole('button', { name: '+ Add Text' }));
   fireEvent.change(screen.getByPlaceholderText('Text content'), { target: { value: 'Original caption' } });
+  const [imageCard, textCard] = within(screen.getByRole('list', { name: 'Your Items' })).getAllByRole('listitem');
+  const handle = within(textCard).getByTitle('Drag to reorder');
+  const dataTransfer = { setData: jest.fn() };
+  fireEvent.dragStart(handle, { dataTransfer });
+  fireEvent.dragOver(imageCard, { dataTransfer });
+  expect(imageCard).toHaveAttribute('data-drop-target');
+  fireEvent.drop(imageCard, { dataTransfer });
+  expect(imageCard).not.toHaveAttribute('data-drop-target');
+  expect(screen.getByText('Original caption moved to position 1 of 2.')).toBeInTheDocument();
+  expect(tickerOrder(embedCode())).toEqual(['Original caption', 'partner mark']);
+  expect(tickerOrder(screen.getByTitle('Logo Ticker preview').getAttribute('srcdoc')!))
+    .toEqual(['Original caption', 'partner mark']);
   fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
   fireEvent.change(screen.getByLabelText(/Mobile Height/i), { target: { value: '77' } });
   fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Partner ticker' } });
@@ -141,11 +160,33 @@ test('reopens and duplicates drafts with uploaded images and settings while rena
   fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
   await screen.findByText('Draft duplicated.');
   expect(screen.getByLabelText('Draft name')).toHaveValue('Partners (copy)');
-  expect(embedCode()).toContain('Copy caption');
-  expect(stored.get('2')?.logos[0]).toEqual(stored.get('1')?.logos[0]);
+  expect(tickerOrder(embedCode())).toEqual(['Copy caption', 'partner mark']);
+  expect(stored.get('2')?.logos[1]).toEqual(stored.get('1')?.logos[1]);
 
   fireEvent.change(screen.getByLabelText('Saved Logo Tickers'), { target: { value: '1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Open draft' }));
   await waitFor(() => expect(screen.getByLabelText('Draft name')).toHaveValue('Partners'));
   expect(embedCode()).toBe(original);
+});
+
+test('moves items in both directions with the arrow controls and keeps focus on the moved item', async () => {
+  await renderTicker();
+  fireEvent.click(screen.getByRole('button', { name: 'Start Blank' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Text' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Text' }));
+  fireEvent.change(screen.getAllByPlaceholderText('Text content')[0], { target: { value: 'Alpha' } });
+  fireEvent.change(screen.getAllByPlaceholderText('Text content')[1], { target: { value: 'Beta' } });
+
+  const later = screen.getByRole('button', { name: 'Move item 1 later' });
+  fireEvent.click(later);
+  expect(tickerOrder(embedCode())).toEqual(['Beta', 'Alpha']);
+  expect(screen.getByRole('button', { name: 'Move item 2 later' })).toHaveFocus();
+  expect(later).toHaveAttribute('aria-disabled', 'true');
+  fireEvent.click(later);
+  expect(tickerOrder(embedCode())).toEqual(['Beta', 'Alpha']);
+
+  const earlier = screen.getByRole('button', { name: 'Move item 2 earlier' });
+  fireEvent.click(earlier);
+  expect(tickerOrder(embedCode())).toEqual(['Alpha', 'Beta']);
+  expect(screen.getByRole('button', { name: 'Move item 1 earlier' })).toHaveFocus();
 });

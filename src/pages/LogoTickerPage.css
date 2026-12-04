@@ -671,8 +671,66 @@
 
 .logo-grid {
     display: grid;
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
+}
+
+.logo-order-help {
+    margin-bottom: 12px;
+    color: #b0b0b0;
+    font-size: 0.8125rem;
+}
+
+.logo-order-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+    width: 100%;
+    gap: 3px;
+    color: #cbd5e1;
+    font-size: 0.75rem;
+}
+
+.logo-order-controls > span:nth-child(2) {
+    text-align: center;
+}
+
+.logo-drag-handle,
+.logo-order-controls button {
+    display: grid;
+    place-items: center;
+    min-height: 28px;
+    padding: 0 3px;
+    border: 1px solid #64748b;
+    border-radius: 4px;
+    background: #1e293b;
+    color: #f8fafc;
+    font: inherit;
+    line-height: 1;
+}
+
+.logo-drag-handle {
+    cursor: grab;
+    font-size: 1rem;
+    user-select: none;
+}
+
+.logo-drag-handle:active {
+    cursor: grabbing;
+}
+
+.logo-order-controls button {
+    cursor: pointer;
+}
+
+.logo-order-controls button[aria-disabled="true"] {
+    opacity: 0.5;
+    cursor: default;
+}
+
+.logo-order-controls button:focus-visible {
+    outline: 2px solid #93c5fd;
+    outline-offset: 2px;
 }
 
 .logo-grid-item {
@@ -684,7 +742,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    justify-content: center;
+    justify-content: flex-start;
+    min-width: 0;
     gap: 8px;
     transition: all 0.2s;
 }
@@ -694,11 +753,43 @@
     background: #333;
 }
 
+.logo-grid-item[data-dragging] {
+    opacity: 0.55;
+}
+
+.logo-grid-item[data-drop-target] {
+    outline: 2px solid #93c5fd;
+    outline-offset: 1px;
+}
+
 .logo-grid-item img {
     max-width: 100%;
     height: 80px;
     object-fit: contain;
     display: block;
+}
+
+.logo-text-preview {
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    text-align: center;
+}
+
+.logo-text-style-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    gap: 5px;
+}
+
+.logo-text-style-controls input,
+.logo-text-style-controls select {
+    width: 100%;
+    min-width: 0;
+}
+
+.logo-text-style-controls select {
+    grid-column: 1 / -1;
 }
 
 .logo-link-input {
