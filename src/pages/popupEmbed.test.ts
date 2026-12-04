@@ -2,10 +2,30 @@ import {
   createPopupEmbed, createPopupPreview, describePopupRules, isPopupSelector,
   parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
 } from './popupEmbed';
+import { campaignInstant, resolveCampaignSchedule } from './popupSchedule';
 
 function parse(source: string): Document {
   return new DOMParser().parseFromString(source, 'text/html');
 }
+
+test('resolves campaign times in the chosen zone, including clock changes', () => {
+  expect(campaignInstant('2026-06-12T09:00', 'America/New_York')).toBe(Date.parse('2026-06-12T13:00:00Z'));
+  expect(campaignInstant('2026-12-12T09:00', 'Asia/Kolkata')).toBe(Date.parse('2026-12-12T03:30:00Z'));
+  expect(campaignInstant('2026-03-08T02:30', 'America/New_York')).toBeNull();
+  expect(campaignInstant('2026-11-01T01:30', 'America/New_York')).toBe(Date.parse('2026-11-01T05:30:00Z'));
+  expect(campaignInstant('2026-02-30T09:00', 'UTC')).toBeNull();
+  expect(resolveCampaignSchedule('', '', 'UTC')).toEqual({ schedule: null, error: '' });
+  expect(resolveCampaignSchedule('2026-12-12T09:00', '2026-12-12T08:00', 'UTC').error).toMatch(/after start/);
+});
+
+test('exports absolute schedule bounds and keeps the simulated date in the preview', () => {
+  const settings = { ...popupPresets.coupon, campaignStart: '2026-12-12T09:00', campaignEnd: '2026-12-12T12:00', campaignTimeZone: 'America/New_York' };
+  const config = (html: string) => JSON.parse(parse(html).querySelector('script[type="application/json"]')!.textContent!);
+  const embed = config(createPopupEmbed(settings));
+  expect(embed.schedule).toEqual({ start: Date.parse('2026-12-12T14:00:00Z'), end: Date.parse('2026-12-12T17:00:00Z') });
+  expect(embed.previewInstant).toBeUndefined();
+  expect(config(createPopupPreview(settings, true, '/', '2026-12-12T12:00')).previewInstant).toBe(embed.schedule.end);
+});
 
 test('exports a coupon with a copy action and an announcement with a destination', () => {
   const coupon = parse(createPopupEmbed(popupPresets.coupon));

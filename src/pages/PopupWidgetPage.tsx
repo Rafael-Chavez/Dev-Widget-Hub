@@ -6,6 +6,7 @@ import {
   PopupAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger,
 } from './popupEmbed';
 import { listPopupDrafts, popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
+import { campaignInstant, campaignTimeZones, resolveCampaignSchedule } from './popupSchedule';
 import './PopupWidgetPage.css';
 
 type EditorSection = 'content' | 'appearance' | 'behavior';
@@ -121,9 +122,17 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [test, setTest] = useState(false);
   const [testPath, setTestPath] = useState('/');
+  const [testDate, setTestDate] = useState('');
+  const [timeZones] = useState(campaignTimeZones);
   const [showCode, setShowCode] = useState(false);
   const [exportMessage, setExportMessage] = useState('');
-  const preview = useMemo(() => createPopupPreview(settings, test, testPath), [settings, test, testPath]);
+  const preview = useMemo(() => createPopupPreview(settings, test, testPath, testDate), [settings, test, testPath, testDate]);
+  const campaign = resolveCampaignSchedule(settings.campaignStart, settings.campaignEnd, settings.campaignTimeZone);
+  const simulatedInstant = test && testDate ? campaignInstant(testDate, settings.campaignTimeZone) : null;
+  const invalidTestDate = Boolean(test && testDate && simulatedInstant === null);
+  const campaignState = campaign.schedule && simulatedInstant !== null
+    ? simulatedInstant < campaign.schedule.start ? 'Scheduled' : simulatedInstant >= campaign.schedule.end ? 'Ended' : 'Active'
+    : '';
   const include = parsePopupPageRules(settings.includePages);
   const exclude = parsePopupPageRules(settings.excludePages);
   const pathError = 'Use paths that start with / and put any wildcard at the end, such as /products/*.';
@@ -142,6 +151,7 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
     include: include.invalid.length ? 'Include rules: ' + pathError : '',
     exclude: exclude.invalid.length ? 'Exclude rules: ' + pathError : '',
     cooldown: validPopupCooldown(settings.dismissalCooldownDays) ? '' : 'Enter a whole number from 0 to 365 days.',
+    schedule: campaign.error,
   };
   const exportError = Object.values(errors).find(Boolean);
   const rulesError = errors.include || errors.exclude || errors.cooldown;
@@ -396,6 +406,30 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
                       onChange={(event) => update('oncePerSession', event.target.checked)} />
                     Show once per browser tab session
                   </label>
+                  <fieldset className="popup-display-rules" aria-describedby="popup-schedule-help">
+                    <legend>Campaign schedule</legend>
+                    <p className="popup-hint" id="popup-schedule-help">Leave both times blank to run without a schedule.</p>
+                    <label>
+                      Campaign start
+                      <input type="datetime-local" value={settings.campaignStart}
+                        onChange={(event) => update('campaignStart', event.target.value)} />
+                    </label>
+                    <label>
+                      Campaign end
+                      <input type="datetime-local" value={settings.campaignEnd}
+                        onChange={(event) => update('campaignEnd', event.target.value)} />
+                    </label>
+                    <label>
+                      Campaign time zone
+                      <input list="popup-campaign-zones" value={settings.campaignTimeZone} spellCheck={false}
+                        onChange={(event) => update('campaignTimeZone', event.target.value)} />
+                      <datalist id="popup-campaign-zones">
+                        {timeZones.map((zone) => <option value={zone} key={zone} />)}
+                      </datalist>
+                    </label>
+                    <p className="popup-hint">Times use this time zone. If a clock time occurs twice, the first occurrence is used.</p>
+                    {campaign.error && <p className="popup-schedule-error" role="alert">{campaign.error}</p>}
+                  </fieldset>
                   <fieldset className="popup-display-rules" aria-describedby="popup-path-hint">
                     <legend>Display rules</legend>
                     <p className="popup-hint" id="popup-path-hint">
@@ -460,9 +494,22 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
               {invalidTestPath && <small id="popup-test-path-error">Enter a page path such as /products/demo.</small>}
             </label>
           )}
+          {test && (
+            <label className="popup-test-path">
+              <span id="popup-test-date-label">Test date and time</span>
+              <input type="datetime-local" value={testDate} onChange={(event) => setTestDate(event.target.value)}
+                aria-labelledby="popup-test-date-label" aria-invalid={invalidTestDate} aria-describedby="popup-test-date-hint" />
+              <span className="popup-hint" id="popup-test-date-hint">
+                {invalidTestDate ? 'Choose a valid test time in the campaign time zone.'
+                  : 'Uses ' + (settings.campaignTimeZone.trim() || 'the campaign time zone') + '. Leave blank to use the current time.'}
+              </span>
+              {campaignState && <output className="popup-campaign-state">{campaignState}</output>}
+            </label>
+          )}
           <div className="popup-frame-stage">
-            <iframe className={'popup-frame popup-frame-' + device} title="Popup preview"
-              sandbox="allow-scripts" allow="clipboard-write *" srcDoc={preview} />
+            {test && (invalidTestDate || campaign.error) ? <p className="popup-schedule-error">Correct the schedule or test time to run the preview.</p>
+              : <iframe className={'popup-frame popup-frame-' + device} title="Popup preview"
+                sandbox="allow-scripts" allow="clipboard-write *" srcDoc={preview} />}
           </div>
           <div className="popup-export">
             <button type="button" className="popup-secondary" onClick={() => setShowCode((current) => !current)}

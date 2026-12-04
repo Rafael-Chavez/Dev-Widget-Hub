@@ -1,3 +1,5 @@
+import { campaignInstant, localCampaignTimeZone, resolveCampaignSchedule } from './popupSchedule';
+
 export type PopupPreset = 'coupon' | 'announcement';
 export type PopupLayout = 'modal' | 'left-pane' | 'right-pane' | 'sticky-bar';
 export type PopupTrigger = 'delay' | 'click' | 'exit';
@@ -33,6 +35,9 @@ export interface PopupSettings {
   includePages: string;
   excludePages: string;
   dismissalCooldownDays: number;
+  campaignStart: string;
+  campaignEnd: string;
+  campaignTimeZone: string;
 }
 
 const base: PopupSettings = {
@@ -65,6 +70,9 @@ const base: PopupSettings = {
   includePages: '',
   excludePages: '',
   dismissalCooldownDays: 0,
+  campaignStart: '',
+  campaignEnd: '',
+  campaignTimeZone: localCampaignTimeZone(),
 };
 
 export const popupPresets: Record<PopupPreset, PopupSettings> = {
@@ -241,6 +249,18 @@ const popupRuntime = `
   let lastDismissed = 0;
   let shown = false;
   let opener;
+  let cancelEndTimer;
+
+  function atTime(instant, callback) {
+    let timer;
+    function check() {
+      const remaining = instant - Date.now();
+      if (remaining <= 0) callback();
+      else timer = setTimeout(check, Math.min(remaining, 2147483647));
+    }
+    check();
+    return () => clearTimeout(timer);
+  }
 
   function seenInSession() {
     try { return sessionStorage.getItem(storageKey) === '1'; }
@@ -259,6 +279,9 @@ const popupRuntime = `
   }
 
   function blockedReason() {
+    const now = config.previewInstant ?? Date.now();
+    if (config.schedule && now < config.schedule.start) return 'Scheduled: the campaign has not started.';
+    if (config.schedule && now >= config.schedule.end) return 'Ended: the campaign is over.';
     const pathname = mode === 'embed' ? location.pathname.replace(new RegExp('/+$'), '') || '/' : config.previewPath;
     const matches = ({ path, descendants }) => pathname === path
       || (descendants && (path === '/' || pathname.startsWith(path + '/')));
@@ -281,6 +304,10 @@ const popupRuntime = `
     if (config.modal) dialog.showModal();
     else dialog.show();
     shown = true;
+
+    if (mode === 'embed' && config.schedule) {
+      cancelEndTimer = atTime(config.schedule.end, () => { if (dialog.open) dialog.close(); });
+    }
 
     if (mode === 'embed' && config.oncePerSession) {
       try { sessionStorage.setItem(storageKey, '1'); }
@@ -305,6 +332,8 @@ const popupRuntime = `
   });
 
   dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    cancelEndTimer?.();
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   });
 
@@ -360,7 +389,13 @@ const popupRuntime = `
   if (mode === 'appearance') {
     openPopup(true);
   } else if (config.trigger === 'delay') {
-    const startDelay = () => setTimeout(openPopup, config.delaySeconds * 1000);
+    const startDelay = () => {
+      const delay = config.delaySeconds * 1000;
+      if (mode === 'embed' && config.schedule) {
+        const due = Math.max(Date.now() + delay, config.schedule.start);
+        if (due < config.schedule.end) atTime(due, openPopup);
+      } else setTimeout(openPopup, delay);
+    };
     if (document.readyState === 'complete') startDelay();
     else window.addEventListener('load', startDelay, { once: true });
   } else if (config.trigger === 'click' && mode === 'embed') {
@@ -378,12 +413,13 @@ const popupRuntime = `
 })();
 `;
 
-export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'embed', previewPath = '/'): string {
+export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'embed', previewPath = '/', previewDate = ''): string {
   const title = settings.title.trim();
   const picture = popupUrl(settings.imageUrl);
   const label = settings.buttonLabel.trim();
   const url = popupUrl(settings.buttonUrl);
   const coupon = settings.coupon.trim();
+  const { schedule } = resolveCampaignSchedule(settings.campaignStart, settings.campaignEnd, settings.campaignTimeZone);
   const campaign = JSON.stringify([
     title, settings.message, coupon, settings.layout, label, settings.buttonAction, url, picture,
   ]);
@@ -398,6 +434,8 @@ export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'emb
     excludePages: parsePopupPageRules(settings.excludePages).rules,
     dismissalCooldownDays: validPopupCooldown(settings.dismissalCooldownDays) ? settings.dismissalCooldownDays : 0,
     previewPath: mode === 'behavior' ? parsePopupPagePath(previewPath) : undefined,
+    schedule,
+    previewInstant: mode === 'behavior' && previewDate ? campaignInstant(previewDate, settings.campaignTimeZone) : undefined,
     coupon,
   }).replace(/</g, '\\u003c');
   const styles = [
@@ -447,7 +485,7 @@ export function createPopupEmbed(settings: PopupSettings, mode: PopupMode = 'emb
 <script>${popupRuntime}</script>`;
 }
 
-export function createPopupPreview(settings: PopupSettings, test: boolean, path = '/'): string {
+export function createPopupPreview(settings: PopupSettings, test: boolean, path = '/', date = ''): string {
   const labels = { delay: 'Show popup now', click: 'Click to open popup', exit: 'Simulate desktop exit intent' };
   return `<!doctype html>
 <html lang="en">
@@ -470,6 +508,6 @@ export function createPopupPreview(settings: PopupSettings, test: boolean, path 
   ${!test || settings.trigger !== 'delay' ? `<button type="button" data-dsp-test>${test ? labels[settings.trigger] : 'Show preview again'}</button>` : ''}
   ${test ? '<p role="status" data-dsp-rule-status></p>' : ''}
 </main>
-${createPopupEmbed(settings, test ? 'behavior' : 'appearance', path)}
+${createPopupEmbed(settings, test ? 'behavior' : 'appearance', path, date)}
 </html>`;
 }
