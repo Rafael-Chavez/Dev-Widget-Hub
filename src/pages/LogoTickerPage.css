@@ -744,58 +744,96 @@
     background: #c0392b;
 }
 
-.ticker-container {
-    border-radius: 8px;
-    overflow: hidden;
-    box-shadow: 0 4px 20px rgba(0,0,0,0.1);
-    max-width: 1200px;
-    margin: 0 auto;
-}
-
-.ticker-wrapper {
-    overflow: hidden;
-    position: relative;
-    width: 100%;
-}
-
-.ticker-track {
+.ticker-preview-header {
     display: flex;
-    width: max-content;
-    animation: scroll linear infinite;
-    padding: 40px 0;
-}
-
-.ticker-track.paused {
-    animation-play-state: paused;
-}
-
-.ticker-item {
-    display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 16px;
 }
 
-.ticker-item img {
-    width: auto;
-    object-fit: contain;
-    filter: grayscale(100%);
-    opacity: 0.7;
-    transition: all 0.3s;
+.ticker-preview-header h2 {
+    margin: 0;
 }
 
-.ticker-item:hover img {
-    filter: grayscale(0%);
-    opacity: 1;
-    transform: scale(1.1);
+.ticker-preview-controls {
+    display: flex;
+    gap: 4px;
 }
 
-@keyframes scroll {
-    0% {
-        transform: translateX(0);
+.ticker-preview-controls button {
+    padding: 6px 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    background: white;
+    color: #334155;
+    font-size: 0.875rem;
+    cursor: pointer;
+}
+
+.ticker-preview-controls button[aria-pressed="true"] {
+    border-color: #1d4ed8;
+    color: #1e40af;
+    background: #eff6ff;
+}
+
+.ticker-preview-frame {
+    display: block;
+    width: 100%;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    margin: 0 auto;
+    background: #f8fafc;
+}
+
+.ticker-preview-frame[data-device="mobile"] {
+    max-width: 375px;
+}
+
+.export-section .ticker-preview-empty {
+    border: 1px dashed #cbd5e1;
+    border-radius: 8px;
+    background: #f8fafc;
+    padding: 32px 16px;
+    margin: 0;
+    text-align: center;
+}
+
+.ticker-copy-status {
+    margin-inline-start: 12px;
+    color: #475569;
+    font-size: 0.875rem;
+}
+
+.logo-ticker-container .code-box {
+    display: block;
+    width: 100%;
+    resize: vertical;
+}
+
+.logo-ticker-container > .main-content {
+    min-width: 0;
+}
+
+.logo-ticker-container .preview-area {
+    justify-content: flex-start;
+}
+
+@media (max-width: 640px) {
+    .logo-ticker-container {
+        height: auto;
+        min-height: 100vh;
+        flex-direction: column;
     }
-    100% {
-        transform: translateX(-50%);
+
+    .logo-ticker-container > .sidebar {
+        width: 100%;
+    }
+
+    .logo-ticker-container .preview-area {
+        padding: 16px;
+        gap: 16px;
     }
 }
 
