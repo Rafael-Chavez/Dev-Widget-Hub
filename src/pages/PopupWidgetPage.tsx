@@ -7,6 +7,7 @@ import {
 } from './popupEmbed';
 import { createPopupDraftId, listPopupDrafts, popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
 import { campaignInstant, campaignTimeZones, resolveCampaignSchedule } from './popupSchedule';
+import { newsletterEndpoint, sendNewsletterTest } from './popupNewsletter';
 import './PopupWidgetPage.css';
 
 type EditorSection = 'content' | 'appearance' | 'behavior';
@@ -28,9 +29,40 @@ const colorFields = [
   ['couponColor', 'Coupon text'],
 ] as const;
 
-const presetNames = { coupon: 'Coupon Offer', announcement: 'Announcement', countdown: 'Countdown' } as const;
-const presetHints = { coupon: 'Share a discount code', announcement: 'Send visitors to a page', countdown: 'Show time left on an offer' } as const;
-const presetIcons = { coupon: '%', announcement: '↗', countdown: '⌛' } as const;
+const presetNames = { coupon: 'Coupon Offer', announcement: 'Announcement', countdown: 'Countdown', newsletter: 'Newsletter Signup' } as const;
+const presetHints = { coupon: 'Share a discount code', announcement: 'Send visitors to a page', countdown: 'Show time left on an offer', newsletter: 'Collect email signups' } as const;
+const presetIcons = { coupon: '%', announcement: '↗', countdown: '⌛', newsletter: '✉' } as const;
+
+function NewsletterTest({ destination, campaignId }: { destination: string; campaignId: string }) {
+  const [email, setEmail] = useState('');
+  const [pending, setPending] = useState(false);
+  const [feedback, setFeedback] = useState('');
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!destination || pending) return;
+    setPending(true);
+    setFeedback('Sending test submission…');
+    try {
+      await sendNewsletterTest(destination, email, campaignId);
+      setFeedback('Test submission accepted by the destination.');
+    } catch {
+      setFeedback('Test submission failed. Check the destination URL, response, and allowed origins, then try again.');
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <form className="popup-newsletter-test" onSubmit={submit} aria-busy={pending}>
+      <label htmlFor="newsletter-test-email">Test email address</label>
+      <input id="newsletter-test-email" type="email" required maxLength={254} value={email} disabled={pending}
+        onChange={(event) => { setEmail(event.target.value); setFeedback(''); }} />
+      <button className="popup-secondary" type="submit" disabled={pending || !destination}>Send test submission</button>
+      <p role="status">{feedback}</p>
+    </form>
+  );
+}
 
 function PopupTestFrame({ source, device, trigger }: { source: string; device: 'desktop' | 'mobile'; trigger: PopupTrigger }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -56,7 +88,7 @@ function PopupTestFrame({ source, device, trigger }: { source: string; device: '
       </p>
       <div className="popup-frame-stage">
         <iframe ref={frame} className={'popup-frame popup-frame-' + device} title="Popup preview"
-          sandbox="allow-scripts" allow="clipboard-write *" srcDoc={source} />
+          sandbox="allow-scripts allow-forms" allow="clipboard-write *" srcDoc={source} />
       </div>
     </>
   );
@@ -165,6 +197,8 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
   const countdownError = preset !== 'countdown' ? ''
     : campaignInstant(settings.countdownEnd, settings.campaignTimeZone) === null ? 'Set a valid countdown end time and time zone.'
     : settings.countdownAction === 'follow-up' && !settings.countdownMessage.trim() ? 'Enter a follow-up message.' : '';
+  const signupDestination = settings.newsletterEnabled ? newsletterEndpoint(settings.newsletterDestination) : '';
+  const newsletterError = settings.newsletterEnabled && !signupDestination ? 'Enter a public HTTPS submission URL.' : '';
   const simulatedInstant = test && testDate ? campaignInstant(testDate, settings.campaignTimeZone) : null;
   const invalidTestDate = Boolean(test && testDate && simulatedInstant === null);
   const campaignState = campaign.schedule && simulatedInstant !== null
@@ -190,6 +224,7 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
     cooldown: validPopupCooldown(settings.dismissalCooldownDays) ? '' : 'Enter a whole number from 0 to 365 days.',
     schedule: campaign.error,
     countdown: countdownError,
+    newsletter: newsletterError,
   };
   const exportError = Object.values(errors).find(Boolean);
   const rulesError = errors.include || errors.exclude || errors.cooldown;
@@ -303,6 +338,24 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
             <div className="popup-fields">
               {section === 'content' && (
                 <>
+                  {settings.newsletterEnabled && (
+                    <fieldset className="popup-display-rules">
+                      <legend>Newsletter submissions</legend>
+                      <label>
+                        <span id="newsletter-destination-label">Submission destination</span>
+                        <input type="url" value={settings.newsletterDestination} placeholder="https://example.com/api/newsletter"
+                          aria-labelledby="newsletter-destination-label" aria-invalid={Boolean(newsletterError)}
+                          aria-describedby="newsletter-destination-help"
+                          onChange={(event) => update('newsletterDestination', event.target.value)} />
+                      </label>
+                      <p className="popup-hint" id="newsletter-destination-help">
+                        Use a public HTTPS endpoint that accepts a JSON POST with email, campaignId, and test.
+                        Allow requests from the builder and the site where you embed the popup.
+                      </p>
+                      <p className="popup-hint">A test sends the address below with test set to true. Your endpoint decides how to handle it.</p>
+                      <NewsletterTest key={signupDestination} destination={signupDestination} campaignId={campaignId} />
+                    </fieldset>
+                  )}
                   {preset === 'countdown' && (
                     <fieldset className="popup-display-rules">
                       <legend>Countdown timer</legend>
@@ -592,7 +645,7 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
           ) : (
             <div className="popup-frame-stage">
               <iframe className={'popup-frame popup-frame-' + device} title="Popup preview"
-                sandbox="allow-scripts" allow="clipboard-write *" srcDoc={preview} />
+                sandbox="allow-scripts allow-forms" allow="clipboard-write *" srcDoc={preview} />
             </div>
           )}
           <div className="popup-export">

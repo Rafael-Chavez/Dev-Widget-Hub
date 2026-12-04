@@ -46,7 +46,7 @@ function decodeDraft(id: string, raw: string | null): PopupDraft | null {
   try {
     const value = JSON.parse(raw);
     if (!value || value.id !== id || typeof value.name !== 'string' || !value.name.trim()
-      || !Number.isFinite(value.updatedAt) || !['coupon', 'announcement', 'countdown'].includes(value.preset)) return null;
+      || !Number.isFinite(value.updatedAt) || !['coupon', 'announcement', 'countdown', 'newsletter'].includes(value.preset)) return null;
     return {
       id,
       name: value.name,
@@ -56,6 +56,7 @@ function decodeDraft(id: string, raw: string | null): PopupDraft | null {
         coupon: readSettings(value.settings?.coupon, 'coupon'),
         announcement: readSettings(value.settings?.announcement, 'announcement'),
         countdown: readSettings(value.settings?.countdown, 'countdown'),
+        newsletter: readSettings(value.settings?.newsletter, 'newsletter'),
       },
     };
   } catch {

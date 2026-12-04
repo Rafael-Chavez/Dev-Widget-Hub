@@ -242,6 +242,10 @@
 .popup-analytics summary { color: var(--popup-ink); cursor: pointer; font-weight: 650; padding-block: 6px; }
 .popup-analytics summary:focus-visible { outline: 3px solid #6758ed; outline-offset: 3px; }
 .popup-analytics ul { margin-top: 4px; }
+.popup-newsletter-test { display: grid; gap: 6px; }
+.popup-newsletter-test button { justify-self: start; }
+.popup-newsletter-test p { overflow-wrap: anywhere; font-size: .8rem; }
+.popup-newsletter-test p:empty { display: none; }
 
 @media (max-width: 830px) {
   .popup-workspace { grid-template-columns: 1fr; }
