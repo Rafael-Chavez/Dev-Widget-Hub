@@ -194,11 +194,51 @@ test('defaults an older draft to scrolling left with pause on hover enabled', as
   });
 
   fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+  expect(screen.getByLabelText('Display layout')).toHaveValue('ticker');
   expect(screen.getByLabelText('Scroll direction')).toHaveValue('left');
   expect(screen.getByLabelText('Pause on hover')).toBeChecked();
   expect(embedCode()).toContain('data-scroll-direction="left"');
   expect(embedCode()).toContain('data-pause-on-hover="true"');
   expect(embedCode()).toContain('--dwh-duration:27s');
+});
+
+test('previews and saves a static grid in item order, with a script-free embed', async () => {
+  let saved: LogoTickerDraft | null = null;
+  jest.mocked(saveLogoTickerDraft).mockImplementation(async (name, content) => {
+    saved = { id: 'grid-draft', name, updatedAt: 0, ...content };
+    return saved;
+  });
+  jest.mocked(readLogoTickerDraft).mockImplementation(async () => saved);
+
+  await renderTicker();
+  fireEvent.click(screen.getByRole('button', { name: 'Start Blank' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Text' }));
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Text' }));
+  fireEvent.change(screen.getAllByPlaceholderText('Text content')[0], { target: { value: 'Alpha' } });
+  fireEvent.change(screen.getAllByPlaceholderText('Text content')[1], { target: { value: 'Beta' } });
+  fireEvent.change(screen.getAllByPlaceholderText('Add link (optional)')[1], { target: { value: '/partners' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+  fireEvent.change(screen.getByLabelText('Scroll direction'), { target: { value: 'right' } });
+  fireEvent.change(screen.getByLabelText('Display layout'), { target: { value: 'grid' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
+
+  const code = embedCode();
+  expect(tickerOrder(code)).toEqual(['Alpha', 'Beta']);
+  expect(code).toContain('data-layout="grid"');
+  expect(code).toContain('href="/partners"');
+  expect(code).not.toMatch(/<script|<button|@keyframes/);
+  expect(screen.queryByLabelText('Pause on hover')).not.toBeInTheDocument();
+  expect(screen.getByTitle('Logo Ticker preview').getAttribute('srcdoc')?.replace(' data-preview-device="mobile"', ''))
+    .toContain(code);
+
+  fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Partner grid' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByRole('button', { name: 'Rename' });
+  expect(embedCode()).toBe(code);
+  fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+  expect(screen.getByLabelText('Display layout')).toHaveValue('grid');
+  fireEvent.change(screen.getByLabelText('Display layout'), { target: { value: 'ticker' } });
+  expect(screen.getByLabelText('Scroll direction')).toHaveValue('right');
 });
 
 test('moves items in both directions with the arrow controls and keeps focus on the moved item', async () => {

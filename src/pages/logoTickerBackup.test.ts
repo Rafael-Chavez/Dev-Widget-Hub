@@ -10,7 +10,7 @@ const draft: LogoTickerDraft = {
     { id: '17672943000000.42', type: 'image', url: 'data:image/png;base64,iVBORw0KGgo=', alt: 'Partner', link: '/partners' },
   ],
   settings: {
-    scrollDirection: 'right', pauseOnHover: false, logoSizeMobile: 50, spacing: 85,
+    layout: 'grid', scrollDirection: 'right', pauseOnHover: false, logoSizeMobile: 50, spacing: 85,
     bgType: 'gradient', gradientColor1: '#3498db', gradientColor2: '#9b59b6',
   },
 };

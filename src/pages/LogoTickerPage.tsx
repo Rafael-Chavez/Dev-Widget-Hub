@@ -12,6 +12,7 @@ import {
 import type { LogoTickerDraftInfo } from './logoTickerDrafts';
 
 const defaultSettings: LogoTickerSettings = {
+  layout: 'ticker',
   speed: 20,
   scrollDirection: 'left',
   pauseOnHover: true,
@@ -439,7 +440,7 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
   const embedCode = useMemo(() => showTemplates ? '' : renderLogoTicker(logos, settings), [logos, settings, showTemplates]);
   const previewCode = useMemo(() => embedCode ? renderLogoTicker(logos, settings, previewDevice) : '',
     [embedCode, logos, previewDevice, settings]);
-  const previewHeight = Math.max(
+  const previewHeight = settings.layout === 'grid' ? 420 : Math.max(
     previewDevice === 'mobile' ? settings.logoSizeMobile : settings.logoSize,
     ...logos.map((logo) => logo.type === 'text' ? Math.min(logo.fontSize || 24, 72) * 1.4 : 0),
   ) + 124;
@@ -844,43 +845,58 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
           {activeTab === 'layout' && (
             <div className="tab-pane active">
               <div className="content-section">
-                <h3 className="section-title">Animation</h3>
                 <div className="control-group">
-                  <label htmlFor="speed">
-                    <span className="control-label-text">Transition Speed</span>
-                    <span className="control-value">{settings.speed}s</span>
-                  </label>
-                  <input
-                    type="range"
-                    id="speed"
-                    min="5"
-                    max="60"
-                    value={settings.speed}
-                    onChange={(e) => setSettings({...settings, speed: parseInt(e.target.value)})}
-                  />
-                </div>
-                <div className="control-group">
-                  <label htmlFor="ticker-scroll-direction">Scroll direction</label>
-                  <select id="ticker-scroll-direction" className="logo-link-input" value={settings.scrollDirection}
+                  <label htmlFor="ticker-display-layout">Display layout</label>
+                  <select id="ticker-display-layout" className="logo-link-input" value={settings.layout}
                     onChange={(event) => {
-                      const scrollDirection = event.target.value === 'right' ? 'right' : 'left';
-                      setSettings((current) => ({ ...current, scrollDirection }));
+                      const layout = event.target.value === 'grid' ? 'grid' : 'ticker';
+                      setSettings((current) => ({ ...current, layout }));
                     }}>
-                    <option value="left">Left</option>
-                    <option value="right">Right</option>
+                    <option value="ticker">Scrolling ticker</option>
+                    <option value="grid">Static grid</option>
                   </select>
                 </div>
-                <div className="control-group">
-                  <label>
-                    Pause on hover
-                    <input type="checkbox" checked={settings.pauseOnHover}
-                      onChange={(event) => {
-                        const pauseOnHover = event.target.checked;
-                        setSettings((current) => ({ ...current, pauseOnHover }));
-                      }} />
-                  </label>
-                </div>
               </div>
+              {settings.layout === 'ticker' && (
+                <div className="content-section">
+                  <h3 className="section-title">Animation</h3>
+                  <div className="control-group">
+                    <label htmlFor="speed">
+                      <span className="control-label-text">Transition Speed</span>
+                      <span className="control-value">{settings.speed}s</span>
+                    </label>
+                    <input
+                      type="range"
+                      id="speed"
+                      min="5"
+                      max="60"
+                      value={settings.speed}
+                      onChange={(e) => setSettings({...settings, speed: parseInt(e.target.value)})}
+                    />
+                  </div>
+                  <div className="control-group">
+                    <label htmlFor="ticker-scroll-direction">Scroll direction</label>
+                    <select id="ticker-scroll-direction" className="logo-link-input" value={settings.scrollDirection}
+                      onChange={(event) => {
+                        const scrollDirection = event.target.value === 'right' ? 'right' : 'left';
+                        setSettings((current) => ({ ...current, scrollDirection }));
+                      }}>
+                      <option value="left">Left</option>
+                      <option value="right">Right</option>
+                    </select>
+                  </div>
+                  <div className="control-group">
+                    <label>
+                      Pause on hover
+                      <input type="checkbox" checked={settings.pauseOnHover}
+                        onChange={(event) => {
+                          const pauseOnHover = event.target.checked;
+                          setSettings((current) => ({ ...current, pauseOnHover }));
+                        }} />
+                    </label>
+                  </div>
+                </div>
+              )}
 
               <div className="content-section">
                 <h3 className="section-title">Logo Size</h3>
@@ -1192,7 +1208,8 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
             <h2 id="ticker-embed-heading">Embed Code</h2>
             {embedCode ? (
               <>
-                <p>Paste the snippet into a custom HTML block that supports scripts.</p>
+                <p>{settings.layout === 'grid' ? 'Paste the snippet into a custom HTML block.' :
+                  'Paste the snippet into a custom HTML block that supports scripts.'}</p>
                 {invalidLinks && <p role="alert">Use an HTTP or HTTPS link, or a path on your site. Items with invalid links appear without a link.</p>}
                 <textarea className="code-box" aria-label="Generated Logo Ticker embed" readOnly value={embedCode} rows={7}
                   onFocus={(event) => event.currentTarget.select()} />
