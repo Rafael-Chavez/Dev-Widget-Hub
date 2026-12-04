@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './LogoTickerPage.css';
 
 import { renderLogoTicker, tickerLink } from './logoTickerEmbed';
 import type { Logo, LogoTickerSettings } from './logoTickerEmbed';
+import {
+  copyLogoTickerDraftName, listLogoTickerDrafts, logoTickerDraftNameLimit, logoTickerDraftUrl,
+  readLogoTickerDraft, renameLogoTickerDraft, saveLogoTickerDraft,
+} from './logoTickerDrafts';
+import type { LogoTickerDraftInfo } from './logoTickerDrafts';
 
 const defaultSettings: LogoTickerSettings = {
   speed: 20,
@@ -22,14 +27,115 @@ const defaultSettings: LogoTickerSettings = {
   openInNewTab: true,
 };
 
-const LogoTickerPage: React.FC = () => {
+const emptyLogos: Logo[] = [];
+
+function LogoTickerPage() {
+  const [params] = useSearchParams();
+  const { key } = useLocation();
+  const draftId = params.get('draft');
+  return <LogoTickerEditor key={draftId ? 'draft:' + draftId : key} draftId={draftId} />;
+}
+
+function LogoTickerEditor({ draftId }: { draftId: string | null }) {
   const navigate = useNavigate();
+  const location = useLocation();
   const [showTemplates, setShowTemplates] = useState(true);
   const [activeTab, setActiveTab] = useState<'content' | 'layout' | 'style'>('content');
-  const [logos, setLogos] = useState<Logo[]>([]);
+  const [logos, setLogos] = useState(emptyLogos);
   const [settings, setSettings] = useState(defaultSettings);
   const [previewDevice, setPreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [copyStatus, setCopyStatus] = useState('');
+  const [savedDraft, setSavedDraft] = useState<LogoTickerDraftInfo | null>(null);
+  const [savedContent, setSavedContent] = useState({ logos: emptyLogos, settings: defaultSettings });
+  const [drafts, setDrafts] = useState<LogoTickerDraftInfo[]>([]);
+  const [draftName, setDraftName] = useState('');
+  const [selectedId, setSelectedId] = useState('');
+  const [draftStatus, setDraftStatus] = useState<string>(location.state?.draftNotice ?? '');
+  const [loadingDraft, setLoadingDraft] = useState(Boolean(draftId));
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const draftBusy = savingDraft || uploading;
+  const dirty = logos !== savedContent.logos || settings !== savedContent.settings ||
+    draftName.trim() !== (savedDraft?.name ?? '');
+
+  useEffect(() => {
+    let current = true;
+    const refresh = () => {
+      listLogoTickerDrafts().then((entries) => {
+        if (current) setDrafts(entries);
+      }).catch(() => {
+        if (current) setDraftStatus('Saved drafts are unavailable in this browser.');
+      });
+    };
+    refresh();
+    window.addEventListener('focus', refresh);
+    if (draftId) {
+      readLogoTickerDraft(draftId).then((draft) => {
+        if (!current) return;
+        if (!draft) {
+          setDraftStatus('This draft could not be found in this browser.');
+          return;
+        }
+        const restored = { logos: draft.logos, settings: { ...defaultSettings, ...draft.settings } };
+        setSavedDraft({ id: draft.id, name: draft.name, updatedAt: draft.updatedAt });
+        setSelectedId(draft.id);
+        setDraftName(draft.name);
+        setSavedContent(restored);
+        setSettings(restored.settings);
+        setLogos(restored.logos);
+        setShowTemplates(false);
+      }).catch(() => {
+        if (current) setDraftStatus('Could not open the draft. Check that browser storage is available.');
+      }).finally(() => {
+        if (current) setLoadingDraft(false);
+      });
+    }
+    return () => {
+      current = false;
+      window.removeEventListener('focus', refresh);
+    };
+  }, [draftId]);
+
+  function leaveEditor(destination: string, replace = false) {
+    if (dirty && !window.confirm('Leave this ticker without saving your changes?')) return;
+    navigate(destination, { replace });
+  }
+
+  async function writeDraft(action: 'save' | 'rename' | 'duplicate') {
+    setDraftStatus('');
+    if (!draftName.trim() && action !== 'duplicate') {
+      setDraftStatus('Enter a name for this draft.');
+      return;
+    }
+    if (draftBusy || (action !== 'save' && !savedDraft)) return;
+    setSavingDraft(true);
+    const content = { logos, settings };
+    try {
+      if (action === 'duplicate' && savedDraft) {
+        const existing = await listLogoTickerDrafts();
+        const name = copyLogoTickerDraftName(draftName.trim() || savedDraft.name, existing);
+        const copy = await saveLogoTickerDraft(name, content);
+        navigate(logoTickerDraftUrl(copy.id), { state: { draftNotice: 'Draft duplicated.' } });
+        return;
+      }
+      const updated = action === 'rename' && savedDraft
+        ? await renameLogoTickerDraft(savedDraft.id, draftName)
+        : await saveLogoTickerDraft(draftName, content, savedDraft?.id);
+      if (!savedDraft) {
+        navigate(logoTickerDraftUrl(updated.id), { replace: true, state: { draftNotice: 'Draft saved.' } });
+        return;
+      }
+      if (action === 'save') setSavedContent(content);
+      setSavedDraft(updated);
+      setDraftName(updated.name);
+      setDrafts((entries) => [updated, ...entries.filter(({ id }) => id !== updated.id)]);
+      setDraftStatus(action === 'rename' ? 'Draft renamed.' : 'Draft saved.');
+    } catch {
+      setDraftStatus('Could not ' + action + ' the draft. Check that this browser has space available for your logos.');
+    } finally {
+      setSavingDraft(false);
+    }
+  }
 
   const gradientPresets = [
     { angle: 248, color1: '#3d48e4', color2: '#ee4975' },
@@ -133,7 +239,7 @@ const LogoTickerPage: React.FC = () => {
         openInNewTab: true
       });
     } else if (templateId === 'blank') {
-      setLogos([]);
+      setLogos(emptyLogos);
       setSettings(defaultSettings);
     }
     setCopyStatus('');
@@ -160,24 +266,34 @@ const LogoTickerPage: React.FC = () => {
     return canvas.toDataURL();
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(e.target.files ?? []).filter((file) => file.type.startsWith('image/'));
     e.target.value = '';
-    files.forEach(file => {
-      if (file.type.startsWith('image/')) {
+    if (!files.length) return;
+    setUploading(true);
+    setDraftStatus('');
+    try {
+      const added = await Promise.all(files.map((file) => new Promise<Logo | null>((resolve) => {
         const reader = new FileReader();
-        reader.onload = (event) => {
-          const newLogo: Logo = {
+        reader.onload = () => {
+          resolve(typeof reader.result === 'string' ? {
             id: Date.now().toString() + Math.random(),
             type: 'image',
             alt: file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '),
-            url: event.target?.result as string
-          };
-          setLogos(prev => [...prev, newLogo]);
+            url: reader.result,
+          } : null);
         };
+        reader.onerror = reader.onabort = () => resolve(null);
         reader.readAsDataURL(file);
-      }
-    });
+      })));
+      const validLogos = added.filter((logo): logo is Logo => logo !== null);
+      setLogos((previous) => [...previous, ...validLogos]);
+      if (validLogos.length !== files.length) setDraftStatus('Some images could not be read. Try adding them again.');
+    } catch {
+      setDraftStatus('The images could not be read. Try adding them again.');
+    } finally {
+      setUploading(false);
+    }
   };
 
   const addTextItem = () => {
@@ -241,6 +357,53 @@ const LogoTickerPage: React.FC = () => {
     }
   }
 
+  const draftPanel = (
+    <section className="ticker-drafts" aria-labelledby="ticker-drafts-heading" aria-busy={draftBusy}>
+      <h2 id="ticker-drafts-heading">Saved drafts</h2>
+      <p>Drafts and uploaded logos are saved in this browser.</p>
+      {drafts.length > 0 && (
+        <div className="ticker-draft-row">
+          <label>
+            Saved Logo Tickers
+            <select value={selectedId} disabled={draftBusy} onChange={(event) => setSelectedId(event.target.value)}>
+              <option value="">Choose a draft</option>
+              {drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.name}</option>)}
+            </select>
+          </label>
+          <button type="button" disabled={draftBusy || !selectedId || selectedId === savedDraft?.id}
+            onClick={() => leaveEditor(logoTickerDraftUrl(selectedId))}>Open draft</button>
+        </div>
+      )}
+      {!showTemplates && (
+        <form onSubmit={(event) => { event.preventDefault(); void writeDraft('save'); }}>
+          <label>
+            Draft name
+            <input value={draftName} maxLength={logoTickerDraftNameLimit} disabled={draftBusy}
+              onChange={(event) => { setDraftName(event.target.value); setDraftStatus(''); }} />
+          </label>
+          <div className="ticker-draft-actions">
+            <button className="copy-btn" type="submit" disabled={draftBusy}>Save draft</button>
+            {savedDraft && (
+              <>
+                <button type="button" disabled={draftBusy || !draftName.trim() || draftName.trim() === savedDraft.name}
+                  onClick={() => void writeDraft('rename')}>Rename</button>
+                <button type="button" disabled={draftBusy} onClick={() => void writeDraft('duplicate')}>Duplicate</button>
+              </>
+            )}
+          </div>
+        </form>
+      )}
+      <p role="status" className="ticker-draft-status">
+        {uploading ? 'Adding images…' : savingDraft ? 'Saving draft…' : draftStatus ||
+          (showTemplates && !drafts.length ? 'No saved drafts yet.' : '')}
+      </p>
+    </section>
+  );
+
+  if (loadingDraft) {
+    return <div className="templates-page"><p role="status">Opening draft…</p></div>;
+  }
+
   if (showTemplates) {
     return (
       <div className="templates-page">
@@ -255,6 +418,7 @@ const LogoTickerPage: React.FC = () => {
           <p>Select a pre-designed template to get started quickly</p>
         </div>
 
+        {draftPanel}
         <div className="templates-grid">
           <div className="template-card" onClick={() => applyTemplate('colorful')}>
             <div className="template-preview">
@@ -358,7 +522,7 @@ const LogoTickerPage: React.FC = () => {
       <div className="sidebar">
         <div className="sidebar-header">
           <h1>Logo Showcase</h1>
-          <button className="home-btn" onClick={() => navigate('/')}>
+          <button className="home-btn" disabled={draftBusy} onClick={() => leaveEditor('/')}>
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M9.293 2.293a1 1 0 011.414 0l7 7A1 1 0 0117 11h-1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-3a1 1 0 00-1-1H9a1 1 0 00-1 1v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-6H3a1 1 0 01-.707-1.707l7-7z"/>
             </svg>
@@ -387,7 +551,7 @@ const LogoTickerPage: React.FC = () => {
           </button>
         </div>
 
-        <div className="tab-content">
+        <div className="tab-content" inert={draftBusy}>
           {activeTab === 'content' && (
             <div className="tab-pane active">
               <div className="content-section">
@@ -531,7 +695,7 @@ const LogoTickerPage: React.FC = () => {
                 </div>
               </div>
 
-              <button className="templates-btn" onClick={() => setShowTemplates(true)}>
+              <button className="templates-btn" onClick={() => leaveEditor('/logo-ticker', !draftId)}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
                   <path d="M19 12H5M12 19l-7-7 7-7" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                 </svg>
@@ -850,6 +1014,7 @@ const LogoTickerPage: React.FC = () => {
 
       <div className="main-content">
         <div className="preview-area">
+          {draftPanel}
           <section className="export-section" aria-labelledby="ticker-preview-heading">
             <div className="ticker-preview-header">
               <h2 id="ticker-preview-heading">Live preview</h2>

@@ -1,13 +1,32 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import LogoTickerPage from './LogoTickerPage';
+import { listLogoTickerDrafts, readLogoTickerDraft, renameLogoTickerDraft, saveLogoTickerDraft } from './logoTickerDrafts';
+import type { LogoTickerDraft } from './logoTickerDrafts';
+
+jest.mock('./logoTickerDrafts', () => ({
+  ...jest.requireActual('./logoTickerDrafts'),
+  listLogoTickerDrafts: jest.fn(),
+  readLogoTickerDraft: jest.fn(),
+  renameLogoTickerDraft: jest.fn(),
+  saveLogoTickerDraft: jest.fn(),
+}));
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  jest.mocked(listLogoTickerDrafts).mockResolvedValue([]);
+});
+
+async function renderTicker() {
+  await act(async () => { render(<LogoTickerPage />, { wrapper: MemoryRouter }); });
+}
 
 function embedCode() {
   return screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated Logo Ticker embed' }).value;
 }
 
-test('starts empty, matches the exported ticker in mobile preview, and stays empty after removing the last item', () => {
-  render(<LogoTickerPage />, { wrapper: MemoryRouter });
+test('starts empty, matches the exported ticker in mobile preview, and stays empty after removing the last item', async () => {
+  await renderTicker();
   fireEvent.click(screen.getByRole('button', { name: 'Start Blank' }));
   expect(screen.getByText('No items added yet')).toBeInTheDocument();
   expect(screen.queryByTitle('Logo Ticker preview')).not.toBeInTheDocument();
@@ -30,8 +49,8 @@ test('starts empty, matches the exported ticker in mobile preview, and stays emp
   expect(screen.queryByRole('button', { name: 'Copy to Clipboard' })).not.toBeInTheDocument();
 });
 
-test('fills a wide viewport with a short track and exposes one keyboard stop per linked item', () => {
-  render(<LogoTickerPage />, { wrapper: MemoryRouter });
+test('fills a wide viewport with a short track and exposes one keyboard stop per linked item', async () => {
+  await renderTicker();
   fireEvent.click(screen.getByRole('button', { name: 'Start Blank' }));
   fireEvent.click(screen.getByRole('button', { name: '+ Add Text' }));
   fireEvent.click(screen.getByRole('button', { name: '+ Add Text' }));
@@ -80,4 +99,53 @@ test('fills a wide viewport with a short track and exposes one keyboard stop per
     if (matchMedia) Object.defineProperty(window, 'matchMedia', matchMedia);
     else Reflect.deleteProperty(window, 'matchMedia');
   }
+});
+
+test('reopens and duplicates drafts with uploaded images and settings while rename preserves the saved content', async () => {
+  const stored = new Map<string, LogoTickerDraft>();
+  jest.mocked(listLogoTickerDrafts).mockImplementation(async () => Array.from(stored.values()));
+  jest.mocked(readLogoTickerDraft).mockImplementation(async (id) => stored.get(id) ?? null);
+  jest.mocked(saveLogoTickerDraft).mockImplementation(async (name, content, existingId) => {
+    const draft = { id: existingId ?? String(stored.size + 1), name, updatedAt: 0, ...content };
+    stored.set(draft.id, draft);
+    return draft;
+  });
+  jest.mocked(renameLogoTickerDraft).mockImplementation(async (id, name) => {
+    const draft = { ...stored.get(id)!, name };
+    stored.set(id, draft);
+    return draft;
+  });
+
+  await renderTicker();
+  fireEvent.click(screen.getByRole('button', { name: 'Start Blank' }));
+  const image = new File(['partner art'], 'partner-mark.png', { type: 'image/png' });
+  fireEvent.change(document.getElementById('fileInput')!, { target: { files: [image] } });
+  await screen.findByRole('img', { name: 'partner mark' });
+  fireEvent.change(screen.getByPlaceholderText('Add link (optional)'), { target: { value: '/partners' } });
+  fireEvent.click(screen.getByRole('button', { name: '+ Add Text' }));
+  fireEvent.change(screen.getByPlaceholderText('Text content'), { target: { value: 'Original caption' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
+  fireEvent.change(screen.getByLabelText(/Mobile Height/i), { target: { value: '77' } });
+  fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Partner ticker' } });
+  const original = embedCode();
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByRole('button', { name: 'Rename' });
+  expect(embedCode()).toBe(original);
+  expect(original).toContain('--dwh-mobile-height:77px');
+  expect(original).toContain('src="data:image/png;base64,');
+
+  fireEvent.change(screen.getByPlaceholderText('Text content'), { target: { value: 'Copy caption' } });
+  fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Partners' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+  await screen.findByText('Draft renamed.');
+  fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+  await screen.findByText('Draft duplicated.');
+  expect(screen.getByLabelText('Draft name')).toHaveValue('Partners (copy)');
+  expect(embedCode()).toContain('Copy caption');
+  expect(stored.get('2')?.logos[0]).toEqual(stored.get('1')?.logos[0]);
+
+  fireEvent.change(screen.getByLabelText('Saved Logo Tickers'), { target: { value: '1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Open draft' }));
+  await waitFor(() => expect(screen.getByLabelText('Draft name')).toHaveValue('Partners'));
+  expect(embedCode()).toBe(original);
 });
