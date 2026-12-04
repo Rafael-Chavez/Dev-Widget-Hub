@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import {
   createPopupEmbed, createPopupPreview, describePopupRules, isPopupSelector,
   parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
-  PopupAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger, PopupVisitorScenario,
+  PopupAction, PopupCountdownAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger, PopupVisitorScenario,
 } from './popupEmbed';
 import { listPopupDrafts, popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
 import { campaignInstant, campaignTimeZones, resolveCampaignSchedule } from './popupSchedule';
@@ -28,8 +28,9 @@ const colorFields = [
   ['couponColor', 'Coupon text'],
 ] as const;
 
-const presetNames = { coupon: 'Coupon Offer', announcement: 'Announcement' } as const;
-const presetHints = { coupon: 'Share a discount code', announcement: 'Send visitors to a page' } as const;
+const presetNames = { coupon: 'Coupon Offer', announcement: 'Announcement', countdown: 'Countdown' } as const;
+const presetHints = { coupon: 'Share a discount code', announcement: 'Send visitors to a page', countdown: 'Show time left on an offer' } as const;
+const presetIcons = { coupon: '%', announcement: '↗', countdown: '⌛' } as const;
 
 function PopupTestFrame({ source, device, trigger }: { source: string; device: 'desktop' | 'mobile'; trigger: PopupTrigger }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -160,6 +161,9 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
   const preview = useMemo(() => createPopupPreview(settings, test, testPath, testDate, visitorScenario),
     [settings, test, testPath, testDate, visitorScenario]);
   const campaign = resolveCampaignSchedule(settings.campaignStart, settings.campaignEnd, settings.campaignTimeZone);
+  const countdownError = preset !== 'countdown' ? ''
+    : campaignInstant(settings.countdownEnd, settings.campaignTimeZone) === null ? 'Set a valid countdown end time and time zone.'
+    : settings.countdownAction === 'follow-up' && !settings.countdownMessage.trim() ? 'Enter a follow-up message.' : '';
   const simulatedInstant = test && testDate ? campaignInstant(testDate, settings.campaignTimeZone) : null;
   const invalidTestDate = Boolean(test && testDate && simulatedInstant === null);
   const campaignState = campaign.schedule && simulatedInstant !== null
@@ -184,6 +188,7 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
     exclude: exclude.invalid.length ? 'Exclude rules: ' + pathError : '',
     cooldown: validPopupCooldown(settings.dismissalCooldownDays) ? '' : 'Enter a whole number from 0 to 365 days.',
     schedule: campaign.error,
+    countdown: countdownError,
   };
   const exportError = Object.values(errors).find(Boolean);
   const rulesError = errors.include || errors.exclude || errors.cooldown;
@@ -228,6 +233,9 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
           Copy embed code
         </button>
       </header>
+      <datalist id="popup-campaign-zones">
+        {timeZones.map((zone) => <option value={zone} key={zone} />)}
+      </datalist>
 
       <div className="popup-workspace">
         <div className="popup-controls">
@@ -274,7 +282,7 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
                   aria-pressed={preset === key}
                   onClick={() => selectPreset(key)}
                 >
-                  <span className="popup-preset-icon" aria-hidden="true">{key === 'coupon' ? '%' : '↗'}</span>
+                  <span className="popup-preset-icon" aria-hidden="true">{presetIcons[key]}</span>
                   <strong>{presetNames[key]}</strong>
                   <small>{presetHints[key]}</small>
                 </button>
@@ -294,6 +302,36 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
             <div className="popup-fields">
               {section === 'content' && (
                 <>
+                  {preset === 'countdown' && (
+                    <fieldset className="popup-display-rules">
+                      <legend>Countdown timer</legend>
+                      <label>
+                        Countdown end time
+                        <input type="datetime-local" value={settings.countdownEnd}
+                          onChange={(event) => update('countdownEnd', event.target.value)} />
+                      </label>
+                      <label>
+                        Countdown time zone
+                        <input list="popup-campaign-zones" value={settings.campaignTimeZone} spellCheck={false}
+                          onChange={(event) => update('campaignTimeZone', event.target.value)} />
+                      </label>
+                      <p className="popup-hint">The countdown and campaign schedule share a time zone.</p>
+                      <label>
+                        <span id="popup-countdown-action-label">When the timer ends</span>
+                        <select aria-labelledby="popup-countdown-action-label" value={settings.countdownAction}
+                          onChange={(event) => update('countdownAction', event.target.value as PopupCountdownAction)}>
+                          <option value="hide">Hide the popup</option>
+                          <option value="follow-up">Show a follow-up message</option>
+                        </select>
+                      </label>
+                      {settings.countdownAction === 'follow-up' && <label>
+                        <span id="popup-countdown-message-label">Follow-up message</span>
+                        <textarea aria-labelledby="popup-countdown-message-label" rows={3} value={settings.countdownMessage}
+                          onChange={(event) => update('countdownMessage', event.target.value)} />
+                      </label>}
+                      {countdownError && <p className="popup-schedule-error">{countdownError}</p>}
+                    </fieldset>
+                  )}
                   <label>
                     Headline
                     <input value={settings.title} onChange={(event) => update('title', event.target.value)}
@@ -455,9 +493,6 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
                       Campaign time zone
                       <input list="popup-campaign-zones" value={settings.campaignTimeZone} spellCheck={false}
                         onChange={(event) => update('campaignTimeZone', event.target.value)} />
-                      <datalist id="popup-campaign-zones">
-                        {timeZones.map((zone) => <option value={zone} key={zone} />)}
-                      </datalist>
                     </label>
                     <p className="popup-hint">Times use this time zone. If a clock time occurs twice, the first occurrence is used.</p>
                     {campaign.error && <p className="popup-schedule-error" role="alert">{campaign.error}</p>}

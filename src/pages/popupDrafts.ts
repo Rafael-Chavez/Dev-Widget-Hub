@@ -32,6 +32,7 @@ function readSettings(value: unknown, preset: PopupPreset): PopupSettings {
   if (!['modal', 'left-pane', 'right-pane', 'sticky-bar'].includes(result.layout)) result.layout = defaults.layout;
   if (!['delay', 'click', 'exit'].includes(result.trigger)) result.trigger = defaults.trigger;
   if (!['copy', 'link', 'dismiss'].includes(result.buttonAction)) result.buttonAction = defaults.buttonAction;
+  if (!['hide', 'follow-up'].includes(result.countdownAction)) result.countdownAction = defaults.countdownAction;
   return result;
 }
 
@@ -40,7 +41,7 @@ function decodeDraft(id: string, raw: string | null): PopupDraft | null {
   try {
     const value = JSON.parse(raw);
     if (!value || value.id !== id || typeof value.name !== 'string' || !value.name.trim()
-      || !Number.isFinite(value.updatedAt) || !['coupon', 'announcement'].includes(value.preset)) return null;
+      || !Number.isFinite(value.updatedAt) || !['coupon', 'announcement', 'countdown'].includes(value.preset)) return null;
     return {
       id,
       name: value.name,
@@ -49,6 +50,7 @@ function decodeDraft(id: string, raw: string | null): PopupDraft | null {
       settings: {
         coupon: readSettings(value.settings?.coupon, 'coupon'),
         announcement: readSettings(value.settings?.announcement, 'announcement'),
+        countdown: readSettings(value.settings?.countdown, 'countdown'),
       },
     };
   } catch {

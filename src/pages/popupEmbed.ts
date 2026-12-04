@@ -1,10 +1,11 @@
 import { campaignInstant, localCampaignTimeZone, resolveCampaignSchedule } from './popupSchedule';
 
-export type PopupPreset = 'coupon' | 'announcement';
+export type PopupPreset = 'coupon' | 'announcement' | 'countdown';
 export type PopupLayout = 'modal' | 'left-pane' | 'right-pane' | 'sticky-bar';
 export type PopupTrigger = 'delay' | 'click' | 'exit';
 export type PopupAction = 'copy' | 'link' | 'dismiss';
 export type PopupVisitorScenario = 'first-visit' | 'recent-dismissal' | 'expired-cooldown';
+export type PopupCountdownAction = 'hide' | 'follow-up';
 
 export interface PopupSettings {
   title: string;
@@ -39,6 +40,9 @@ export interface PopupSettings {
   campaignStart: string;
   campaignEnd: string;
   campaignTimeZone: string;
+  countdownEnd: string;
+  countdownAction: PopupCountdownAction;
+  countdownMessage: string;
 }
 
 const base: PopupSettings = {
@@ -74,6 +78,9 @@ const base: PopupSettings = {
   campaignStart: '',
   campaignEnd: '',
   campaignTimeZone: localCampaignTimeZone(),
+  countdownEnd: '',
+  countdownAction: 'hide',
+  countdownMessage: 'This offer has ended. Check back for the next one.',
 };
 
 export const popupPresets: Record<PopupPreset, PopupSettings> = {
@@ -90,6 +97,18 @@ export const popupPresets: Record<PopupPreset, PopupSettings> = {
     buttonUrl: '/collections/new',
     dismissLabel: 'Maybe later',
     layout: 'sticky-bar',
+    delaySeconds: 3,
+  },
+  countdown: {
+    ...base,
+    title: 'Last chance to shop the sale',
+    message: 'The offer ends when the timer reaches zero.',
+    badge: 'Limited-time offer',
+    imageUrl: '',
+    coupon: '',
+    buttonLabel: 'Shop the sale',
+    buttonAction: 'link',
+    buttonUrl: '/collections/sale',
     delaySeconds: 3,
   },
 };
@@ -218,6 +237,8 @@ const popupCss = `
 .dsp-root .dsp-dialog .dsp-message { margin-top: 10px; white-space: pre-line; color: var(--dsp-text); }
 .dsp-root .dsp-dialog .dsp-badge { display: block; margin-bottom: 8px; color: var(--dsp-badge); font-size: 13px; font-weight: 700; }
 .dsp-root .dsp-dialog .dsp-coupon { display: block; width: fit-content; max-width: 100%; margin-top: 14px; padding: .4em .75em; border: 1px dashed currentColor; border-radius: 8px; background: var(--dsp-coupon-background); color: var(--dsp-coupon-color); font: 700 16px/1.5 ui-monospace, monospace; user-select: text; }
+.dsp-root .dsp-dialog [hidden] { display: none !important; }
+.dsp-root .dsp-dialog .dsp-countdown { display: block; width: fit-content; margin-top: 14px; padding: .4em .7em; border-radius: 8px; background: var(--dsp-coupon-background); color: var(--dsp-coupon-color); font: 700 17px/1.5 ui-monospace, monospace; }
 .dsp-root .dsp-dialog .dsp-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin-top: 16px; }
 .dsp-root .dsp-dialog :is(button, a) { box-sizing: border-box; font: 650 14px/1.3 system-ui, sans-serif; cursor: pointer; }
 .dsp-root .dsp-dialog .dsp-primary { display: inline-flex; min-height: 44px; align-items: center; max-width: 100%; padding: 9px 14px; border: 0; border-radius: var(--dsp-radius); background: var(--dsp-accent); color: var(--dsp-button-color); text-align: left; text-decoration: none; }
@@ -248,12 +269,47 @@ const popupRuntime = `
   const cooldownMs = config.dismissalCooldownDays * 86400000;
   const previewScenario = mode === 'behavior' ? config.previewScenario : undefined;
   const previewStarted = config.previewInstant ?? Date.now();
+  const realStarted = Date.now();
   const firstDismissal = previewScenario === 'recent-dismissal' ? previewStarted - 300000
     : previewScenario === 'expired-cooldown' ? previewStarted - cooldownMs : null;
   let lastDismissed = firstDismissal;
   let shown = false;
   let opener;
   let cancelEndTimer;
+  let countdownTimer;
+  const countdown = config.countdown;
+  const activeContent = dialog.querySelector('.dsp-active-content');
+  const remainingTime = dialog.querySelector('.dsp-countdown');
+  const followUp = dialog.querySelector('.dsp-countdown-followup');
+
+  function countdownNow() {
+    return config.previewInstant == null ? Date.now() : config.previewInstant + Date.now() - realStarted;
+  }
+
+  function updateCountdown() {
+    if (!countdown || !dialog.open) return;
+    const remaining = countdown.end - countdownNow();
+    if (remaining <= 0) {
+      if (countdown.action === 'hide') {
+        dialog.close();
+        reportPreview(false, 'The countdown ended, so the popup is hidden.');
+      } else {
+        const moveFocus = activeContent.contains(document.activeElement);
+        activeContent.hidden = true;
+        followUp.hidden = false;
+        dialog.setAttribute('aria-label', 'Offer ended');
+        if (moveFocus) followUp.querySelector('h2').focus({ preventScroll: true });
+        reportPreview(true, 'The countdown ended, so the follow-up message is shown.');
+      }
+      return;
+    }
+
+    const seconds = Math.ceil(remaining / 1000);
+    const pad = (value) => String(value).padStart(2, '0');
+    remainingTime.textContent = Math.floor(seconds / 86400) + 'd ' + pad(Math.floor(seconds / 3600) % 24)
+      + 'h ' + pad(Math.floor(seconds / 60) % 60) + 'm ' + pad(seconds % 60) + 's';
+    countdownTimer = setTimeout(updateCountdown, ((remaining - 1) % 1000) + 1);
+  }
 
   function atTime(instant, callback) {
     let timer;
@@ -307,6 +363,10 @@ const popupRuntime = `
       reportPreview(false, reason || 'This trigger already opened the popup on this visit.');
       return;
     }
+    if (countdown?.action === 'hide' && countdownNow() >= countdown.end) {
+      reportPreview(false, 'The countdown ended, so the popup is hidden.');
+      return;
+    }
 
     opener = document.activeElement;
     status.textContent = '';
@@ -328,9 +388,11 @@ const popupRuntime = `
       try { sessionStorage.setItem(storageKey, '1'); }
       catch { /* The per-page guard still applies if storage is unavailable. */ }
     }
+    updateCountdown();
   }
 
   function dismissPopup() {
+    clearTimeout(countdownTimer);
     if (cooldownMs && mode !== 'appearance') {
       lastDismissed = config.previewInstant ?? Date.now();
       if (mode === 'embed') {
@@ -350,6 +412,7 @@ const popupRuntime = `
   dialog.addEventListener('close', () => {
     if (dialog.open) return;
     cancelEndTimer?.();
+    clearTimeout(countdownTimer);
     if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
   });
 
@@ -439,8 +502,10 @@ export function createPopupEmbed(
   const url = popupUrl(settings.buttonUrl);
   const coupon = settings.coupon.trim();
   const { schedule } = resolveCampaignSchedule(settings.campaignStart, settings.campaignEnd, settings.campaignTimeZone);
+  const countdownEnd = settings.countdownEnd ? campaignInstant(settings.countdownEnd, settings.campaignTimeZone) : null;
+  const countdown = countdownEnd === null ? null : { end: countdownEnd, action: settings.countdownAction };
   const campaign = JSON.stringify([
-    title, settings.message, coupon, settings.layout, label, settings.buttonAction, url, picture,
+    title, settings.message, coupon, settings.layout, label, settings.buttonAction, url, picture, ...(countdown ? [countdown.end] : []),
   ]);
   const config = JSON.stringify({
     campaign,
@@ -454,6 +519,7 @@ export function createPopupEmbed(
     dismissalCooldownDays: validPopupCooldown(settings.dismissalCooldownDays) ? settings.dismissalCooldownDays : 0,
     previewPath: mode === 'behavior' ? parsePopupPagePath(previewPath) : undefined,
     schedule,
+    countdown,
     previewInstant: mode === 'behavior' && previewDate ? campaignInstant(previewDate, settings.campaignTimeZone) : undefined,
     previewScenario: mode === 'behavior' ? scenario : undefined,
     coupon,
@@ -491,11 +557,15 @@ export function createPopupEmbed(
     <div class="dsp-content">
       ${picture ? `<img class="dsp-image" src="${escapeHtml(picture)}" alt="${escapeHtml(settings.imageAlt)}">` : ''}
       <div class="dsp-copy">
-        ${settings.badge.trim() ? `<span class="dsp-badge">${escapeHtml(settings.badge)}</span>` : ''}
-        ${title ? `<h2>${escapeHtml(title)}</h2>` : ''}
-        ${settings.message.trim() ? `<p class="dsp-message">${escapeHtml(settings.message)}</p>` : ''}
-        ${coupon ? `<code class="dsp-coupon">${escapeHtml(coupon)}</code>` : ''}
-        ${action || secondary ? `<div class="dsp-actions">${action}${secondary}</div>` : ''}
+        <div class="dsp-active-content">
+          ${settings.badge.trim() ? `<span class="dsp-badge">${escapeHtml(settings.badge)}</span>` : ''}
+          ${title ? `<h2>${escapeHtml(title)}</h2>` : ''}
+          ${settings.message.trim() ? `<p class="dsp-message">${escapeHtml(settings.message)}</p>` : ''}
+          ${countdown ? '<div class="dsp-countdown" role="timer" aria-label="Time remaining"></div>' : ''}
+          ${coupon ? `<code class="dsp-coupon">${escapeHtml(coupon)}</code>` : ''}
+          ${action || secondary ? `<div class="dsp-actions">${action}${secondary}</div>` : ''}
+        </div>
+        ${countdown?.action === 'follow-up' ? `<div class="dsp-countdown-followup" hidden><h2 tabindex="-1">Offer ended</h2><p class="dsp-message">${escapeHtml(settings.countdownMessage.trim())}</p></div>` : ''}
         <p class="dsp-status" role="status"></p>
       </div>
       <button type="button" class="dsp-close" data-dsp-action="dismiss" aria-label="Close popup" autofocus>×</button>
