@@ -342,6 +342,13 @@ const popupRuntime = `
     if (mode === 'behavior') parent.postMessage({ type: 'decostudio-popup-preview', visible, reason }, '*');
   }
 
+  function trackPopup(action) {
+    if (mode !== 'embed' || !config.analyticsCampaignId) return;
+    document.dispatchEvent(new CustomEvent('decostudio:popup-' + action, {
+      detail: { campaignId: config.analyticsCampaignId },
+    }));
+  }
+
   function blockedReason() {
     const now = config.previewInstant ?? Date.now();
     if (config.schedule && now < config.schedule.start) return 'Scheduled: the campaign has not started.';
@@ -389,9 +396,11 @@ const popupRuntime = `
       catch { /* The per-page guard still applies if storage is unavailable. */ }
     }
     updateCountdown();
+    if (dialog.open) trackPopup('view');
   }
 
   function dismissPopup() {
+    if (!dialog.open) return;
     clearTimeout(countdownTimer);
     if (cooldownMs && mode !== 'appearance') {
       lastDismissed = config.previewInstant ?? Date.now();
@@ -401,6 +410,7 @@ const popupRuntime = `
       }
     }
     dialog.close();
+    trackPopup('dismiss');
     reportPreview(false, 'You dismissed the popup.' + (cooldownMs ? ' The dismissal cooldown is active.' : ''));
   }
 
@@ -440,11 +450,12 @@ const popupRuntime = `
         if (mode !== 'embed') {
           event.preventDefault();
           status.textContent = 'Opens ' + target.getAttribute('href') + ' on your site.';
-        }
+        } else trackPopup('link-click');
         break;
       case 'copy':
         try {
           await navigator.clipboard.writeText(config.coupon);
+          trackPopup('coupon-copy');
           status.textContent = 'Coupon code copied.';
         } catch {
           const code = dialog.querySelector('.dsp-coupon');
@@ -458,6 +469,12 @@ const popupRuntime = `
           status.textContent = 'Copy the coupon code shown above.';
         }
         break;
+    }
+  });
+
+  dialog.addEventListener('auxclick', event => {
+    if (event.button === 1 && event.target instanceof Element && event.target.closest('[data-dsp-action="link"]')) {
+      trackPopup('link-click');
     }
   });
 
@@ -492,9 +509,9 @@ const popupRuntime = `
 })();
 `;
 
-export function createPopupEmbed(
+function renderPopup(
   settings: PopupSettings, mode: PopupMode = 'embed', previewPath = '/', previewDate = '',
-  scenario: PopupVisitorScenario = 'first-visit',
+  scenario: PopupVisitorScenario = 'first-visit', analyticsCampaignId?: string,
 ): string {
   const title = settings.title.trim();
   const picture = popupUrl(settings.imageUrl);
@@ -509,6 +526,7 @@ export function createPopupEmbed(
   ]);
   const config = JSON.stringify({
     campaign,
+    analyticsCampaignId,
     modal: settings.layout === 'modal',
     trigger: settings.trigger,
     delaySeconds: numberInRange(settings.delaySeconds, 1, 120, base.delaySeconds),
@@ -575,6 +593,10 @@ export function createPopupEmbed(
 <script>${popupRuntime}</script>`;
 }
 
+export function createPopupEmbed(settings: PopupSettings, campaignId?: string): string {
+  return renderPopup(settings, 'embed', undefined, undefined, undefined, campaignId);
+}
+
 export function createPopupPreview(
   settings: PopupSettings, test: boolean, path = '/', date = '', scenario: PopupVisitorScenario = 'first-visit',
 ): string {
@@ -599,6 +621,6 @@ export function createPopupPreview(
   <p>This page simulates a site with your popup installed.</p>
   ${!test || settings.trigger !== 'delay' ? `<button type="button" data-dsp-test>${test ? labels[settings.trigger] : 'Show preview again'}</button>` : ''}
 </main>
-${createPopupEmbed(settings, test ? 'behavior' : 'appearance', path, date, scenario)}
+${renderPopup(settings, test ? 'behavior' : 'appearance', path, date, scenario)}
 </html>`;
 }

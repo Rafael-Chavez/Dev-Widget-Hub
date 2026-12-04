@@ -238,6 +238,10 @@
 .popup-export textarea { font: 400 .8rem/1.45 ui-monospace, monospace; }
 .popup-export p { font-size: .85rem; color: var(--popup-muted); }
 .popup-export p:empty { display: none; }
+.popup-analytics { color: var(--popup-muted); font-size: .85rem; overflow-wrap: anywhere; }
+.popup-analytics summary { color: var(--popup-ink); cursor: pointer; font-weight: 650; padding-block: 6px; }
+.popup-analytics summary:focus-visible { outline: 3px solid #6758ed; outline-offset: 3px; }
+.popup-analytics ul { margin-top: 4px; }
 
 @media (max-width: 830px) {
   .popup-workspace { grid-template-columns: 1fr; }
