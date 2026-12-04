@@ -8,6 +8,21 @@ function parse(source: string): Document {
   return new DOMParser().parseFromString(source, 'text/html');
 }
 
+test('exports the countdown deadline in the selected zone and renders the configured expiration action', () => {
+  const settings = { ...popupPresets.countdown, countdownEnd: '2026-12-12T09:00', campaignTimeZone: 'America/New_York' };
+  const readConfig = (html: Document) => JSON.parse(html.querySelector('script[type="application/json"]')!.textContent!);
+  const hide = parse(createPopupEmbed(settings));
+  expect(readConfig(hide).countdown).toEqual({ end: Date.parse('2026-12-12T14:00:00Z'), action: 'hide' });
+  expect(hide.querySelector('[role="timer"]')).not.toBeNull();
+  expect(hide.querySelector('.dsp-countdown-followup')).toBeNull();
+
+  const followUp = { ...settings, countdownAction: 'follow-up' as const, countdownMessage: 'Sale ended <today>' };
+  const preview = parse(createPopupPreview(followUp, true));
+  expect(preview.querySelector('.dsp-countdown-followup p')?.textContent).toBe('Sale ended <today>');
+  expect(preview.querySelector('dialog')?.outerHTML).toBe(parse(createPopupEmbed(followUp)).querySelector('dialog')?.outerHTML);
+  expect(readConfig(parse(createPopupEmbed(popupPresets.coupon))).countdown).toBeNull();
+});
+
 test('resolves campaign times in the chosen zone, including clock changes', () => {
   expect(campaignInstant('2026-06-12T09:00', 'America/New_York')).toBe(Date.parse('2026-06-12T13:00:00Z'));
   expect(campaignInstant('2026-12-12T09:00', 'Asia/Kolkata')).toBe(Date.parse('2026-12-12T03:30:00Z'));

@@ -12,6 +12,19 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/popup-widget');
 });
 
+test('loads the defaults for countdown in older drafts and saves countdown settings', () => {
+  localStorage.setItem('decostudio:popup-draft:v1:old', JSON.stringify({
+    id: 'old', name: 'Older draft', preset: 'coupon', updatedAt: 1,
+    settings: { coupon: { title: 'My coupon' }, announcement: {} },
+  }));
+  expect(readPopupDraft('old')?.settings.coupon.title).toBe('My coupon');
+  expect(readPopupDraft('old')?.settings.countdown.countdownEnd).toBe('');
+
+  const settings = { ...popupPresets, countdown: { ...popupPresets.countdown, countdownEnd: '2026-12-12T09:00' } };
+  writePopupDraft({ name: 'Countdown sale', preset: 'countdown', settings }, 'new');
+  expect(readPopupDraft('new')).toMatchObject({ preset: 'countdown', settings: { countdown: { countdownEnd: '2026-12-12T09:00' } } });
+});
+
 test('saves, renames, duplicates, and reopens independent popup drafts', () => {
   render(<App />);
 
