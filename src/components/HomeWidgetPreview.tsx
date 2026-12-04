@@ -44,8 +44,7 @@ const previews = {
   ),
   'google-reviews': (
     <div className="deco-mini-note">
-      <span className="deco-mini-stars">★★★★★</span>
-      <strong>“Easy from start to finish.”</strong><small>Customer review</small>
+      <strong>Google Reviews</strong><span className="deco-mini-button">Read reviews</span>
     </div>
   ),
   'popup-widget': (
@@ -114,8 +113,8 @@ export const homeWidgets = [
     title: 'Instagram Feed', description: 'Show your Instagram profile and posts on your site.',
   },
   {
-    id: 'google-reviews', route: '/google-reviews', category: 'website', available: false,
-    title: 'Google Reviews', description: 'Display business reviews, testimonials, and star ratings.',
+    id: 'google-reviews', route: '/google-reviews', category: 'website', available: true,
+    title: 'Google Reviews', description: 'Send visitors to your reviews on Google with a free card and optional map.',
   },
 ] as const satisfies readonly {
   id: keyof typeof previews;
