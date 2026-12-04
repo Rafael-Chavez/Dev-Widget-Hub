@@ -12,6 +12,8 @@ export interface Logo {
 
 export interface LogoTickerSettings {
   layout: 'ticker' | 'grid';
+  gridColumnsDesktop: GridColumnOption;
+  gridColumnsMobile: GridColumnOption;
   speed: number;
   scrollDirection: 'left' | 'right';
   pauseOnHover: boolean;
@@ -28,6 +30,18 @@ export interface LogoTickerSettings {
   cornerRadius: number;
   logoColorScheme: 'original' | 'grayscale';
   openInNewTab: boolean;
+}
+
+type GridDevice = 'desktop' | 'mobile';
+type GridColumnOption = 'auto' | number;
+
+export const gridColumnOptions: Record<GridDevice, readonly GridColumnOption[]> = {
+  desktop: ['auto', 1, 2, 3, 4, 5, 6],
+  mobile: ['auto', 1, 2, 3, 4],
+};
+
+export function isGridColumnOption(value: unknown, device: GridDevice): value is GridColumnOption {
+  return gridColumnOptions[device].some((option) => option === value);
 }
 
 export function tickerLink(value = ''): string {
@@ -57,15 +71,18 @@ function clamp(value: number | undefined, min: number, max: number, fallback: nu
 const sharedStyles = `
 .dwh-logo-ticker {
   --dwh-height: var(--dwh-desktop-height); --dwh-gap: var(--dwh-desktop-gap);
+  --dwh-grid-columns: var(--dwh-desktop-columns); --dwh-column-gap: var(--dwh-desktop-column-gap);
   box-sizing: border-box; width: 100%; border-radius: var(--dwh-radius);
   background: var(--dwh-background); overflow: hidden; direction: ltr;
 }
 .dwh-logo-ticker[data-preview-device="mobile"] {
   --dwh-height: var(--dwh-mobile-height); --dwh-gap: var(--dwh-mobile-gap);
+  --dwh-grid-columns: var(--dwh-mobile-columns); --dwh-column-gap: var(--dwh-mobile-column-gap);
 }
 @media (max-width: 768px) {
   .dwh-logo-ticker:not([data-preview-device="desktop"]) {
     --dwh-height: var(--dwh-mobile-height); --dwh-gap: var(--dwh-mobile-gap);
+    --dwh-grid-columns: var(--dwh-mobile-columns); --dwh-column-gap: var(--dwh-mobile-column-gap);
   }
 }
 .dwh-logo-ticker .dwh-ticker-list {
@@ -87,7 +104,8 @@ const sharedStyles = `
 const gridStyles = `
 .dwh-logo-ticker[data-layout="grid"] .dwh-ticker-list {
   display: grid; box-sizing: border-box; width: 100%;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  grid-template-columns: var(--dwh-grid-columns, repeat(auto-fit, minmax(min(100%, 9rem), 1fr)));
+  column-gap: var(--dwh-column-gap, var(--dwh-gap));
   padding: clamp(12px, var(--dwh-gap), 32px);
 }
 .dwh-logo-ticker[data-layout="grid"] .dwh-ticker-item { min-width: 0; justify-content: center; text-align: center; }
@@ -139,6 +157,12 @@ const preventPreviewLinks = `
       if (event.target.closest('a')) event.preventDefault();
     });
 `;
+
+function fixedGridStyles(device: GridDevice, value: GridColumnOption): string {
+  if (!isGridColumnOption(value, device) || value === 'auto') return '';
+  // Keep wide spacing from using up the width of fixed columns in narrow embeds.
+  return `;--dwh-${device}-columns:repeat(${value},minmax(0,1fr));--dwh-${device}-column-gap:min(var(--dwh-gap),8%)`;
+}
 
 const tickerScript = `
 (function () {
@@ -231,12 +255,14 @@ export function renderLogoTicker(
   const list = `<ul class="dwh-ticker-list">${items.join('')}</ul>`;
 
   if (isGrid) {
+    const gridStyle = style + fixedGridStyles('desktop', settings.gridColumnsDesktop) +
+      fixedGridStyles('mobile', settings.gridColumnsMobile);
     const previewScript = previewDevice
       ? `\n<script>(function () { const ticker = document.currentScript.previousElementSibling;${preventPreviewLinks}})();</script>`
       : '';
     return `<!-- Dev Widget Hub Logo Grid -->
 <style>${sharedStyles}${gridStyles}</style>
-<section class="dwh-logo-ticker" aria-label="Logo grid" data-layout="grid" style="${style}"${device}>
+<section class="dwh-logo-ticker" aria-label="Logo grid" data-layout="grid" style="${gridStyle}"${device}>
   ${list}
 </section>${previewScript}`;
   }

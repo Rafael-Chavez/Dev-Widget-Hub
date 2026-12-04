@@ -10,7 +10,8 @@ const draft: LogoTickerDraft = {
     { id: '17672943000000.42', type: 'image', url: 'data:image/png;base64,iVBORw0KGgo=', alt: 'Partner', link: '/partners' },
   ],
   settings: {
-    layout: 'grid', scrollDirection: 'right', pauseOnHover: false, logoSizeMobile: 50, spacing: 85,
+    layout: 'grid', gridColumnsDesktop: 6, gridColumnsMobile: 2,
+    scrollDirection: 'right', pauseOnHover: false, logoSizeMobile: 50, spacing: 85,
     bgType: 'gradient', gradientColor1: '#3498db', gradientColor2: '#9b59b6',
   },
 };
@@ -43,6 +44,9 @@ test('rejects duplicate drafts, duplicate item identities, and malformed content
   backup.drafts[1].settings.pauseOnHover = 'false';
   expect(() => parseLogoTickerBackup(JSON.stringify(backup))).toThrow('No drafts were restored');
   backup.drafts[1].settings.pauseOnHover = false;
+  backup.drafts[1].settings.gridColumnsMobile = 5;
+  expect(() => parseLogoTickerBackup(JSON.stringify(backup))).toThrow('No drafts were restored');
+  backup.drafts[1].settings.gridColumnsMobile = 'auto';
   backup.drafts[1].logos[1].url = 'https://example.com/not-an-uploaded-image.png';
   expect(() => parseLogoTickerBackup(JSON.stringify(backup))).toThrow('No drafts were restored');
 });

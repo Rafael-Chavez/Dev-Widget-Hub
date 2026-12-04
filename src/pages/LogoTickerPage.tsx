@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './LogoTickerPage.css';
 
-import { renderLogoTicker, tickerLink } from './logoTickerEmbed';
+import { gridColumnOptions, renderLogoTicker, tickerLink } from './logoTickerEmbed';
 import type { Logo, LogoTickerSettings } from './logoTickerEmbed';
 import { createLogoTickerBackup, parseLogoTickerBackup } from './logoTickerBackup';
 import {
@@ -13,6 +13,8 @@ import type { LogoTickerDraftInfo } from './logoTickerDrafts';
 
 const defaultSettings: LogoTickerSettings = {
   layout: 'ticker',
+  gridColumnsDesktop: 'auto',
+  gridColumnsMobile: 'auto',
   speed: 20,
   scrollDirection: 'left',
   pauseOnHover: true,
@@ -856,6 +858,27 @@ function LogoTickerEditor({ draftId }: { draftId: string | null }) {
                     <option value="grid">Static grid</option>
                   </select>
                 </div>
+                {settings.layout === 'grid' && (
+                  <>
+                    {([
+                      { device: 'desktop', key: 'gridColumnsDesktop', label: 'Desktop columns' },
+                      { device: 'mobile', key: 'gridColumnsMobile', label: 'Mobile columns' },
+                    ] as const).map(({ device, key, label }) => (
+                      <div className="control-group" key={key}>
+                        <label htmlFor={key}>{label}</label>
+                        <select id={key} className="logo-link-input" value={settings[key]}
+                          onChange={(event) => {
+                            const value = event.target.value === 'auto' ? 'auto' : Number(event.target.value);
+                            setSettings((current) => ({ ...current, [key]: value }));
+                          }}>
+                          {gridColumnOptions[device].map((option) => (
+                            <option key={option} value={option}>{option === 'auto' ? 'Auto' : option}</option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                  </>
+                )}
               </div>
               {settings.layout === 'ticker' && (
                 <div className="content-section">
