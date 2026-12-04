@@ -1,3 +1,5 @@
+import type { resolveCampaignSchedule } from './popupSchedule';
+
 export interface AnnouncementSettings {
   message: string;
   showCloseButton: boolean;
@@ -24,6 +26,9 @@ export interface AnnouncementSettings {
   countdownDate: string;
   displaySchedule: 'always' | 'first-visit' | 'time-limited';
   scheduleDays: number;
+  campaignStart: string;
+  campaignEnd: string;
+  campaignTimeZone: string;
 }
 
 function escapeHtml(value: string): string {
@@ -90,6 +95,7 @@ const barScript = `
   const bar = document.currentScript.previousElementSibling;
   const { barId, preview, remember, schedule, days, countdown } = bar.dataset;
   const isPreview = preview === 'true';
+  const { campaignStart, campaignEnd, campaignInvalid, previewTime } = bar.dataset;
   const key = 'dwh-announcement:' + barId + ':';
   const read = (name) => {
     try { return localStorage.getItem(key + name); } catch { return null; }
@@ -98,12 +104,23 @@ const barScript = `
     try { localStorage.setItem(key + name, value); } catch { /* Storage can be disabled. */ }
   };
 
+  const status = isPreview ? document.querySelector('[data-preview-campaign-status]') : null;
+  const report = (message) => {
+    if (!status) return;
+    status.textContent = message;
+    status.hidden = false;
+  };
   if (isPreview) {
     bar.addEventListener('click', (event) => {
       if (event.target.closest('a')) event.preventDefault();
     });
     bar.addEventListener('submit', (event) => event.preventDefault());
-  } else {
+  }
+
+  let countdownTimer;
+  let campaignTimer;
+  function canShowForVisitor(now) {
+    if (isPreview) return true;
     if (remember === 'true' && read('dismissed') === '1') return;
     if (schedule === 'first-visit') {
       if (read('seen') === '1') return;
@@ -111,37 +128,82 @@ const barScript = `
     }
     if (schedule === 'time-limited') {
       const firstSeen = Number(read('first-seen'));
-      if (firstSeen && Date.now() - firstSeen >= Number(days) * 86400000) return;
-      if (!firstSeen) write('first-seen', String(Date.now()));
+      if (firstSeen && now - firstSeen >= Number(days) * 86400000) return;
+      if (!firstSeen) write('first-seen', String(now));
     }
+    return true;
   }
 
-  bar.hidden = false;
-  let timer;
+  function hide() {
+    bar.hidden = true;
+    clearInterval(countdownTimer);
+    clearTimeout(campaignTimer);
+  }
+
   const closeButton = bar.querySelector('.dwh-bar-close');
   if (closeButton) closeButton.addEventListener('click', () => {
-    bar.hidden = true;
-    clearInterval(timer);
+    hide();
+    report('Bar dismissed in this preview. Reset the preview to show it again.');
     if (!isPreview && remember === 'true') write('dismissed', '1');
   });
 
   const countdownLabel = bar.querySelector('.dwh-bar-timer');
-  if (!countdownLabel) return;
-  const end = new Date(countdown + 'T23:59:59').getTime();
-  function tick() {
-    const remaining = Math.ceil((end - Date.now()) / 1000);
-    if (!Number.isFinite(remaining) || remaining <= 0) {
-      countdownLabel.textContent = 'Expired';
-      clearInterval(timer);
-      return false;
+  function startCountdown() {
+    if (!countdownLabel) return;
+    const end = new Date(countdown + 'T23:59:59').getTime();
+    function tick() {
+      const remaining = Math.ceil((end - Date.now()) / 1000);
+      if (!Number.isFinite(remaining) || remaining <= 0) {
+        countdownLabel.textContent = 'Expired';
+        clearInterval(countdownTimer);
+        return false;
+      }
+      countdownLabel.textContent = [
+        Math.floor(remaining / 86400), Math.floor(remaining / 3600) % 24,
+        Math.floor(remaining / 60) % 60, remaining % 60,
+      ].map((part) => String(part).padStart(2, '0')).join(':');
+      return true;
     }
-    countdownLabel.textContent = [
-      Math.floor(remaining / 86400), Math.floor(remaining / 3600) % 24,
-      Math.floor(remaining / 60) % 60, remaining % 60,
-    ].map((part) => String(part).padStart(2, '0')).join(':');
-    return true;
+    if (tick()) countdownTimer = setInterval(tick, 1000);
   }
-  if (tick()) timer = setInterval(tick, 1000);
+
+  const simulated = isPreview && previewTime !== undefined;
+  function checkAt(instant, now) {
+    if (!simulated) campaignTimer = setTimeout(checkCampaign, Math.min(instant - now, 2147483647));
+  }
+
+  function checkCampaign() {
+    if (campaignInvalid === 'true') {
+      report('Hidden. Complete the campaign window to preview the bar.');
+      return;
+    }
+    if (simulated && previewTime === 'invalid') {
+      report('Hidden. Choose a valid preview time in the campaign time zone.');
+      return;
+    }
+    const now = simulated ? Number(previewTime) : Date.now();
+    if (campaignStart && now < Number(campaignStart)) {
+      report('Hidden. The campaign has not started.');
+      checkAt(Number(campaignStart), now);
+      return;
+    }
+    if (campaignEnd && now >= Number(campaignEnd)) {
+      hide();
+      report('Hidden. The campaign has ended.');
+      return;
+    }
+    if (bar.hidden) {
+      if (!canShowForVisitor(now)) return;
+      bar.hidden = false;
+      startCountdown();
+    }
+    if (campaignEnd) {
+      report('Visible. The campaign is active.');
+      checkAt(Number(campaignEnd), now);
+    }
+  }
+
+  checkCampaign();
 })();
 `;
 
@@ -179,7 +241,13 @@ function renderVisual(settings: AnnouncementSettings): string {
   }
 }
 
-export function renderAnnouncementBar(settings: AnnouncementSettings, id: string, preview = false): string {
+export function renderAnnouncementBar(
+  settings: AnnouncementSettings,
+  id: string,
+  campaign: ReturnType<typeof resolveCampaignSchedule>,
+  preview = false,
+  previewTime?: number | null,
+): string {
   const foreground = color(settings.textColor, '#ffffff');
   const base = color(settings.bgColor, '#ec5b13');
   const button = color(settings.buttonBgColor, '#ffffff');
@@ -200,6 +268,8 @@ export function renderAnnouncementBar(settings: AnnouncementSettings, id: string
 <section aria-label="Announcement" class="dwh-announcement" hidden
   data-bar-id="${escapeHtml(id)}" data-preview="${preview}" data-position="${settings.position}"
   data-remember="${settings.showCloseButton && settings.rememberDismissal}" data-schedule="${settings.displaySchedule}" data-days="${days}"
+  data-campaign-start="${campaign.schedule?.start ?? ''}" data-campaign-end="${campaign.schedule?.end ?? ''}"
+  data-campaign-invalid="${Boolean(campaign.error)}"${preview && previewTime !== undefined ? ' data-preview-time="' + (previewTime ?? 'invalid') + '"' : ''}
   data-countdown="${escapeHtml(settings.countdownDate)}" style="${escapeHtml(style)}">
   <div class="dwh-bar-content">
     ${renderVisual(settings)}
