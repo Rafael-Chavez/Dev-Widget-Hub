@@ -22,6 +22,7 @@ const hexColor = (value: unknown): boolean => typeof value === 'string' && /^#[\
 const boolean = (value: unknown): boolean => typeof value === 'boolean';
 
 const settingChecks = {
+  layout: (value) => value === 'ticker' || value === 'grid',
   speed: finiteNumber,
   scrollDirection: (value) => value === 'left' || value === 'right',
   pauseOnHover: boolean,

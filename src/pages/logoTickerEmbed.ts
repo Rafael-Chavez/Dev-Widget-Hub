@@ -11,6 +11,7 @@ export interface Logo {
 }
 
 export interface LogoTickerSettings {
+  layout: 'ticker' | 'grid';
   speed: number;
   scrollDirection: 'left' | 'right';
   pauseOnHover: boolean;
@@ -53,40 +54,56 @@ function clamp(value: number | undefined, min: number, max: number, fallback: nu
   return value !== undefined && Number.isFinite(value) ? Math.max(min, Math.min(max, value)) : fallback;
 }
 
-const tickerStyles = `
+const sharedStyles = `
 .dwh-logo-ticker {
   --dwh-height: var(--dwh-desktop-height); --dwh-gap: var(--dwh-desktop-gap);
-  --dwh-animation-direction: normal;
   box-sizing: border-box; width: 100%; border-radius: var(--dwh-radius);
   background: var(--dwh-background); overflow: hidden; direction: ltr;
 }
 .dwh-logo-ticker[data-preview-device="mobile"] {
   --dwh-height: var(--dwh-mobile-height); --dwh-gap: var(--dwh-mobile-gap);
 }
-.dwh-logo-ticker[data-scroll-direction="right"] { --dwh-animation-direction: reverse; }
 @media (max-width: 768px) {
   .dwh-logo-ticker:not([data-preview-device="desktop"]) {
     --dwh-height: var(--dwh-mobile-height); --dwh-gap: var(--dwh-mobile-gap);
   }
 }
-.dwh-logo-ticker .dwh-ticker-window { overflow-x: auto; padding-block: 40px; }
-.dwh-logo-ticker .dwh-ticker-track { display: flex; width: max-content; margin-inline: auto; }
 .dwh-logo-ticker .dwh-ticker-list {
-  display: flex; align-items: center; flex: none; gap: var(--dwh-gap);
-  list-style: none; margin: 0; padding: 0; width: max-content;
+  gap: var(--dwh-gap); list-style: none; margin: 0; padding: 0;
 }
 .dwh-logo-ticker .dwh-ticker-item {
-  flex: none; display: flex; align-items: center; min-height: var(--dwh-height); margin: 0; padding: 0;
+  display: flex; align-items: center; min-height: var(--dwh-height); margin: 0; padding: 0;
 }
 .dwh-logo-ticker .dwh-ticker-item img {
   display: block; height: var(--dwh-height); width: auto; max-width: none;
   object-fit: contain; filter: var(--dwh-filter);
 }
-.dwh-logo-ticker .dwh-ticker-item span { white-space: pre; }
 .dwh-logo-ticker .dwh-ticker-item a { display: block; text-decoration: none; }
 .dwh-logo-ticker .dwh-ticker-item a:focus-visible {
   outline: 2px solid #2563eb; outline-offset: -2px;
 }
+`;
+
+const gridStyles = `
+.dwh-logo-ticker[data-layout="grid"] .dwh-ticker-list {
+  display: grid; box-sizing: border-box; width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  padding: clamp(12px, var(--dwh-gap), 32px);
+}
+.dwh-logo-ticker[data-layout="grid"] .dwh-ticker-item { min-width: 0; justify-content: center; text-align: center; }
+.dwh-logo-ticker[data-layout="grid"] .dwh-ticker-item a,
+.dwh-logo-ticker[data-layout="grid"] .dwh-ticker-item img { max-width: 100%; }
+.dwh-logo-ticker[data-layout="grid"] .dwh-ticker-item span { white-space: pre-wrap; overflow-wrap: anywhere; }
+`;
+
+const tickerStyles = `
+.dwh-logo-ticker { --dwh-animation-direction: normal; }
+.dwh-logo-ticker[data-scroll-direction="right"] { --dwh-animation-direction: reverse; }
+.dwh-logo-ticker .dwh-ticker-window { overflow-x: auto; padding-block: 40px; }
+.dwh-logo-ticker .dwh-ticker-track { display: flex; width: max-content; margin-inline: auto; }
+.dwh-logo-ticker .dwh-ticker-list { display: flex; align-items: center; flex: none; width: max-content; }
+.dwh-logo-ticker .dwh-ticker-item { flex: none; }
+.dwh-logo-ticker .dwh-ticker-item span { white-space: pre; }
 .dwh-logo-ticker .dwh-ticker-motion {
   display: block; margin: 0 12px 12px auto; padding: 4px 8px;
   border: 1px solid #94a3b8; border-radius: 5px; background: #fff; color: #0f172a;
@@ -117,6 +134,12 @@ const tickerStyles = `
 }
 `;
 
+const preventPreviewLinks = `
+    ticker.addEventListener('click', (event) => {
+      if (event.target.closest('a')) event.preventDefault();
+    });
+`;
+
 const tickerScript = `
 (function () {
   const ticker = document.currentScript.previousElementSibling;
@@ -126,11 +149,7 @@ const tickerScript = `
   const pause = ticker.querySelector('.dwh-ticker-motion');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 
-  if (ticker.hasAttribute('data-preview-device')) {
-    ticker.addEventListener('click', (event) => {
-      if (event.target.closest('a')) event.preventDefault();
-    });
-  }
+  if (ticker.hasAttribute('data-preview-device')) {${preventPreviewLinks}  }
 
   function sync() {
     const moving = source.children.length > 1 && !reduced.matches && viewport.clientWidth > 0;
@@ -198,8 +217,8 @@ export function renderLogoTicker(
     ? `linear-gradient(${clamp(settings.gradientDirection, 0, 360, 90)}deg, ${color(settings.gradientColor1, solid)}, ${color(settings.gradientColor2, solid)})`
     : solid;
   const radius = settings.cornerStyle === 'custom' ? settings.cornerRadius : Number(settings.cornerStyle);
+  const isGrid = settings.layout === 'grid';
   const style = [
-    `--dwh-duration:${clamp(settings.speed, 5, 60, 20)}s`,
     `--dwh-desktop-height:${clamp(settings.logoSize, 20, 200, 60)}px`,
     `--dwh-mobile-height:${clamp(settings.logoSizeMobile, 20, 150, 40)}px`,
     `--dwh-desktop-gap:${clamp(settings.spacing, 10, 200, 60)}px`,
@@ -208,15 +227,29 @@ export function renderLogoTicker(
     `--dwh-filter:${settings.logoColorScheme === 'grayscale' ? 'grayscale(100%)' : 'none'}`,
     `--dwh-background:${background}`,
   ].join(';');
+  const device = previewDevice ? ` data-preview-device="${previewDevice}"` : '';
+  const list = `<ul class="dwh-ticker-list">${items.join('')}</ul>`;
+
+  if (isGrid) {
+    const previewScript = previewDevice
+      ? `\n<script>(function () { const ticker = document.currentScript.previousElementSibling;${preventPreviewLinks}})();</script>`
+      : '';
+    return `<!-- Dev Widget Hub Logo Grid -->
+<style>${sharedStyles}${gridStyles}</style>
+<section class="dwh-logo-ticker" aria-label="Logo grid" data-layout="grid" style="${style}"${device}>
+  ${list}
+</section>${previewScript}`;
+  }
 
   return `<!-- Dev Widget Hub Logo Ticker -->
-<style>${tickerStyles}</style>
-<section class="dwh-logo-ticker" aria-label="Logo ticker" style="${style}"
+<style>${sharedStyles}${tickerStyles}</style>
+<section class="dwh-logo-ticker" aria-label="Logo ticker" data-layout="ticker"
+  style="${style};--dwh-duration:${clamp(settings.speed, 5, 60, 20)}s"
   data-scroll-direction="${settings.scrollDirection === 'right' ? 'right' : 'left'}"
-  data-pause-on-hover="${settings.pauseOnHover !== false}"${previewDevice ? ` data-preview-device="${previewDevice}"` : ''}>
+  data-pause-on-hover="${settings.pauseOnHover !== false}"${device}>
   <div class="dwh-ticker-window" role="group" aria-label="Logo list" tabindex="0">
     <div class="dwh-ticker-track">
-      <ul class="dwh-ticker-list">${items.join('')}</ul>
+      ${list}
     </div>
   </div>
   <button type="button" class="dwh-ticker-motion" hidden>Pause scrolling</button>
