@@ -5,7 +5,10 @@ import {
   parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
   PopupAction, PopupCountdownAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger, PopupVisitorScenario,
 } from './popupEmbed';
-import { createPopupDraftId, listPopupDrafts, popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
+import {
+  createPopupDraftBackup, createPopupDraftId, importPopupDraftBackup, listPopupDrafts,
+  popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft,
+} from './popupDrafts';
 import { campaignInstant, campaignTimeZones, resolveCampaignSchedule } from './popupSchedule';
 import { newsletterEndpoint, sendNewsletterTest } from './popupNewsletter';
 import './PopupWidgetPage.css';
@@ -109,6 +112,9 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
   const [selectedDraftId, setSelectedDraftId] = useState(savedDraft?.id ?? '');
   const [draftName, setDraftName] = useState(savedDraft?.name ?? '');
   const [draftMessage, setDraftMessage] = useState<string>(location.state?.draftNotice ?? '');
+  const [backupMessage, setBackupMessage] = useState('');
+  const [importingBackup, setImportingBackup] = useState(false);
+  const backupInput = useRef<HTMLInputElement>(null);
   const [preset, setPreset] = useState<PopupPreset>(savedDraft?.preset ?? 'coupon');
   const [drafts, setDrafts] = useState(savedDraft?.settings ?? popupPresets);
   const dirty = drafts !== (savedDraft?.settings ?? popupPresets)
@@ -179,6 +185,45 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
       navigate(popupDraftUrl(saved.id), { state: { draftNotice: 'Draft duplicated.' } });
     } catch {
       setDraftMessage('Could not duplicate the draft. Check that browser storage is available.');
+    }
+  }
+
+  function exportBackup() {
+    const saved = listPopupDrafts();
+    if (saved.length === 0) {
+      setBackupMessage('There are no saved drafts to export.');
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([createPopupDraftBackup(saved)], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'decostudio-popup-drafts-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setBackupMessage('Backup downloaded.');
+  }
+
+  async function importBackup(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || importingBackup) return;
+    setImportingBackup(true);
+    setBackupMessage('');
+    try {
+      const { imported, skipped, failed } = importPopupDraftBackup(await file.text());
+      setSavedList(listPopupDrafts());
+      const count = (n: number) => n + (n === 1 ? ' draft' : ' drafts');
+      setBackupMessage([
+        imported ? 'Imported ' + count(imported) + '.' : '',
+        skipped ? 'Skipped ' + count(skipped) + ' already saved here.' : '',
+        failed ? 'Could not save ' + count(failed) + '. Check browser storage and try again.' : '',
+      ].filter(Boolean).join(' ') || 'This backup contains no drafts.');
+    } catch (error) {
+      setBackupMessage(error instanceof Error ? error.message : 'Could not read this backup.');
+    } finally {
+      setImportingBackup(false);
     }
   }
   const settings = drafts[preset];
@@ -307,6 +352,17 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
               </form>
             )}
             <p role="status">{draftMessage}</p>
+            <div className="popup-draft-backup">
+              <p>Export saved drafts to move them to another browser. Import keeps any drafts already saved here.</p>
+              <div className="popup-draft-actions">
+                <button className="popup-secondary" type="button" disabled={savedList.length === 0 || importingBackup}
+                  onClick={exportBackup}>Export JSON</button>
+                <button className="popup-secondary" type="button" disabled={importingBackup}
+                  onClick={() => backupInput.current?.click()}>{importingBackup ? 'Importing…' : 'Import JSON'}</button>
+                <input ref={backupInput} type="file" accept=".json,application/json" hidden onChange={importBackup} />
+              </div>
+              <p role="status">{backupMessage}</p>
+            </div>
           </section>
           <fieldset className="popup-presets">
             <legend>Start with a preset</legend>
