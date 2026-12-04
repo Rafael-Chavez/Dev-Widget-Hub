@@ -200,6 +200,8 @@
 .popup-rules-summary p { margin-top: 4px; color: var(--popup-muted); font-size: .8rem; }
 .popup-test-path { max-width: 22rem; margin-block: 8px; }
 .popup-test-path small { color: #9f263c; font-size: .78rem; }
+.popup-schedule-error { color: #9f263c; font-size: .8rem; }
+.popup-campaign-state { color: var(--popup-accent); font-weight: 750; }
 
 .popup-frame-stage {
   display: grid;
