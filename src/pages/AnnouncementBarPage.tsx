@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { announcementUrl, renderAnnouncementBar } from './announcementBarEmbed';
 import type { AnnouncementSettings } from './announcementBarEmbed';
+import { campaignInstant, campaignTimeZones, localCampaignTimeZone, resolveCampaignSchedule } from './popupSchedule';
 import {
   announcementDraftNameLimit, announcementDraftUrl, copyAnnouncementDraftName, createAnnouncementBarId,
   listAnnouncementDrafts, readAnnouncementDraft, writeAnnouncementDraft,
@@ -30,6 +31,7 @@ function initialSettings(): AnnouncementSettings {
     formDestination: '', formPlaceholder: 'Enter your email', formButtonText: 'Sign up',
     visualElement: 'icon', visualIcon: templates[0].icon || '', visualBadgeText: 'New', visualImageUrl: '',
     countdownDate: tomorrow(), displaySchedule: 'always', scheduleDays: 7,
+    campaignStart: '', campaignEnd: '', campaignTimeZone: localCampaignTimeZone(),
   };
 }
 
@@ -42,11 +44,13 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const demoContent = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>' +
-  '<body style="margin:0;background:#f8fafc"><main aria-hidden="true" style="padding:100px 20px;max-width:620px;margin:auto">' +
+  '<body style="margin:0;background:#f8fafc"><main style="padding:76px 20px;max-width:620px;margin:auto">' +
+  '<p data-preview-campaign-status role="status" hidden style="color:#334155;font:600 14px/1.4 system-ui;margin:0 0 16px"></p>' +
+  '<div aria-hidden="true">' +
   '<div style="width:45%;height:16px;border-radius:6px;background:#cbd5e1;margin-bottom:14px"></div>' +
   '<div style="width:70%;height:8px;border-radius:4px;background:#e2e8f0;margin-bottom:20px"></div>' +
   '<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">' +
-  '<div style="height:70px;border-radius:8px;background:#e2e8f0"></div>'.repeat(3) + '</div></main>';
+  '<div style="height:70px;border-radius:8px;background:#e2e8f0"></div>'.repeat(3) + '</div></div></main>';
 
 export default function AnnouncementBarPage() {
   const [params] = useSearchParams();
@@ -70,6 +74,8 @@ function AnnouncementBarEditor({ draftId }: { draftId: string | null }) {
   const [templateName, setTemplateName] = useState(savedDraft?.templateName ?? templates[0].name);
   const [device, setDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [previewVersion, setPreviewVersion] = useState(0);
+  const [previewDate, setPreviewDate] = useState('');
+  const [timeZones] = useState(campaignTimeZones);
   const [copyStatus, setCopyStatus] = useState('');
   const savedSettings = savedDraft?.settings ?? defaults;
   const dirty = Object.keys(settings).some((key) => {
@@ -164,9 +170,11 @@ function AnnouncementBarEditor({ draftId }: { draftId: string | null }) {
   const invalidAction = (isLinkAction && !announcementUrl(settings.actionUrl)) ||
     (settings.actionType === 'form' && !announcementUrl(settings.formDestination, true));
   const invalidCountdown = settings.visualElement === 'countdown' && !settings.countdownDate;
-  const canCopy = !invalidAction && !invalidCountdown;
-  const snippet = renderAnnouncementBar(settings, barId);
-  const preview = demoContent + renderAnnouncementBar(settings, barId, true) + '</body></html>';
+  const campaign = resolveCampaignSchedule(settings.campaignStart, settings.campaignEnd, settings.campaignTimeZone);
+  const previewTime = previewDate ? campaignInstant(previewDate, settings.campaignTimeZone) : undefined;
+  const canCopy = !invalidAction && !invalidCountdown && !campaign.error;
+  const snippet = renderAnnouncementBar(settings, barId, campaign);
+  const preview = demoContent + renderAnnouncementBar(settings, barId, campaign, true, previewTime) + '</body></html>';
 
   async function copySnippet() {
     try {
@@ -335,6 +343,27 @@ function AnnouncementBarEditor({ draftId }: { draftId: string | null }) {
                 </Field>
                 {settings.displaySchedule === 'time-limited' && <Field label="Days after first view"><input className={inputClass} type="number" min={1} value={settings.scheduleDays || ''} onChange={(event) => update('scheduleDays', Number(event.target.value))} /></Field>}
               </div>
+
+              <fieldset className="grid gap-3 border-t border-slate-200 pt-4">
+                <legend className="text-sm font-semibold">Campaign window</legend>
+                <p className="text-sm text-slate-600">Leave both dates blank to run without a campaign window. Visitor display settings still apply during the window.</p>
+                <Field label="Campaign start">
+                  <input className={inputClass} type="datetime-local" value={settings.campaignStart}
+                    onInput={(event) => update('campaignStart', event.currentTarget.value)} />
+                </Field>
+                <Field label="Campaign end">
+                  <input className={inputClass} type="datetime-local" value={settings.campaignEnd}
+                    onInput={(event) => update('campaignEnd', event.currentTarget.value)} />
+                </Field>
+                <Field label="Campaign time zone">
+                  <input className={inputClass} list="announcement-campaign-zones" value={settings.campaignTimeZone}
+                    spellCheck={false} onChange={(event) => update('campaignTimeZone', event.target.value)} />
+                </Field>
+                <datalist id="announcement-campaign-zones">
+                  {timeZones.map((zone) => <option value={zone} key={zone} />)}
+                </datalist>
+                {campaign.error && <p role="alert" className="text-sm text-red-700">{campaign.error}</p>}
+              </fieldset>
             </div>
           </section>
 
@@ -351,6 +380,20 @@ function AnnouncementBarEditor({ draftId }: { draftId: string | null }) {
                   ))}
                 </div>
               </div>
+              <div className="mt-4 grid gap-2">
+                <div className="flex flex-wrap items-end gap-2">
+                  <Field label="Test a date and time">
+                    <input className={inputClass} type="datetime-local" value={previewDate}
+                      aria-invalid={previewTime === null} aria-describedby="announcement-preview-time-help"
+                      onInput={(event) => setPreviewDate(event.currentTarget.value)} />
+                  </Field>
+                  {previewDate && <button type="button" className={draftButtonClass} onClick={() => setPreviewDate('')}>Use current time</button>}
+                </div>
+                <p id="announcement-preview-time-help" className={`text-sm ${previewTime === null ? 'text-red-700' : 'text-slate-600'}`}>
+                  {previewTime === null ? 'Choose a valid date and time in the campaign time zone.' :
+                    'Uses ' + (settings.campaignTimeZone.trim() || 'the campaign time zone') + '. Leave blank to use the current time.'}
+                </p>
+              </div>
               <div className={`mx-auto mt-4 overflow-hidden rounded-xl border border-slate-200 ${device === 'mobile' ? 'max-w-[375px]' : ''}`}>
                 <div className="border-b border-slate-200 bg-slate-100 px-3 py-1.5 text-center text-xs text-slate-600">yourstore.com</div>
                 <iframe key={previewVersion} title="Announcement bar preview" sandbox="allow-scripts" srcDoc={preview}
@@ -358,13 +401,14 @@ function AnnouncementBarEditor({ draftId }: { draftId: string | null }) {
               </div>
               <button type="button" onClick={() => setPreviewVersion((version) => version + 1)}
                 className="mt-3 text-sm font-semibold text-blue-800 hover:underline">Reset preview</button>
-              <p className="mt-1 text-sm text-slate-600">The preview always starts visible. Links and forms activate on your site.</p>
+              <p className="mt-1 text-sm text-slate-600">The preview checks campaign timing without using visitor history. Links and forms activate on your site.</p>
             </section>
 
             <section className={panelClass} aria-labelledby="bar-installation">
               <h2 id="bar-installation" className="text-lg font-bold">Installation</h2>
               <p className="mt-1 text-sm text-slate-600">
                 {canCopy ? 'Paste the snippet into a custom HTML block that supports scripts, or near the end of your page’s body.' :
+                  campaign.error ? 'Complete the campaign window to generate your snippet.' :
                   invalidAction ? 'Add a valid action destination or select No action to generate your snippet.' : 'Choose a countdown end date to generate your snippet.'}
               </p>
               {canCopy && (

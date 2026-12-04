@@ -14,6 +14,8 @@ function mountEmbed(html: string) {
   script.textContent = template.content.querySelector('script')!.textContent;
   const host = document.createElement('div');
   host.dataset.testEmbed = '';
+  const previewStatus = template.content.querySelector('[data-preview-campaign-status]');
+  if (previewStatus) host.append(previewStatus);
   host.append(bar);
   document.body.append(host);
   host.append(script);
@@ -164,4 +166,76 @@ test('protects unsaved edits and reports a blocked storage write', () => {
     confirm.mockRestore();
     setItem.mockRestore();
   }
+});
+
+function campaignWindow(start: string, end: string) {
+  fireEvent.change(screen.getByLabelText('Campaign time zone'), { target: { value: 'America/New_York' } });
+  fireEvent.input(screen.getByLabelText('Campaign start'), { target: { value: start } });
+  fireEvent.input(screen.getByLabelText('Campaign end'), { target: { value: end } });
+}
+
+test('opens and closes an installed campaign at its time zone boundaries without consuming an early visit', () => {
+  jest.useFakeTimers('modern');
+  jest.setSystemTime(new Date('2027-07-12T12:59:59Z'));
+  try {
+    render(<AnnouncementBarPage />, { wrapper: MemoryRouter });
+    fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'none' } });
+    fireEvent.change(screen.getByLabelText('Display schedule'), { target: { value: 'first-visit' } });
+    campaignWindow('2027-07-12T09:00', '2027-07-12T10:00');
+
+    const code = snippet();
+    const bar = mountEmbed(code);
+    expect(bar.dataset.campaignStart).toBe(String(Date.parse('2027-07-12T13:00:00Z')));
+    expect(bar.hidden).toBe(true);
+    expect(localStorage.length).toBe(0);
+    jest.advanceTimersByTime(1_000);
+    expect(bar.hidden).toBe(false);
+    expect(mountEmbed(code).hidden).toBe(true);
+    jest.advanceTimersByTime(3_600_000);
+    expect(bar.hidden).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('tests a date in the preview without changing the installed snippet', () => {
+  render(<AnnouncementBarPage />, { wrapper: MemoryRouter });
+  fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'none' } });
+  campaignWindow('2027-07-12T09:00', '2027-07-12T10:00');
+  const installCode = snippet();
+  const input = screen.getByLabelText('Test a date and time');
+
+  for (const [time, visible, reason] of [
+    ['08:59', false, 'Hidden. The campaign has not started.'],
+    ['09:00', true, 'Visible. The campaign is active.'],
+    ['10:00', false, 'Hidden. The campaign has ended.'],
+  ] as const) {
+    fireEvent.input(input, { target: { value: '2027-07-12T' + time } });
+    const bar = mountEmbed(screen.getByTitle('Announcement bar preview').getAttribute('srcdoc')!);
+    expect(bar.hidden).toBe(!visible);
+    expect(bar.parentElement?.querySelector('[data-preview-campaign-status]')).toHaveTextContent(reason);
+    expect(snippet()).toBe(installCode);
+    bar.parentElement?.remove();
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Use current time' }));
+  expect(input).toHaveValue('');
+});
+
+test('validates campaign times and saves a schedule in a draft', () => {
+  render(<AnnouncementBarPage />, { wrapper: MemoryRouter });
+  fireEvent.change(screen.getByLabelText('Action'), { target: { value: 'none' } });
+  campaignWindow('2027-03-14T02:30', '2027-03-14T04:00');
+  expect(screen.getByRole('alert')).toHaveTextContent('Some times are skipped when clocks change.');
+  expect(screen.queryByRole('button', { name: 'Copy snippet' })).not.toBeInTheDocument();
+  campaignWindow('2027-03-14T04:00', '2027-03-14T03:00');
+  expect(screen.getByRole('alert')).toHaveTextContent('End time must be after start time.');
+  campaignWindow('2027-03-14T03:00', '2027-03-14T04:00');
+  fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Spring launch' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+
+  expect(screen.getByLabelText('Campaign start')).toHaveValue('2027-03-14T03:00');
+  expect(screen.getByLabelText('Campaign end')).toHaveValue('2027-03-14T04:00');
+  expect(screen.getByLabelText('Campaign time zone')).toHaveValue('America/New_York');
+  expect(screen.getByLabelText('Test a date and time')).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'Copy snippet' })).toBeEnabled();
 });
