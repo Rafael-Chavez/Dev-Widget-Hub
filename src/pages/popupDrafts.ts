@@ -11,6 +11,11 @@ export interface PopupDraft {
 const prefix = 'decostudio:popup-draft:v1:';
 export const popupDraftNameLimit = 80;
 
+export function createPopupDraftId(): string {
+  return crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)),
+    (byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export function popupDraftUrl(id: string): string {
   return '/popup-widget?draft=' + encodeURIComponent(id);
 }
@@ -84,7 +89,7 @@ export function listPopupDrafts(): PopupDraft[] {
 export function writePopupDraft(input: Omit<PopupDraft, 'id' | 'updatedAt'>, id?: string): PopupDraft {
   const name = input.name.trim();
   if (!name || name.length > popupDraftNameLimit) throw new Error('Invalid popup draft name');
-  const draft = { ...input, name, id: id ?? crypto.randomUUID(), updatedAt: Date.now() };
+  const draft = { ...input, name, id: id ?? createPopupDraftId(), updatedAt: Date.now() };
   localStorage.setItem(prefix + draft.id, JSON.stringify(draft));
   return draft;
 }

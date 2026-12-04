@@ -8,6 +8,13 @@ function parse(source: string): Document {
   return new DOMParser().parseFromString(source, 'text/html');
 }
 
+test('retains the supplied analytics ID across edits and leaves it out of previews', () => {
+  const config = (html: string) => JSON.parse(parse(html).querySelector('script[type="application/json"]')!.textContent!);
+  expect(config(createPopupEmbed(popupPresets.coupon, 'spring-offer')).analyticsCampaignId).toBe('spring-offer');
+  expect(config(createPopupEmbed({ ...popupPresets.announcement, title: 'Edited offer' }, 'spring-offer')).analyticsCampaignId).toBe('spring-offer');
+  expect(config(createPopupPreview(popupPresets.coupon, true)).analyticsCampaignId).toBeUndefined();
+});
+
 test('exports the countdown deadline in the selected zone and renders the configured expiration action', () => {
   const settings = { ...popupPresets.countdown, countdownEnd: '2026-12-12T09:00', campaignTimeZone: 'America/New_York' };
   const readConfig = (html: Document) => JSON.parse(html.querySelector('script[type="application/json"]')!.textContent!);

@@ -5,7 +5,7 @@ import {
   parsePopupPagePath, parsePopupPageRules, popupPresets, popupUrl, validPopupCooldown,
   PopupAction, PopupCountdownAction, PopupLayout, PopupPreset, PopupSettings, PopupTrigger, PopupVisitorScenario,
 } from './popupEmbed';
-import { listPopupDrafts, popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
+import { createPopupDraftId, listPopupDrafts, popupDraftNameLimit, popupDraftUrl, readPopupDraft, writePopupDraft } from './popupDrafts';
 import { campaignInstant, campaignTimeZones, resolveCampaignSchedule } from './popupSchedule';
 import './PopupWidgetPage.css';
 
@@ -72,6 +72,7 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [savedDraft, setSavedDraft] = useState(() => draftId ? readPopupDraft(draftId) : null);
+  const [campaignId] = useState(() => savedDraft?.id ?? createPopupDraftId());
   const [savedList, setSavedList] = useState(listPopupDrafts);
   const [selectedDraftId, setSelectedDraftId] = useState(savedDraft?.id ?? '');
   const [draftName, setDraftName] = useState(savedDraft?.name ?? '');
@@ -99,7 +100,7 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
       return;
     }
     try {
-      const saved = writePopupDraft({ name: draftName, preset, settings: drafts }, savedDraft?.id);
+      const saved = writePopupDraft({ name: draftName, preset, settings: drafts }, campaignId);
       if (savedDraft) {
         setSavedDraft(saved);
         setDraftName(saved.name);
@@ -211,7 +212,7 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
   async function copyEmbed() {
     if (exportError) return;
     try {
-      await navigator.clipboard.writeText(createPopupEmbed(settings));
+      await navigator.clipboard.writeText(createPopupEmbed(settings, campaignId));
       setExportMessage('Embed code copied.');
     } catch {
       setShowCode(true);
@@ -601,9 +602,21 @@ function PopupEditor({ draftId }: { draftId: string | null }) {
             {showCode && !exportError && (
               <label>
                 Embed code
-                <textarea readOnly value={createPopupEmbed(settings)} rows={6} onFocus={(event) => event.target.select()} />
+                <textarea readOnly value={createPopupEmbed(settings, campaignId)} rows={6} onFocus={(event) => event.target.select()} />
               </label>
             )}
+            <details className="popup-analytics">
+              <summary>Analytics events</summary>
+              <p>Campaign ID <code>{campaignId}</code></p>
+              {!savedDraft && <p>Save this draft to reuse its campaign ID in future exports.</p>}
+              <p>The embed fires events on <code>document</code>. Read <code>event.detail.campaignId</code> in your analytics listener.</p>
+              <ul>
+                <li><code>decostudio:popup-view</code></li>
+                <li><code>decostudio:popup-dismiss</code></li>
+                <li><code>decostudio:popup-link-click</code></li>
+                <li><code>decostudio:popup-coupon-copy</code></li>
+              </ul>
+            </details>
           </div>
         </section>
       </div>
