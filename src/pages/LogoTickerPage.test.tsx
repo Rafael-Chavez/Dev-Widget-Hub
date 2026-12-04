@@ -220,14 +220,24 @@ test('previews and saves a static grid in item order, with a script-free embed',
   fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
   fireEvent.change(screen.getByLabelText('Scroll direction'), { target: { value: 'right' } });
   fireEvent.change(screen.getByLabelText('Display layout'), { target: { value: 'grid' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
+  expect(screen.getByLabelText('Desktop columns')).toHaveValue('auto');
+  expect(screen.getByLabelText('Mobile columns')).toHaveValue('auto');
+  expect(embedCode()).toContain('repeat(auto-fit, minmax(min(100%, 9rem), 1fr))');
+  expect(embedCode()).not.toContain('--dwh-desktop-columns:');
+  fireEvent.change(screen.getByLabelText('Desktop columns'), { target: { value: '4' } });
+  fireEvent.change(screen.getByLabelText('Mobile columns'), { target: { value: '2' } });
 
   const code = embedCode();
   expect(tickerOrder(code)).toEqual(['Alpha', 'Beta']);
   expect(code).toContain('data-layout="grid"');
   expect(code).toContain('href="/partners"');
   expect(code).not.toMatch(/<script|<button|@keyframes/);
+  expect(code).toContain('--dwh-desktop-columns:repeat(4,minmax(0,1fr))');
+  expect(code).toContain('--dwh-mobile-columns:repeat(2,minmax(0,1fr))');
   expect(screen.queryByLabelText('Pause on hover')).not.toBeInTheDocument();
+  expect(screen.getByTitle('Logo Ticker preview').getAttribute('srcdoc')?.replace(' data-preview-device="desktop"', ''))
+    .toContain(code);
+  fireEvent.click(screen.getByRole('button', { name: 'Mobile' }));
   expect(screen.getByTitle('Logo Ticker preview').getAttribute('srcdoc')?.replace(' data-preview-device="mobile"', ''))
     .toContain(code);
 
@@ -237,8 +247,13 @@ test('previews and saves a static grid in item order, with a script-free embed',
   expect(embedCode()).toBe(code);
   fireEvent.click(screen.getByRole('button', { name: 'Layout' }));
   expect(screen.getByLabelText('Display layout')).toHaveValue('grid');
+  expect(screen.getByLabelText('Desktop columns')).toHaveValue('4');
+  expect(screen.getByLabelText('Mobile columns')).toHaveValue('2');
   fireEvent.change(screen.getByLabelText('Display layout'), { target: { value: 'ticker' } });
   expect(screen.getByLabelText('Scroll direction')).toHaveValue('right');
+  expect(screen.queryByLabelText('Mobile columns')).not.toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Display layout'), { target: { value: 'grid' } });
+  expect(embedCode()).toBe(code);
 });
 
 test('moves items in both directions with the arrow controls and keeps focus on the moved item', async () => {

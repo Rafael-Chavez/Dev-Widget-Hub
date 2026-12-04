@@ -1,5 +1,6 @@
 import { logoTickerDraftNameLimit } from './logoTickerDrafts';
 import type { LogoTickerDraft } from './logoTickerDrafts';
+import { isGridColumnOption } from './logoTickerEmbed';
 import type { Logo, LogoTickerSettings } from './logoTickerEmbed';
 
 const format = 'decostudio.logo-ticker-drafts';
@@ -23,6 +24,8 @@ const boolean = (value: unknown): boolean => typeof value === 'boolean';
 
 const settingChecks = {
   layout: (value) => value === 'ticker' || value === 'grid',
+  gridColumnsDesktop: (value) => isGridColumnOption(value, 'desktop'),
+  gridColumnsMobile: (value) => isGridColumnOption(value, 'mobile'),
   speed: finiteNumber,
   scrollDirection: (value) => value === 'left' || value === 'right',
   pauseOnHover: boolean,
