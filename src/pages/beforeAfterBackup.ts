@@ -36,11 +36,12 @@ function parseImage(value: unknown): ComparisonUpload | null {
 function parseDraft(value: unknown): BeforeAfterDraft | null {
   if (!record(value) || !record(value.info) || !record(value.content)) return null;
   const { id, name, updatedAt } = value.info;
-  const { before, after, labels, startPosition } = value.content;
+  const { before, after, labels, startPosition, orientation = 'horizontal' } = value.content;
   if (typeof id !== 'string' || !/^[\w.-]+$/.test(id) ||
       typeof name !== 'string' || !name.trim() || name.length > imageDraftNameLimit ||
       typeof updatedAt !== 'number' || !Number.isFinite(updatedAt) ||
       typeof startPosition !== 'number' || !Number.isInteger(startPosition) || startPosition < 0 || startPosition > 100 ||
+      (orientation !== 'horizontal' && orientation !== 'vertical') ||
       !record(labels) || typeof labels.before !== 'string' || typeof labels.after !== 'string' ||
       labels.before.length > comparisonLabelLimit || labels.after.length > comparisonLabelLimit) return null;
 
@@ -50,7 +51,7 @@ function parseDraft(value: unknown): BeforeAfterDraft | null {
 
   return {
     info: { id, name, updatedAt },
-    content: { before: beforeImage, after: afterImage, labels: { before: labels.before, after: labels.after }, startPosition },
+    content: { before: beforeImage, after: afterImage, labels: { before: labels.before, after: labels.after }, startPosition, orientation },
   };
 }
 

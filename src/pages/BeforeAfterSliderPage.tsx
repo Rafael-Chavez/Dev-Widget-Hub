@@ -5,7 +5,7 @@ import { createBeforeAfterBackup, parseBeforeAfterBackup } from './beforeAfterBa
 import { beforeAfterDrafts, comparisonImageSizeLimit, comparisonImageTypes, comparisonLabelLimit } from './beforeAfterDrafts';
 import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
 import { comparisonRatio, renderBeforeAfter } from './beforeAfterEmbed';
-import type { ComparisonImage } from './beforeAfterEmbed';
+import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
 import { copyImageDraftName, imageDraftNameLimit } from './imageDraftStore';
 import type { ImageDraftInfo } from './imageDraftStore';
 
@@ -59,6 +59,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   const [uploads, setUploads] = useState<Record<ImageSide, UploadField>>({ before: {}, after: {} });
   const [labels, setLabels] = useState(defaultLabels);
   const [startPosition, setStartPosition] = useState(defaultPosition);
+  const [orientation, setOrientation] = useState<ComparisonOrientation>('horizontal');
   const [copyStatus, setCopyStatus] = useState('');
   const [drafts, setDrafts] = useState<ImageDraftInfo[]>([]);
   const [savedDraft, setSavedDraft] = useState<BeforeAfterDraft | null>(null);
@@ -80,10 +81,11 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   const dirty = before !== savedContent?.before || after !== savedContent?.after ||
     labels.before !== savedLabels.before || labels.after !== savedLabels.after ||
     startPosition !== (savedContent?.startPosition ?? defaultPosition) ||
+    orientation !== (savedContent?.orientation ?? 'horizontal') ||
     draftName.trim() !== (savedDraft?.info.name ?? '');
   const embed = useMemo(() => before && after
-    ? renderBeforeAfter(before, after, labels.before, labels.after, startPosition)
-    : '', [before, after, labels, startPosition]);
+    ? renderBeforeAfter(before, after, labels.before, labels.after, startPosition, orientation)
+    : '', [before, after, labels, startPosition, orientation]);
   const preview = useMemo(() => embed
     ? '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0">' + embed
     : '', [embed]);
@@ -107,6 +109,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
         setUploads({ before: { image: draft.content.before }, after: { image: draft.content.after } });
         setLabels(draft.content.labels);
         setStartPosition(draft.content.startPosition);
+        setOrientation(draft.content.orientation ?? 'horizontal');
       }).catch(() => {
         if (current) setDraftStatus('Could not open the draft. Check that browser storage is available.');
       }).finally(() => {
@@ -130,7 +133,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
     }
     setWritingDraft(true);
     setDraftStatus('');
-    const content = { before, after, labels, startPosition };
+    const content = { before, after, labels, startPosition, orientation };
     try {
       if (action === 'duplicate' && savedDraft) {
         const entries = await beforeAfterDrafts.list();
@@ -362,6 +365,15 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                   </div>
                 );
               })}
+
+              <div className="mt-5">
+                <label htmlFor="comparison-orientation" className="mb-1.5 block text-sm font-semibold">Slider direction</label>
+                <select id="comparison-orientation" className={fieldClass} value={orientation}
+                  onChange={(event) => setOrientation(event.target.value === 'vertical' ? 'vertical' : 'horizontal')}>
+                  <option value="horizontal">Horizontal (left to right)</option>
+                  <option value="vertical">Vertical (top to bottom)</option>
+                </select>
+              </div>
 
               <div className="mt-5">
                 <div className="flex justify-between gap-3 text-sm font-semibold">

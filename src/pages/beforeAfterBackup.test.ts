@@ -9,15 +9,26 @@ const project: BeforeAfterDraft = {
     after: { name: 'edited.webp', src: 'data:image/webp;base64,ZWRpdA==', width: 800, height: 600 },
     labels: { before: 'Original & unedited', after: '' },
     startPosition: 72,
+    orientation: 'vertical',
   },
 };
 
 test('round-trips complete and partial drafts with their original image data and settings', () => {
   const partial: BeforeAfterDraft = {
     info: { id: 'partial', name: 'In progress', updatedAt: 0 },
-    content: { before: project.content.before, labels: { before: '', after: 'After' }, startPosition: 0 },
+    content: { before: project.content.before, labels: { before: '', after: 'After' }, startPosition: 0, orientation: 'horizontal' },
   };
   expect(parseBeforeAfterBackup('\uFEFF' + createBeforeAfterBackup([project, partial]))).toEqual([project, partial]);
+});
+
+test('restores a backup created before slider directions were added as horizontal', () => {
+  const backup = JSON.parse(createBeforeAfterBackup([project]));
+  delete backup.drafts[0].content.orientation;
+  expect(parseBeforeAfterBackup(JSON.stringify(backup))).toEqual([
+    { ...project, content: { ...project.content, orientation: 'horizontal' } },
+  ]);
+  backup.drafts[0].content.orientation = 'diagonal';
+  expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
 });
 
 test('rejects invalid JSON, another widget type, an unsupported version, or repeated draft IDs', () => {
