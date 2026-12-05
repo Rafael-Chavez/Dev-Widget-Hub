@@ -10,13 +10,18 @@ const project: BeforeAfterDraft = {
     labels: { before: 'Original & unedited', after: '' },
     startPosition: 72,
     orientation: 'vertical',
+    aspectRatio: '4:5',
+    imageFit: 'contain',
   },
 };
 
 test('round-trips complete and partial drafts with their original image data and settings', () => {
   const partial: BeforeAfterDraft = {
     info: { id: 'partial', name: 'In progress', updatedAt: 0 },
-    content: { before: project.content.before, labels: { before: '', after: 'After' }, startPosition: 0, orientation: 'horizontal' },
+    content: {
+      before: project.content.before, labels: { before: '', after: 'After' }, startPosition: 0,
+      orientation: 'horizontal', aspectRatio: 'auto', imageFit: 'cover',
+    },
   };
   expect(parseBeforeAfterBackup('\uFEFF' + createBeforeAfterBackup([project, partial]))).toEqual([project, partial]);
 });
@@ -28,6 +33,21 @@ test('restores a backup created before slider directions were added as horizonta
     { ...project, content: { ...project.content, orientation: 'horizontal' } },
   ]);
   backup.drafts[0].content.orientation = 'diagonal';
+  expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
+});
+
+test('defaults missing framing settings and rejects unsupported options', () => {
+  const backup = JSON.parse(createBeforeAfterBackup([project]));
+  const content = backup.drafts[0].content;
+  delete content.aspectRatio;
+  delete content.imageFit;
+  expect(parseBeforeAfterBackup(JSON.stringify(backup))).toEqual([
+    { ...project, content: { ...project.content, aspectRatio: 'auto', imageFit: 'cover' } },
+  ]);
+  content.aspectRatio = '3:2';
+  expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
+  content.aspectRatio = 'auto';
+  content.imageFit = 'fill';
   expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
 });
 
