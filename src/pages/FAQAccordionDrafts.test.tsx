@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import FAQAccordionPage from './FAQAccordionPage';
 import { createFAQDraftBackup, importFAQDraftBackup, listFAQDrafts, readFAQDraft, saveFAQDraft } from './faqAccordionDrafts';
@@ -7,6 +7,15 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const embed = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
 const draftStatus = () => screen.getByRole('status', { name: 'Draft status' });
+
+function dragTo(handle: string, target: Element) {
+  const source = screen.getByTitle(handle);
+  const dataTransfer = { setData: jest.fn() };
+  fireEvent.dragStart(source, { dataTransfer });
+  fireEvent.dragOver(target, { dataTransfer });
+  fireEvent.drop(target, { dataTransfer });
+  fireEvent.dragEnd(source, { dataTransfer });
+}
 
 beforeEach(() => localStorage.clear());
 afterEach(() => jest.restoreAllMocks());
@@ -115,4 +124,81 @@ test('keeps the working FAQ and reports storage failure', () => {
   click('Save draft');
   expect(draftStatus()).toHaveTextContent('Could not save the draft');
   expect(screen.getByRole('heading', { name: 'Keep these changes' })).toBeInTheDocument();
+});
+
+test('dragging a flat question updates the preview and embed, and saving and importing preserve its order', () => {
+  const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  const first = 'What is your return policy?';
+  const second = 'How long does shipping take?';
+  const target = screen.getByRole('button', { name: 'Toggle answer for ' + second }).closest('.faq-card')!;
+  dragTo('Drag to reorder question ' + first, target);
+  expect(screen.getAllByRole('button', { name: /Toggle answer for/ }).slice(0, 2).map((button) => button.getAttribute('aria-label')))
+    .toEqual(['Toggle answer for ' + second, 'Toggle answer for ' + first]);
+  expect(embed().indexOf(second)).toBeLessThan(embed().indexOf(first));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'First Item Open by Default' }));
+  expect(screen.getByRole('button', { name: 'Toggle answer for ' + second })).toHaveAttribute('aria-expanded', 'true');
+
+  click('Drafts');
+  fill('Draft name', 'Reordered FAQ');
+  click('Save draft');
+  const [draft] = listFAQDrafts();
+  const expectedCode = embed();
+  const backup = createFAQDraftBackup([draft]);
+  view.unmount();
+  localStorage.clear();
+  importFAQDraftBackup(backup);
+  render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + draft.id]}><FAQAccordionPage /></MemoryRouter>);
+  expect(embed()).toBe(expectedCode);
+  expect(readFAQDraft(draft.id)?.settings.faqs.map(({ question }) => question).slice(0, 2)).toEqual([second, first]);
+});
+
+test('reorders categories and their questions while keeping questions in their original category', () => {
+  const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Group questions into categories' }));
+  function addCategory(name: string) {
+    click('+ Add Category');
+    const heading = screen.getByRole('heading', { name: 'New Category', level: 3 });
+    heading.textContent = name;
+    fireEvent.blur(heading);
+    return heading.closest('.faq-category')!;
+  }
+  function addQuestion(category: Element, name: string) {
+    fireEvent.click(within(category as HTMLElement).getByRole('button', { name: /^\+ Add FAQ to/ }));
+    fireEvent.click(within(category as HTMLElement).getByText('New Question', { exact: true }));
+    const input = within(category as HTMLElement).getByDisplayValue('New Question');
+    fireEvent.change(input, { target: { value: name } });
+    fireEvent.blur(input);
+  }
+  const shipping = addCategory('Shipping');
+  addQuestion(shipping, 'Delivery window');
+  addQuestion(shipping, 'Tracking link');
+  const returns = addCategory('Returns');
+  addQuestion(returns, 'Return window');
+
+  const otherQuestion = within(returns as HTMLElement).getByRole('button', { name: 'Toggle answer for Return window' }).closest('.faq-card')!;
+  dragTo('Drag to reorder question Tracking link', otherQuestion);
+  expect(within(shipping as HTMLElement).getByRole('button', { name: 'Toggle answer for Tracking link' })).toBeInTheDocument();
+  const earlier = within(shipping as HTMLElement).getByRole('button', { name: 'Move question Tracking link up' });
+  fireEvent.click(earlier);
+  expect(earlier).toHaveFocus();
+  expect(earlier).toHaveAttribute('aria-disabled', 'true');
+  dragTo('Drag to reorder category Shipping', returns);
+  expect(screen.getAllByRole('heading', { level: 3 }).filter((heading) => heading.closest('.faq-category')).map((heading) => heading.textContent))
+    .toEqual(['Returns', 'Shipping']);
+  expect(embed().indexOf('Return window')).toBeLessThan(embed().indexOf('Tracking link'));
+  expect(embed().indexOf('Tracking link')).toBeLessThan(embed().indexOf('Delivery window'));
+
+  click('Drafts');
+  fill('Draft name', 'Reordered categories');
+  click('Save draft');
+  const [draft] = listFAQDrafts();
+  const backup = createFAQDraftBackup([draft]);
+  const expectedCode = embed();
+  view.unmount();
+  localStorage.clear();
+  importFAQDraftBackup(backup);
+  render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + draft.id]}><FAQAccordionPage /></MemoryRouter>);
+  expect(embed()).toBe(expectedCode);
+  expect(readFAQDraft(draft.id)?.settings.categories.map(({ name, faqs }) => [name, ...faqs.map(({ question }) => question)]))
+    .toEqual([['Returns', 'Return window'], ['Shipping', 'Tracking link', 'Delivery window']]);
 });
