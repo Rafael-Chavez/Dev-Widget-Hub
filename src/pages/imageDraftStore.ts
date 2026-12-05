@@ -4,18 +4,23 @@ export interface ImageDraftInfo {
   updatedAt: number;
 }
 
-export const imageDraftNameLimit = 80;
-export const detailsStore = 'draft-details';
-export const contentStore = 'draft-content';
+export interface ImageDraft<Content> {
+  info: ImageDraftInfo;
+  content: Content;
+}
 
-export function result<Value>(request: IDBRequest<Value>): Promise<Value> {
+export const imageDraftNameLimit = 80;
+const detailsStore = 'draft-details';
+const contentStore = 'draft-content';
+
+function result<Value>(request: IDBRequest<Value>): Promise<Value> {
   return new Promise((resolve, reject) => {
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
 }
 
-export function committed(transaction: IDBTransaction): Promise<void> {
+function committed(transaction: IDBTransaction): Promise<void> {
   return new Promise((resolve, reject) => {
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error ?? new Error('Draft write was rolled back'));
@@ -75,7 +80,7 @@ export function createImageDraftStore<Content>(databaseName: string) {
     return drafts.sort((a, b) => b.updatedAt - a.updatedAt || a.name.localeCompare(b.name));
   }
 
-  async function read(id: string): Promise<{ info: ImageDraftInfo; content: Content } | null> {
+  async function read(id: string): Promise<ImageDraft<Content> | null> {
     const db = await database();
     const transaction = db.transaction([detailsStore, contentStore]);
     const [info, content]: [ImageDraftInfo | undefined, Content | undefined] = await Promise.all([
@@ -83,6 +88,51 @@ export function createImageDraftStore<Content>(databaseName: string) {
       result(transaction.objectStore(contentStore).get(id)),
     ]);
     return info && content !== undefined ? { info, content } : null;
+  }
+
+  async function readAll(): Promise<ImageDraft<Content>[]> {
+    const db = await database();
+    const transaction = db.transaction([detailsStore, contentStore]);
+    const content = transaction.objectStore(contentStore);
+    // Read metadata and images from the same snapshot. Keys and values are returned in key order.
+    const [details, keys, values]: [ImageDraftInfo[], IDBValidKey[], Content[]] = await Promise.all([
+      result(transaction.objectStore(detailsStore).getAll()),
+      result(content.getAllKeys()),
+      result(content.getAll()),
+    ]);
+    const byId = new Map(keys.map((id, index) => [id, values[index]]));
+    return details.map((info) => {
+      const stored = byId.get(info.id);
+      if (stored === undefined) throw new Error('Draft content is missing');
+      return { info, content: stored };
+    });
+  }
+
+  async function restore(drafts: ImageDraft<Content>[]): Promise<{ imported: number; skipped: number }> {
+    if (!drafts.length) return { imported: 0, skipped: 0 };
+    const db = await database();
+    const transaction = db.transaction([detailsStore, contentStore], 'readwrite');
+    const details = transaction.objectStore(detailsStore);
+    const images = transaction.objectStore(contentStore);
+    const complete = committed(transaction);
+    let imported = 0;
+    let skipped = 0;
+
+    drafts.forEach(({ info, content }) => {
+      // Check and write together so an import cannot overwrite a draft saved in another tab.
+      const existing = details.getKey(info.id);
+      existing.onsuccess = () => {
+        if (existing.result !== undefined) {
+          skipped++;
+          return;
+        }
+        details.add(info);
+        images.put(content, info.id);
+        imported++;
+      };
+    });
+    await complete;
+    return { imported, skipped };
   }
 
   async function save(name: string, content: Content, existingId?: string): Promise<ImageDraftInfo> {
@@ -112,5 +162,5 @@ export function createImageDraftStore<Content>(databaseName: string) {
     return draft;
   }
 
-  return { database, list, read, save, rename };
+  return { list, read, readAll, restore, save, rename };
 }
