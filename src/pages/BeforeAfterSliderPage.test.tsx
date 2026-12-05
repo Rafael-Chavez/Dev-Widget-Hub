@@ -37,9 +37,11 @@ test('uses both uploaded images, labels, and start position in the preview and c
       target: { files: [new File(['after'], 'edited.webp', { type: 'image/webp' })] },
     });
     await screen.findByText('edited.webp');
+    expect(screen.getByLabelText('Slider direction')).toHaveValue('horizontal');
     fireEvent.change(screen.getByLabelText('Before label'), { target: { value: 'Original <&">' } });
     fireEvent.change(screen.getByLabelText('After label'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Starting position'), { target: { value: '72' } });
+    fireEvent.change(screen.getByLabelText('Slider direction'), { target: { value: 'vertical' } });
 
     const code = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
     expect(screen.getByTitle('Before and After Slider preview').getAttribute('srcdoc')).toContain(code);
@@ -52,6 +54,8 @@ test('uses both uploaded images, labels, and start position in the preview and c
     expect(images[1].getAttribute('alt')).toBe('After image');
     expect(template.content.querySelectorAll('.dwh-comparison-label')).toHaveLength(1);
     expect(template.content.querySelector('input')?.getAttribute('value')).toBe('72');
+    expect(template.content.querySelector('input')?.getAttribute('aria-orientation')).toBe('vertical');
+    expect(template.content.querySelector('section')?.getAttribute('data-orientation')).toBe('vertical');
     expect(template.content.querySelector('section')?.style.getPropertyValue('--dwh-comparison-position')).toBe('72%');
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy embed code' }));
@@ -101,7 +105,7 @@ test('reopens both images and settings, renames only the saved name, and duplica
   jest.mocked(beforeAfterDrafts.list).mockResolvedValue([original]);
   jest.mocked(beforeAfterDrafts.read).mockResolvedValueOnce({ info: original, content });
   jest.mocked(beforeAfterDrafts.rename).mockResolvedValue({ ...original, name: 'Renamed', updatedAt: 2 });
-  const edited = { ...content, labels: { before: 'Updated original', after: '' }, startPosition: 82 };
+  const edited = { ...content, labels: { before: 'Updated original', after: '' }, startPosition: 82, orientation: 'vertical' as const };
   jest.mocked(beforeAfterDrafts.save).mockResolvedValue(saved);
   jest.mocked(beforeAfterDrafts.read).mockResolvedValueOnce({ info: saved, content: edited });
 
@@ -109,11 +113,13 @@ test('reopens both images and settings, renames only the saved name, and duplica
   await screen.findByText('original.png');
   expect(screen.getByText('edited.webp')).toBeInTheDocument();
   expect(screen.getByLabelText('Starting position')).toHaveValue('0');
+  expect(screen.getByLabelText('Slider direction')).toHaveValue('horizontal');
   expect(screen.getByLabelText('After label')).toHaveValue('');
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value)
     .toContain('data:image/webp;base64,YWZ0ZXI=');
   fireEvent.change(screen.getByLabelText('Before label'), { target: { value: 'Updated original' } });
   fireEvent.change(screen.getByLabelText('Starting position'), { target: { value: '82' } });
+  fireEvent.change(screen.getByLabelText('Slider direction'), { target: { value: 'vertical' } });
   fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Renamed' } });
   fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
   await screen.findByText('Draft renamed.');
@@ -128,4 +134,5 @@ test('reopens both images and settings, renames only the saved name, and duplica
   expect(await screen.findByText('edited.webp')).toBeInTheDocument();
   expect(screen.getByLabelText('Draft name')).toHaveValue('Renamed (copy)');
   expect(screen.getByLabelText('Starting position')).toHaveValue('82');
+  expect(screen.getByLabelText('Slider direction')).toHaveValue('vertical');
 });

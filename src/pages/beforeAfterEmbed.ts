@@ -4,6 +4,8 @@ export interface ComparisonImage {
   height: number;
 }
 
+export type ComparisonOrientation = 'horizontal' | 'vertical';
+
 export function comparisonRatio({ width, height }: ComparisonImage): number {
   return Math.min(2, Math.max(0.75, width / height));
 }
@@ -16,7 +18,7 @@ function escapeHtml(value: string): string {
 const styles = `
 .dwh-image-comparison {
   position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box;
-  width: 100%; margin: 0; direction: ltr; background: #e2e8f0;
+  width: 100%; margin: 0; direction: ltr; writing-mode: horizontal-tb; background: #e2e8f0;
 }
 .dwh-image-comparison img {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none;
@@ -29,12 +31,12 @@ const styles = `
   clip-path: inset(0 0 0 var(--dwh-comparison-position));
 }
 .dwh-image-comparison .dwh-comparison-label {
-  position: absolute; inset-block-start: .75rem; max-width: calc(50% - 1.5rem);
+  position: absolute; top: .75rem; max-width: calc(50% - 1.5rem);
   padding: .35rem .6rem; border-radius: .35rem; color: #fff; background: #0f172a;
   font: 600 .875rem/1.3 system-ui, sans-serif; overflow-wrap: anywhere; pointer-events: none;
 }
-.dwh-image-comparison .dwh-comparison-left { left: .75rem; }
-.dwh-image-comparison .dwh-comparison-right { right: .75rem; }
+.dwh-image-comparison .dwh-comparison-before-label { left: .75rem; }
+.dwh-image-comparison .dwh-comparison-after-label { right: .75rem; }
 .dwh-image-comparison .dwh-comparison-divider {
   position: absolute; inset-block: 0; left: var(--dwh-comparison-position);
   width: 2px; transform: translateX(-50%); background: #fff;
@@ -60,6 +62,27 @@ const styles = `
 .dwh-image-comparison .dwh-comparison-range:focus-visible ~ .dwh-comparison-handle {
   outline: 3px solid #1d4ed8; outline-offset: 2px;
 }
+.dwh-image-comparison[data-orientation="vertical"] .dwh-comparison-before {
+  clip-path: inset(0 0 calc(100% - var(--dwh-comparison-position)) 0);
+}
+.dwh-image-comparison[data-orientation="vertical"] .dwh-comparison-after {
+  clip-path: inset(var(--dwh-comparison-position) 0 0 0);
+}
+.dwh-image-comparison[data-orientation="vertical"] .dwh-comparison-after-label {
+  inset: auto auto .75rem .75rem;
+}
+.dwh-image-comparison[data-orientation="vertical"] .dwh-comparison-divider {
+  inset: var(--dwh-comparison-position) 0 auto;
+  height: 2px; width: auto; transform: translateY(-50%);
+}
+.dwh-image-comparison[data-orientation="vertical"] .dwh-comparison-handle {
+  left: 50%; top: clamp(19px, var(--dwh-comparison-position), calc(100% - 19px));
+}
+.dwh-image-comparison[data-orientation="vertical"] .dwh-comparison-range {
+  /* Keep the areas beside the handle available for normal vertical page scrolling. */
+  inset: 0 auto 0 50%; width: 44px; transform: translateX(-50%);
+  writing-mode: vertical-lr; cursor: ns-resize; touch-action: none;
+}
 `;
 
 export function renderBeforeAfter(
@@ -68,21 +91,23 @@ export function renderBeforeAfter(
   beforeLabel: string,
   afterLabel: string,
   startPosition: number,
+  orientation: ComparisonOrientation = 'horizontal',
 ): string {
-  const left = escapeHtml(beforeLabel.trim());
-  const right = escapeHtml(afterLabel.trim());
+  const beforeText = escapeHtml(beforeLabel.trim());
+  const afterText = escapeHtml(afterLabel.trim());
+  const vertical = orientation === 'vertical';
   const position = Number.isFinite(startPosition) ? Math.max(0, Math.min(100, Math.round(startPosition))) : 50;
 
   return `<!-- Dev Widget Hub Before & After Slider -->
 <style>${styles}</style>
-<section class="dwh-image-comparison" aria-label="Before and after comparison" style="aspect-ratio:${comparisonRatio(before)};--dwh-comparison-position:${position}%">
-  <img src="${escapeHtml(before.src)}" alt="${left || 'Before image'}" class="dwh-comparison-before">
-  <img src="${escapeHtml(after.src)}" alt="${right || 'After image'}" class="dwh-comparison-after">
-  <input class="dwh-comparison-range" type="range" min="0" max="100" value="${position}" aria-label="Before image visibility" aria-valuetext="${position}% before">
-  ${left ? `<span class="dwh-comparison-label dwh-comparison-left" aria-hidden="true">${left}</span>` : ''}
-  ${right ? `<span class="dwh-comparison-label dwh-comparison-right" aria-hidden="true">${right}</span>` : ''}
+<section class="dwh-image-comparison" data-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-label="Before and after comparison" style="aspect-ratio:${comparisonRatio(before)};--dwh-comparison-position:${position}%">
+  <img src="${escapeHtml(before.src)}" alt="${beforeText || 'Before image'}" class="dwh-comparison-before">
+  <img src="${escapeHtml(after.src)}" alt="${afterText || 'After image'}" class="dwh-comparison-after">
+  <input class="dwh-comparison-range" type="range" min="0" max="100" value="${position}" aria-label="Before image visibility" aria-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-valuetext="${position}% before">
+  ${beforeText ? `<span class="dwh-comparison-label dwh-comparison-before-label" aria-hidden="true">${beforeText}</span>` : ''}
+  ${afterText ? `<span class="dwh-comparison-label dwh-comparison-after-label" aria-hidden="true">${afterText}</span>` : ''}
   <span class="dwh-comparison-divider" aria-hidden="true"></span>
-  <span class="dwh-comparison-handle" aria-hidden="true">&#8596;</span>
+  <span class="dwh-comparison-handle" aria-hidden="true">${vertical ? '&#8597;' : '&#8596;'}</span>
 </section>
 <script>
   (function () {

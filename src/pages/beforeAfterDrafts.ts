@@ -1,4 +1,4 @@
-import type { ComparisonImage } from './beforeAfterEmbed';
+import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
 import { createImageDraftStore } from './imageDraftStore';
 import type { ImageDraft } from './imageDraftStore';
 
@@ -9,6 +9,7 @@ export interface BeforeAfterDraftContent {
   after?: ComparisonUpload;
   labels: { before: string; after: string };
   startPosition: number;
+  orientation?: ComparisonOrientation;
 }
 
 export type BeforeAfterDraft = ImageDraft<BeforeAfterDraftContent>;
