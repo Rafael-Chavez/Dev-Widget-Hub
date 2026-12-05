@@ -1,12 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import FAQAccordionPage from './FAQAccordionPage';
-import { listFAQDrafts, readFAQDraft } from './faqAccordionDrafts';
+import { createFAQDraftBackup, importFAQDraftBackup, listFAQDrafts, readFAQDraft, saveFAQDraft } from './faqAccordionDrafts';
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const embed = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
-const draftStatus = () => within(screen.getByRole('region', { name: 'Saved drafts' })).getByRole('status');
+const draftStatus = () => screen.getByRole('status', { name: 'Draft status' });
 
 beforeEach(() => localStorage.clear());
 afterEach(() => jest.restoreAllMocks());
@@ -43,10 +43,35 @@ test('round trips both sets of questions, categorized answer links, styling, and
   expect(draft.settings.borderRadius).toBe(23);
 
   view.unmount();
+  const backup = createFAQDraftBackup(listFAQDrafts());
+  localStorage.clear();
+  expect(importFAQDraftBackup('\uFEFF' + backup)).toEqual({ imported: 1, skipped: 0, failed: 0 });
+  expect(readFAQDraft(draft.id)).toEqual(draft);
   render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + draft.id]}><FAQAccordionPage /></MemoryRouter>);
   expect(screen.getByRole('heading', { name: 'Shipping', level: 3 })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Track order' })).toHaveAttribute('href', 'https://example.com/tracking');
   expect(embed()).toBe(originalEmbed);
+});
+
+test('skips existing drafts and rejects malformed backups before writing anything', () => {
+  render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  click('Drafts');
+  fill('Draft name', 'Current FAQ');
+  click('Save draft');
+  const [original] = listFAQDrafts();
+  const backup = createFAQDraftBackup([original]);
+  saveFAQDraft(original.id, 'Newer local name', { ...original.settings, title: 'Newer local title' });
+  expect(importFAQDraftBackup(backup)).toEqual({ imported: 0, skipped: 1, failed: 0 });
+  expect(readFAQDraft(original.id)?.name).toBe('Newer local name');
+  expect(readFAQDraft(original.id)?.settings.title).toBe('Newer local title');
+
+  const valid = { ...original, id: 'ready-to-import' };
+  const invalid = { ...original, id: 'invalid', settings: { ...original.settings, borderRadius: -1 } };
+  expect(() => importFAQDraftBackup(createFAQDraftBackup([valid, invalid]))).toThrow('No drafts were imported.');
+  expect(() => importFAQDraftBackup(createFAQDraftBackup([valid, valid]))).toThrow('No drafts were imported.');
+  expect(() => importFAQDraftBackup(backup.replace('"version": 1', '"version": 2'))).toThrow('version is not supported');
+  expect(readFAQDraft(valid.id)).toBeNull();
+  expect(readFAQDraft(invalid.id)).toBeNull();
 });
 
 test('renames only the saved copy and duplicates the working FAQ under a new name', () => {

@@ -34,6 +34,8 @@ export interface FAQDraft {
 }
 
 const prefix = 'decostudio:faq-accordion-draft:v1:';
+const backupFormat = 'decostudio.faq-accordion-drafts';
+const backupVersion = 1;
 export const faqDraftNameLimit = 80;
 
 export function createFAQId() {
@@ -71,8 +73,20 @@ function isSettings(value: unknown): value is FAQSettings {
 
   const colors = [value.accentColor, value.bgColor, value.textColor, value.questionColor];
   const switches = [value.useCategories, value.showIcon, value.allowMultipleOpen, value.defaultOpen];
+  const ids = value.faqs.map(({ id }) => id);
+  for (const category of value.categories) {
+    ids.push(category.id);
+    for (const faq of category.faqs) ids.push(faq.id);
+  }
   return colors.every((color) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) &&
-    switches.every((setting) => typeof setting === 'boolean');
+    switches.every((setting) => typeof setting === 'boolean') && new Set(ids).size === ids.length;
+}
+
+function normalizeDraft(draft: unknown): FAQDraft | null {
+  if (!isRecord(draft) || !isId(draft.id) || typeof draft.name !== 'string' || !draft.name.trim() ||
+      draft.name.length > faqDraftNameLimit || typeof draft.updatedAt !== 'number' ||
+      !Number.isFinite(draft.updatedAt) || !isSettings(draft.settings)) return null;
+  return { id: draft.id, name: draft.name, updatedAt: draft.updatedAt, settings: draft.settings };
 }
 
 export function readFAQDraft(id: string): FAQDraft | null {
@@ -80,11 +94,8 @@ export function readFAQDraft(id: string): FAQDraft | null {
     if (!isId(id)) return null;
     const raw = localStorage.getItem(prefix + id);
     if (raw === null) return null;
-    const draft: unknown = JSON.parse(raw);
-    if (!isRecord(draft) || draft.id !== id || typeof draft.name !== 'string' || !draft.name.trim() ||
-        draft.name.length > faqDraftNameLimit || typeof draft.updatedAt !== 'number' ||
-        !Number.isFinite(draft.updatedAt) || !isSettings(draft.settings)) return null;
-    return { id, name: draft.name, updatedAt: draft.updatedAt, settings: draft.settings };
+    const draft = normalizeDraft(JSON.parse(raw));
+    return draft?.id === id ? draft : null;
   } catch {
     return null;
   }
@@ -122,4 +133,48 @@ export function findFAQCopyName(name: string, drafts: FAQDraft[]) {
     const candidate = name.slice(0, faqDraftNameLimit - suffix.length).trimEnd() + suffix;
     if (!names.has(candidate)) return candidate;
   }
+}
+
+export function createFAQDraftBackup(drafts: FAQDraft[]): string {
+  return JSON.stringify({ format: backupFormat, version: backupVersion, drafts }, null, 2);
+}
+
+export function importFAQDraftBackup(text: string): { imported: number; skipped: number; failed: number } {
+  let backup: unknown;
+  try {
+    backup = JSON.parse(text.replace(/^\uFEFF/, ''));
+  } catch {
+    throw new Error('This file is not valid JSON. Choose an FAQ Accordion draft backup.');
+  }
+  if (!isRecord(backup) || backup.format !== backupFormat || !Array.isArray(backup.drafts)) {
+    throw new Error('This file is not a DecoStudio FAQ Accordion draft backup.');
+  }
+  if (backup.version !== backupVersion) throw new Error('This FAQ Accordion backup version is not supported.');
+
+  const drafts: FAQDraft[] = [];
+  const ids = new Set<string>();
+  for (const value of backup.drafts) {
+    const draft = normalizeDraft(value);
+    if (!draft || ids.has(draft.id)) {
+      throw new Error('This backup contains an invalid or duplicate draft. No drafts were imported.');
+    }
+    ids.add(draft.id);
+    drafts.push(draft);
+  }
+
+  const result = { imported: 0, skipped: 0, failed: 0 };
+  for (const draft of drafts) {
+    const key = prefix + draft.id;
+    try {
+      if (localStorage.getItem(key) !== null) {
+        result.skipped++;
+      } else {
+        localStorage.setItem(key, JSON.stringify(draft));
+        result.imported++;
+      }
+    } catch {
+      result.failed++;
+    }
+  }
+  return result;
 }

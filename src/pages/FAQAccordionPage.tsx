@@ -1,10 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './FAQAccordionPage.css';
 import { faqAccordionEmbed, faqAnswerLink, safeFAQAnswer } from './faqAccordionEmbed';
 import {
-  createFAQId, faqDraftNameLimit, faqDraftUrl, findFAQCopyName, listFAQDrafts, readFAQDraft, saveFAQDraft,
+  createFAQDraftBackup, createFAQId, faqDraftNameLimit, faqDraftUrl, findFAQCopyName, importFAQDraftBackup,
+  listFAQDrafts, readFAQDraft, saveFAQDraft,
 } from './faqAccordionDrafts';
 import type { FAQCategory, FAQItem, FAQSettings } from './faqAccordionDrafts';
 
@@ -107,6 +108,9 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const [draftName, setDraftName] = useState(savedDraft?.name ?? '');
   const [draftStatus, setDraftStatus] = useState<string>(state?.draftNotice ??
     (draftId && !savedDraft ? 'This draft is unavailable in this browser.' : ''));
+  const [backupStatus, setBackupStatus] = useState('');
+  const [importingBackup, setImportingBackup] = useState(false);
+  const backupInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(savedDraft?.settings ?? defaults);
   const initialPreview = defaultPreviewItems(settings);
   const embedField = useRef<HTMLTextAreaElement>(null);
@@ -187,6 +191,52 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
       navigate(faqDraftUrl(duplicate.id), { state: { draftTab: true, draftNotice: 'Draft duplicated.' } });
     } catch {
       setDraftStatus('Could not duplicate the draft. Check that browser storage is available.');
+    }
+  }
+
+  function exportBackup() {
+    const drafts = listFAQDrafts();
+    if (drafts.length === 0) {
+      setBackupStatus('There are no saved drafts to export.');
+      return;
+    }
+    try {
+      const url = URL.createObjectURL(new Blob([createFAQDraftBackup(drafts)], { type: 'application/json' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'decostudio-faq-accordion-drafts-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(link);
+      try {
+        link.click();
+      } finally {
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      setBackupStatus('Backup downloaded.');
+    } catch {
+      setBackupStatus('Could not download the backup.');
+    }
+  }
+
+  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || importingBackup) return;
+    setImportingBackup(true);
+    setBackupStatus('');
+    try {
+      const { imported, skipped, failed } = importFAQDraftBackup(await file.text());
+      setSavedList(listFAQDrafts());
+      const count = (number: number) => number + (number === 1 ? ' draft' : ' drafts');
+      setBackupStatus([
+        imported ? 'Imported ' + count(imported) + '.' : '',
+        skipped ? 'Skipped ' + count(skipped) + ' already saved here.' : '',
+        failed ? 'Could not save ' + count(failed) + '. Check browser storage and try again.' : '',
+      ].filter(Boolean).join(' ') || 'This backup contains no drafts.');
+    } catch (error) {
+      setBackupStatus(error instanceof Error ? error.message : 'Could not read this backup.');
+    } finally {
+      setImportingBackup(false);
     }
   }
 
@@ -446,8 +496,20 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                     onClick={() => openDraft()}>New draft</button>
                 </div>
               </form>
-              <p role="status" className="faq-field-hint mt-3">{draftStatus}</p>
+              <p role="status" aria-label="Draft status" className="faq-field-hint mt-3">{draftStatus}</p>
               {dirty && <p className="faq-field-hint mt-1">Unsaved changes</p>}
+              <section className="mt-4 border-t border-slate-200 pt-4" aria-labelledby="faq-backups-title">
+                <h3 className="section-title" id="faq-backups-title">JSON backups</h3>
+                <p className="faq-field-hint mb-3">Export all saved drafts to move them to another browser. Import keeps the drafts already saved here.</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className="faq-draft-button" disabled={!savedList.length || importingBackup}
+                    onClick={exportBackup}>Export JSON</button>
+                  <button type="button" className="faq-draft-button" disabled={importingBackup}
+                    onClick={() => backupInput.current?.click()}>{importingBackup ? 'Importing…' : 'Import JSON'}</button>
+                  <input type="file" accept=".json,application/json" ref={backupInput} hidden onChange={importBackup} />
+                </div>
+                <p role="status" className="faq-field-hint mt-2">{backupStatus}</p>
+              </section>
             </section>
           )}
           {activeTab === 'content' && (
