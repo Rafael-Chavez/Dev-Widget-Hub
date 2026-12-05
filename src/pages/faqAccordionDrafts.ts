@@ -24,6 +24,7 @@ export interface FAQSettings {
   showIcon: boolean;
   allowMultipleOpen: boolean;
   defaultOpen: boolean;
+  showSearch?: boolean;
 }
 
 export interface FAQDraft {
@@ -79,7 +80,8 @@ function isSettings(value: unknown): value is FAQSettings {
     for (const faq of category.faqs) ids.push(faq.id);
   }
   return colors.every((color) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) &&
-    switches.every((setting) => typeof setting === 'boolean') && new Set(ids).size === ids.length;
+    switches.every((setting) => typeof setting === 'boolean') && new Set(ids).size === ids.length &&
+    (value.showSearch === undefined || typeof value.showSearch === 'boolean');
 }
 
 function normalizeDraft(draft: unknown): FAQDraft | null {

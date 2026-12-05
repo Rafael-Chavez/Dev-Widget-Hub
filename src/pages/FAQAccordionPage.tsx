@@ -1,8 +1,8 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './FAQAccordionPage.css';
-import { faqAccordionEmbed, faqAnswerLink, safeFAQAnswer } from './faqAccordionEmbed';
+import { faqAccordionEmbed, faqAnswerLink, faqSearchStatus, faqSearchTerms, faqSearchText, safeFAQAnswer } from './faqAccordionEmbed';
 import {
   createFAQDraftBackup, createFAQId, faqDraftNameLimit, faqDraftUrl, findFAQCopyName, importFAQDraftBackup,
   listFAQDrafts, readFAQDraft, saveFAQDraft,
@@ -82,7 +82,8 @@ const defaults: FAQSettings = {
   borderRadius: 8,
   showIcon: true,
   allowMultipleOpen: false,
-  defaultOpen: false
+  defaultOpen: false,
+  showSearch: false,
 };
 
 function defaultPreviewItems(settings: FAQSettings) {
@@ -112,6 +113,16 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const [importingBackup, setImportingBackup] = useState(false);
   const backupInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(savedDraft?.settings ?? defaults);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [closedSearchCategories, setClosedSearchCategories] = useState(() => new Set<string>());
+  const terms = settings.showSearch ? faqSearchTerms(searchQuery) : [];
+  const searchActive = terms.length > 0;
+  const searchIndex = useMemo(() => {
+    if (!settings.showSearch) return [];
+    const questions = settings.useCategories ? settings.categories.flatMap((category) => category.faqs) : settings.faqs;
+    return questions.map(({ id, question, answer }) => ({ id, text: faqSearchText(question, safeFAQAnswer(answer)) }));
+  }, [settings.showSearch, settings.useCategories, settings.categories, settings.faqs]);
+  const matches = new Set(searchActive ? searchIndex.filter(({ text }) => terms.every((term) => text.includes(term))).map(({ id }) => id) : []);
   const [drag, setDrag] = useState<{ list: string; sourceId: string; categoryId?: string; targetId?: string } | null>(null);
   const [reorderStatus, setReorderStatus] = useState('');
   const reorderFocus = useRef<HTMLButtonElement | null>(null);
@@ -218,7 +229,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
     const localDrop = drag?.list === list && drag.sourceId !== id
       ? () => move(items.findIndex((item) => item.id === drag.sourceId), index)
       : undefined;
-    const canDrag = items.length > 1 || (categoryId && settings.categories.length > 1);
+    const canDrag = !searchActive && (items.length > 1 || (categoryId && settings.categories.length > 1));
     return {
       dropProps: dropTarget(id, crossDrop ?? localDrop, crossDrop ? 'before' : 'row'),
       controls: canDrag && (
@@ -492,6 +503,15 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   };
 
   const toggleCategory = (id: string) => {
+    if (searchActive) {
+      setClosedSearchCategories((closed) => {
+        const next = new Set(closed);
+        if (next.has(id)) next.delete(id);
+        else next.add(id);
+        return next;
+      });
+      return;
+    }
     const newOpenCategories = new Set(openCategories);
     if (newOpenCategories.has(id)) {
       newOpenCategories.delete(id);
@@ -522,7 +542,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
     setOpenFAQs(newOpenFAQs);
   };
 
-  const embed = faqAccordionEmbed(settings);
+  const embed = useMemo(() => faqAccordionEmbed(settings), [settings]);
   const copyEmbedCode = async () => {
     try {
       await navigator.clipboard.writeText(embed);
@@ -666,6 +686,17 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                       }}
                     />
                     <span>Group questions into categories</span>
+                  </label>
+                </div>
+                <div className="control-group">
+                  <label>
+                    <input type="checkbox" checked={Boolean(settings.showSearch)}
+                      onChange={(event) => {
+                        setSettings({ ...settings, showSearch: event.target.checked });
+                        setSearchQuery('');
+                        setClosedSearchCategories(new Set());
+                      }} />
+                    <span>Show search bar</span>
                   </label>
                 </div>
               </div>
@@ -825,7 +856,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
       <div className="main-content">
         <div className="preview-area" id="faq-preview">
           <h2 className="faq-preview-label">Live preview</h2>
-          {(settings.useCategories
+          {!searchActive && (settings.useCategories
             ? settings.categories.length > 1 || settings.categories.some((category) => category.faqs.length > 1)
             : settings.faqs.length > 1) &&
             <p className="faq-preview-label faq-reorder-hint">
@@ -840,10 +871,25 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
               { className: 'faq-widget-heading', style: { color: settings.questionColor, background: settings.bgColor, borderRadius: settings.borderRadius } },
               settings.title
             )}
+            {settings.showSearch && (
+              <div className="mb-4 rounded-lg border border-slate-300 px-4 py-3 text-sm"
+                style={{ background: settings.bgColor, color: settings.questionColor, borderRadius: settings.borderRadius }}>
+                <label className="grid gap-1.5 font-semibold">Search FAQs
+                  <input type="search" value={searchQuery} placeholder="Search questions and answers"
+                    className="w-full rounded-md border border-slate-400 bg-transparent px-2.5 py-2 font-normal"
+                    onChange={(event) => {
+                      setSearchQuery(event.target.value);
+                      setClosedSearchCategories(new Set());
+                    }} />
+                </label>
+                <p role="status" className="mt-1.5 empty:mt-0">{searchActive ? faqSearchStatus(matches.size) : ''}</p>
+              </div>
+            )}
             {settings.useCategories ? (
               <div className="faq-categories">
                 {settings.categories.map((category, categoryIndex) => {
-                  const isCategoryOpen = openCategories.has(category.id);
+                  if (searchActive && !category.faqs.some(({ id }) => matches.has(id))) return null;
+                  const isCategoryOpen = searchActive ? !closedSearchCategories.has(category.id) : openCategories.has(category.id);
                   const categoryOrder = reorderRow('categories', settings.categories, categoryIndex,
                     (item) => 'category ' + (item.name.trim() || 'Category'),
                     (categories) => setSettings((current) => ({ ...current, categories })));
@@ -885,6 +931,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                         <div className="category-faqs">
                           <div className="faq-grid">
                             {category.faqs.map((faq, index) => {
+                              if (searchActive && !matches.has(faq.id)) return null;
                               const isOpen = openFAQs.has(faq.id);
                               const isEditingQuestion = editingId === faq.id && editingField === 'question';
                               const isEditingAnswer = editingId === faq.id && editingField === 'answer';
@@ -959,7 +1006,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                                       </button>
                                     </div>
                                   </div>
-                                  {settings.categories.length > 1 && (
+                                  {!searchActive && settings.categories.length > 1 && (
                                     <select id={`faq-move-${faq.id}`} className="faq-move-category" value=""
                                       aria-label={`Move question ${faq.question.trim() || 'Question'} to category`}
                                       onChange={(event) => {
@@ -1026,6 +1073,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
             ) : (
             <div className="faq-grid">
               {settings.faqs.map((faq, index) => {
+                if (searchActive && !matches.has(faq.id)) return null;
                 const isOpen = openFAQs.has(faq.id);
                 const isEditingQuestion = editingId === faq.id && editingField === 'question';
                 const isEditingAnswer = editingId === faq.id && editingField === 'answer';

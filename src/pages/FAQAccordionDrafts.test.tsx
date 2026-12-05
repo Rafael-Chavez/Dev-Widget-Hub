@@ -126,6 +126,61 @@ test('keeps the working FAQ and reports storage failure', () => {
   expect(screen.getByRole('heading', { name: 'Keep these changes' })).toBeInTheDocument();
 });
 
+test('searches questions and visible answer text across categories after a backup round trip', () => {
+  const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  expect(screen.queryByRole('searchbox', { name: 'Search FAQs' })).not.toBeInTheDocument();
+  click('Drafts');
+  fill('Draft name', 'Store FAQ');
+  click('Save draft');
+  const [draft] = listFAQDrafts();
+  const oldDraft = { ...draft, id: 'old-faq', settings: { ...draft.settings, showSearch: undefined } };
+  const searchable = {
+    ...draft.settings, useCategories: true, showSearch: true,
+    categories: [
+      { id: 'delivery', name: 'Delivery', faqs: [
+        { id: 'tracking', question: 'Where is my package?', answer: '<p>Find a <a href="https://example.com/private-path">tracking number</a> online.</p>' },
+      ] },
+      { id: 'returns', name: 'Returns', faqs: [
+        { id: 'return-label', question: 'Where is my return tracking number?', answer: 'Open your return confirmation.' },
+      ] },
+      { id: 'payment', name: 'Payment', faqs: [
+        { id: 'card', question: 'Can I pay by card?', answer: 'Yes.' },
+      ] },
+    ],
+  };
+  const saved = saveFAQDraft(draft.id, draft.name, searchable);
+  const backup = createFAQDraftBackup([saved, oldDraft]);
+  view.unmount();
+  localStorage.clear();
+  expect(importFAQDraftBackup(backup)).toEqual({ imported: 2, skipped: 0, failed: 0 });
+  const restored = render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + draft.id]}><FAQAccordionPage /></MemoryRouter>);
+  expect(screen.getByRole('searchbox', { name: 'Search FAQs' })).toHaveValue('');
+  fill('Search FAQs', '  TRACKING  NUMBER  ');
+  expect(screen.getByText('2 matching questions.')).toBeInTheDocument();
+  expect(screen.getByText('Where is my package?')).toBeInTheDocument();
+  expect(screen.getByText('Where is my return tracking number?')).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Payment' })).not.toBeInTheDocument();
+  click('Toggle answer for Where is my package?');
+  expect(screen.getByRole('link', { name: 'tracking number' })).toHaveAttribute('href', 'https://example.com/private-path');
+  expect(embed()).toContain('data-faq-search="where is my package? find a tracking number online.');
+  fill('Search FAQs', 'private-path');
+  expect(screen.getByText('No matching questions.')).toBeInTheDocument();
+  fill('Search FAQs', '');
+  expect(screen.getByRole('button', { name: 'Toggle category Delivery' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('heading', { name: 'Payment' })).toBeInTheDocument();
+  restored.unmount();
+
+  render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + oldDraft.id]}><FAQAccordionPage /></MemoryRouter>);
+  expect(screen.queryByRole('searchbox', { name: 'Search FAQs' })).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show search bar' }));
+  fill('Search FAQs', 'credit cards');
+  expect(screen.getByText('1 matching question.')).toBeInTheDocument();
+  expect(screen.getByText('What payment methods do you accept?')).toBeInTheDocument();
+  click('Drafts');
+  click('Save draft');
+  expect(readFAQDraft(oldDraft.id)?.settings.showSearch).toBe(true);
+});
+
 test('dragging a flat question updates the preview and embed, and saving and importing preserve its order', () => {
   const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
   const first = 'What is your return policy?';
