@@ -7,6 +7,9 @@ const click = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const embed = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
 const draftStatus = () => screen.getByRole('status', { name: 'Draft status' });
+const openDefaultPicker = () => fireEvent.click(screen.getByText('Choose items to open by default'));
+const chooseDefault = (kind: string, label: string) =>
+  fireEvent.click(screen.getByRole('checkbox', { name: `Open ${kind} ${label} by default` }));
 
 function dragTo(handle: string, target: Element) {
   const source = screen.getByTitle(handle);
@@ -36,7 +39,8 @@ test('round trips both sets of questions, categorized answer links, styling, and
   fill('Link text', 'Track order');
   fill('URL', 'https://example.com/tracking');
   click('Insert Link');
-  fireEvent.click(screen.getByRole('checkbox', { name: 'First Item Open by Default' }));
+  openDefaultPicker();
+  chooseDefault('question', 'New Question');
   click('Style');
   click('Studio');
   fill(/^Border Radius/, '23');
@@ -157,8 +161,8 @@ test('searches questions and visible answer text across categories after a backu
   expect(screen.getByRole('searchbox', { name: 'Search FAQs' })).toHaveValue('');
   fill('Search FAQs', '  TRACKING  NUMBER  ');
   expect(screen.getByText('2 matching questions.')).toBeInTheDocument();
-  expect(screen.getByText('Where is my package?')).toBeInTheDocument();
-  expect(screen.getByText('Where is my return tracking number?')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Toggle answer for Where is my package?' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Toggle answer for Where is my return tracking number?' })).toBeInTheDocument();
   expect(screen.queryByRole('heading', { name: 'Payment' })).not.toBeInTheDocument();
   click('Toggle answer for Where is my package?');
   expect(screen.getByRole('link', { name: 'tracking number' })).toHaveAttribute('href', 'https://example.com/private-path');
@@ -176,7 +180,7 @@ test('searches questions and visible answer text across categories after a backu
   fireEvent.click(screen.getByRole('checkbox', { name: 'Show search bar' }));
   fill('Search FAQs', 'credit cards');
   expect(screen.getByText('1 matching question.')).toBeInTheDocument();
-  expect(screen.getByText('What payment methods do you accept?')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Toggle answer for What payment methods do you accept?' })).toBeInTheDocument();
   click('Drafts');
   click('Save draft');
   expect(readFAQDraft(oldDraft.id)?.settings.showSearch).toBe(true);
@@ -248,12 +252,15 @@ test('dragging a flat question updates the preview and embed, and saving and imp
   const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
   const first = 'What is your return policy?';
   const second = 'How long does shipping take?';
+  openDefaultPicker();
+  chooseDefault('question', first);
+  chooseDefault('question', second);
   const target = screen.getByRole('button', { name: 'Toggle answer for ' + second }).closest('.faq-card')!;
   dragTo('Drag to reorder question ' + first, target);
   expect(screen.getAllByRole('button', { name: /Toggle answer for/ }).slice(0, 2).map((button) => button.getAttribute('aria-label')))
     .toEqual(['Toggle answer for ' + second, 'Toggle answer for ' + first]);
   expect(embed().indexOf(second)).toBeLessThan(embed().indexOf(first));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'First Item Open by Default' }));
+  expect(screen.getByRole('button', { name: 'Toggle answer for ' + first })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('button', { name: 'Toggle answer for ' + second })).toHaveAttribute('aria-expanded', 'true');
 
   click('Drafts');
@@ -268,6 +275,58 @@ test('dragging a flat question updates the preview and embed, and saving and imp
   render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + draft.id]}><FAQAccordionPage /></MemoryRouter>);
   expect(embed()).toBe(expectedCode);
   expect(readFAQDraft(draft.id)?.settings.faqs.map(({ question }) => question).slice(0, 2)).toEqual([second, first]);
+});
+
+test('restores independent category and question defaults from drafts and JSON, and preserves legacy first-question defaults', () => {
+  const editor = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  click('Drafts');
+  fill('Draft name', 'FAQs');
+  click('Save draft');
+  const [draft] = listFAQDrafts();
+  const legacy = saveFAQDraft(draft.id, draft.name, {
+    ...draft.settings, defaultOpen: true, useCategories: true,
+    categories: [
+      { id: 'shipping', name: 'Shipping', faqs: [
+        { id: 'delivery', question: 'Delivery times', answer: 'Ships in two days.' },
+        { id: 'tracking', question: 'Tracking', answer: 'Use your tracking number.' },
+      ] },
+      { id: 'billing', name: 'Billing', faqs: [] },
+      { id: 'returns', name: 'Returns', faqs: [{ id: 'refund', question: 'Refund timing', answer: 'Allow one week.' }] },
+    ],
+  });
+  editor.unmount();
+  const route = '/faq-accordion?draft=' + legacy.id;
+  const view = render(<MemoryRouter initialEntries={[route]}><FAQAccordionPage /></MemoryRouter>);
+  expect(screen.getByRole('button', { name: 'Toggle answer for Delivery times' })).toHaveAttribute('aria-expanded', 'true');
+  openDefaultPicker();
+  chooseDefault('question', 'Delivery times');
+  chooseDefault('question', 'Tracking');
+  chooseDefault('question', 'Refund timing');
+  chooseDefault('category', 'Billing');
+  expect(screen.getByRole('button', { name: 'Toggle category Billing' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Tracking' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Refund timing' })).toHaveAttribute('aria-expanded', 'true');
+  chooseDefault('category', 'Returns');
+  expect(screen.getByRole('checkbox', { name: 'Open question Refund timing by default' })).not.toBeChecked();
+  expect(screen.getByRole('button', { name: 'Toggle category Returns' })).toHaveAttribute('aria-expanded', 'false');
+
+  const before = embed();
+  click('Toggle category Billing');
+  expect(embed()).toBe(before);
+  click('Drafts');
+  click('Save draft');
+  const backup = createFAQDraftBackup(listFAQDrafts());
+  view.unmount();
+  localStorage.clear();
+  importFAQDraftBackup(backup);
+  expect(readFAQDraft(legacy.id)?.settings).toMatchObject({
+    defaultOpenQuestionIds: expect.arrayContaining(['tracking', '1']), defaultOpenCategoryIds: ['billing'],
+  });
+  render(<MemoryRouter initialEntries={[route]}><FAQAccordionPage /></MemoryRouter>);
+  expect(embed()).toBe(before);
+  expect(screen.getByRole('button', { name: 'Toggle category Billing' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Delivery times' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Tracking' })).toHaveAttribute('aria-expanded', 'true');
 });
 
 test('moves questions across categories and preserves the destination order in a draft and JSON backup', () => {

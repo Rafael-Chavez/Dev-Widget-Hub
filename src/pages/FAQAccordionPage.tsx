@@ -4,7 +4,7 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './FAQAccordionPage.css';
 import { faqAccordionEmbed, faqAnswerLink, faqSearchStatus, faqSearchTerms, faqSearchText, safeFAQAnswer } from './faqAccordionEmbed';
 import {
-  createFAQDraftBackup, createFAQId, faqDraftNameLimit, faqDraftUrl, findFAQCopyName, importFAQDraftBackup,
+  createFAQDraftBackup, createFAQId, faqDraftNameLimit, faqDraftUrl, findFAQCopyName, getFAQOpeningDefaults, importFAQDraftBackup,
   listFAQDrafts, readFAQDraft, saveFAQDraft,
 } from './faqAccordionDrafts';
 import type { FAQCategory, FAQItem, FAQSettings } from './faqAccordionDrafts';
@@ -87,13 +87,6 @@ const defaults: FAQSettings = {
   showBulkControls: false,
 };
 
-function defaultPreviewItems(settings: FAQSettings) {
-  if (!settings.defaultOpen) return {};
-  const category = settings.useCategories ? settings.categories.find((group) => group.faqs.length > 0) : undefined;
-  const first = (settings.useCategories ? category?.faqs : settings.faqs)?.[0];
-  return { categoryId: category?.id, questionId: first?.id };
-}
-
 function FAQAccordionPage() {
   const [params] = useSearchParams();
   const { state } = useLocation();
@@ -131,11 +124,11 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const [reorderStatus, setReorderStatus] = useState('');
   const reorderFocus = useRef<HTMLButtonElement | null>(null);
   const movedQuestionFocus = useRef<string | null>(null);
-  const initialPreview = defaultPreviewItems(settings);
+  const configuredOpen = useMemo(() => getFAQOpeningDefaults(settings), [settings]);
   const embedField = useRef<HTMLTextAreaElement>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ embed: string; message: string }>();
   const [activeTab, setActiveTab] = useState<'content' | 'style' | 'drafts'>(state?.draftTab || (draftId && !savedDraft) ? 'drafts' : 'content');
-  const [openFAQs, setOpenFAQs] = useState(() => new Set(initialPreview.questionId ? [initialPreview.questionId] : []));
+  const [openFAQs, setOpenFAQs] = useState(configuredOpen.questionIds);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingField, setEditingField] = useState<'question' | 'answer' | null>(null);
   const [showLinkModal, setShowLinkModal] = useState(false);
@@ -143,7 +136,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const [linkText, setLinkText] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkError, setLinkError] = useState('');
-  const [openCategories, setOpenCategories] = useState(() => new Set(initialPreview.categoryId ? [initialPreview.categoryId] : []));
+  const [openCategories, setOpenCategories] = useState(configuredOpen.categoryIds);
   const dirty = draftName.trim() !== (savedDraft?.name ?? '') ||
     JSON.stringify(settings) !== JSON.stringify(savedDraft?.settings ?? defaults);
 
@@ -430,16 +423,48 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
     setShowLinkModal(true);
   };
 
-  const showDefaults = (useCategories: boolean, defaultOpen: boolean) => {
-    const { categoryId, questionId } = defaultPreviewItems({ ...settings, useCategories, defaultOpen });
-    setOpenFAQs(new Set(questionId ? [questionId] : []));
-    setOpenCategories(new Set(categoryId ? [categoryId] : []));
-  };
+  function applyOpeningSettings(next: FAQSettings) {
+    const { questionIds, categoryIds } = getFAQOpeningDefaults(next);
+    setSettings(next);
+    setOpenFAQs(questionIds);
+    setOpenCategories(categoryIds);
+    setClosedSearchCategories(new Set());
+  }
 
-  const setDefaultOpen = (defaultOpen: boolean) => {
-    setSettings((current) => ({ ...current, defaultOpen }));
-    showDefaults(settings.useCategories, defaultOpen);
-  };
+  function setOpeningDefault(kind: 'question' | 'category', id: string, opened: boolean) {
+    // When editing a legacy draft, preserve the first-question choice in both layouts.
+    const questionIds = new Set(settings.defaultOpenQuestionIds ?? Array.from(getFAQOpeningDefaults(settings, false).questionIds)
+      .concat(Array.from(getFAQOpeningDefaults(settings, true).questionIds)));
+    const categoryIds = new Set(settings.defaultOpenCategoryIds);
+    const chosen = kind === 'question' ? questionIds : categoryIds;
+    if (opened) {
+      chosen.add(id);
+    } else {
+      chosen.delete(id);
+      if (kind === 'category') {
+        const category = settings.categories.find((group) => group.id === id);
+        category?.faqs.forEach((faq) => questionIds.delete(faq.id));
+      }
+    }
+    applyOpeningSettings({
+      ...settings,
+      defaultOpen: false,
+      defaultOpenQuestionIds: Array.from(questionIds),
+      defaultOpenCategoryIds: Array.from(categoryIds),
+    });
+  }
+
+  function defaultQuestionOption(faq: FAQItem) {
+    const label = faq.question.trim() || 'Question';
+    return (
+      <label key={faq.id} className="flex items-start gap-2 text-sm text-slate-700">
+        <input type="checkbox" className="mt-1 accent-indigo-700" checked={configuredOpen.questionIds.has(faq.id)}
+          aria-label={`Open question ${label} by default`}
+          onChange={(event) => setOpeningDefault('question', faq.id, event.target.checked)} />
+        <span className="min-w-0 break-words">{label}</span>
+      </label>
+    );
+  }
 
   const addCategory = () => {
     const newCategory: FAQCategory = {
@@ -695,10 +720,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                     <input
                       type="checkbox"
                       checked={settings.useCategories}
-                      onChange={(e) => {
-                        setSettings({ ...settings, useCategories: e.target.checked });
-                        showDefaults(e.target.checked, settings.defaultOpen);
-                      }}
+                      onChange={(event) => applyOpeningSettings({ ...settings, useCategories: event.target.checked })}
                     />
                     <span>Group questions into categories</span>
                   </label>
@@ -757,16 +779,28 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                   </label>
                 </div>
 
-                <div className="control-group">
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={settings.defaultOpen}
-                      onChange={(e) => setDefaultOpen(e.target.checked)}
-                    />
-                    <span>First Item Open by Default</span>
-                  </label>
-                </div>
+                <details className="mb-4 rounded-lg border border-slate-200 px-3 py-2">
+                  <summary className="cursor-pointer text-sm font-semibold text-slate-800">Choose items to open by default</summary>
+                  <div className="mt-3 space-y-3">
+                    {settings.useCategories ? (
+                      settings.categories.length > 0 ? <>
+                        <p className="faq-field-hint">Selecting a question also opens its category. Unchecking a category also unchecks its questions.</p>
+                        {settings.categories.map((category) => {
+                          const label = category.name.trim() || 'Category';
+                          return <div key={category.id} className="space-y-2 rounded-md bg-slate-50 p-2">
+                            <label className="flex items-start gap-2 text-sm font-semibold text-slate-800">
+                              <input type="checkbox" className="mt-1 accent-indigo-700" checked={configuredOpen.categoryIds.has(category.id)}
+                                aria-label={`Open category ${label} by default`}
+                                onChange={(event) => setOpeningDefault('category', category.id, event.target.checked)} />
+                              <span className="min-w-0 break-words">{label}</span>
+                            </label>
+                            <div className="space-y-2 pl-5">{category.faqs.map(defaultQuestionOption)}</div>
+                          </div>;
+                        })}
+                      </> : <p className="faq-field-hint">Add a category to choose what opens.</p>
+                    ) : settings.faqs.map(defaultQuestionOption)}
+                  </div>
+                </details>
 
                 <div className="control-group">
                   <label>

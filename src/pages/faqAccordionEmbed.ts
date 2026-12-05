@@ -1,23 +1,5 @@
-type Item = { question: string; answer: string };
-type Category = { name: string; faqs: Item[] };
-
-interface EmbedSettings {
-  title: string;
-  titleTag: 'h1' | 'h2' | 'h3' | 'p';
-  faqs: Item[];
-  categories: Category[];
-  useCategories: boolean;
-  accentColor: string;
-  bgColor: string;
-  textColor: string;
-  questionColor: string;
-  borderRadius: number;
-  showIcon: boolean;
-  allowMultipleOpen: boolean;
-  defaultOpen: boolean;
-  showSearch?: boolean;
-  showBulkControls?: boolean;
-}
+import { getFAQOpeningDefaults } from './faqAccordionDrafts';
+import type { FAQSettings } from './faqAccordionDrafts';
 
 function escapeHtml(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -69,16 +51,15 @@ export function faqSearchText(question: string, safeAnswer: string) {
   return ((question.trim() || 'Question') + ' ' + (template.content.textContent ?? '')).normalize('NFKC').toLowerCase();
 }
 
-export function faqAccordionEmbed(settings: EmbedSettings) {
+export function faqAccordionEmbed(settings: FAQSettings) {
   const title = settings.title.trim();
-  const stacks = settings.useCategories ? settings.categories : [{ name: '', faqs: settings.faqs }];
+  const stacks = settings.useCategories ? settings.categories : [{ id: '', name: '', faqs: settings.faqs }];
   const hasBulkTargets = settings.useCategories ? stacks.length > 0 : settings.faqs.length > 0;
-  let first = true;
-  const content = stacks.map(({ name, faqs }) => {
-    const openGroup = settings.defaultOpen && first && faqs.length > 0;
-    const items = faqs.map(({ question, answer }) => {
-      const open = settings.defaultOpen && first;
-      first = false;
+  const openingDefaults = getFAQOpeningDefaults(settings);
+  const content = stacks.map(({ id: categoryId, name, faqs }) => {
+    const openGroup = openingDefaults.categoryIds.has(categoryId);
+    const items = faqs.map(({ id, question, answer }) => {
+      const open = openingDefaults.questionIds.has(id);
       const safeAnswer = safeFAQAnswer(answer);
       const searchText = settings.showSearch ? ` data-faq-search="${escapeHtml(faqSearchText(question, safeAnswer))}"` : '';
       return `<details class="dwh-faq-item"${open ? ' open' : ''}${searchText}>
