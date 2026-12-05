@@ -183,3 +183,48 @@ test('reopens both images and settings, renames only the saved name, and duplica
   expect(screen.getByLabelText('Before image rotation')).toHaveValue('-12');
   expect(screen.getByLabelText('After image rotation')).toHaveValue('95');
 });
+
+test('resets each image alignment independently and saves the resulting settings', async () => {
+  const info = { id: 'aligned', name: 'Aligned comparison', updatedAt: 1 };
+  const content: BeforeAfterDraftContent = {
+    before: { name: 'before.png', src: 'data:image/png;base64,YmVmb3Jl', width: 600, height: 400 },
+    after: { name: 'after.webp', src: 'data:image/webp;base64,YWZ0ZXI=', width: 600, height: 400 },
+    labels: { before: 'Original', after: 'Updated' },
+    startPosition: 64, orientation: 'vertical', aspectRatio: '4:5', imageFit: 'contain',
+    beforePosition: { x: 12, y: -9 }, beforeZoom: 142, beforeRotation: -27,
+    afterPosition: { x: -20, y: 18 }, afterZoom: 83, afterRotation: 32,
+  };
+  jest.mocked(beforeAfterDrafts.list).mockResolvedValue([info]);
+  jest.mocked(beforeAfterDrafts.read).mockResolvedValue({ info, content });
+  jest.mocked(beforeAfterDrafts.save).mockResolvedValue({ ...info, updatedAt: 2 });
+  render(<MemoryRouter initialEntries={['/before-after-slider?draft=aligned']}><BeforeAfterSliderPage /></MemoryRouter>);
+  await screen.findByText('before.png');
+
+  const assertAlignment = (side: 'Before' | 'After', values: number[]) => {
+    ['horizontal position', 'vertical position', 'image zoom', 'image rotation'].forEach((label, index) => {
+      expect(screen.getByLabelText(`${side} ${label}`)).toHaveValue(String(values[index]));
+    });
+  };
+  const embedCode = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
+
+  fireEvent.click(screen.getByRole('button', { name: 'Reset alignment for Before image' }));
+  assertAlignment('Before', [0, 0, 100, 0]);
+  assertAlignment('After', [-20, 18, 83, 32]);
+  expect(embedCode()).toContain('translate(0%,0%) rotate(0deg) scale(1)');
+  expect(embedCode()).toContain('translate(-20%,18%) rotate(32deg) scale(0.83)');
+  expect(screen.getByTitle('Before and After Slider preview').getAttribute('srcdoc')).toContain(embedCode());
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  expect(beforeAfterDrafts.save).not.toHaveBeenCalled();
+
+  fireEvent.change(screen.getByLabelText('Before image zoom'), { target: { value: '109' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Reset alignment for After image' }));
+  assertAlignment('Before', [0, 0, 109, 0]);
+  assertAlignment('After', [0, 0, 100, 0]);
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText('Draft saved.');
+  expect(beforeAfterDrafts.save).toHaveBeenCalledWith(info.name, {
+    ...content,
+    beforePosition: { x: 0, y: 0 }, beforeZoom: 109, beforeRotation: 0,
+    afterPosition: { x: 0, y: 0 }, afterZoom: 100, afterRotation: 0,
+  }, info.id);
+});
