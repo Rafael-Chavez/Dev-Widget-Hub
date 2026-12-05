@@ -4,7 +4,10 @@ import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-do
 import { createBeforeAfterBackup, parseBeforeAfterBackup } from './beforeAfterBackup';
 import { beforeAfterDrafts, comparisonImageSizeLimit, comparisonImageTypes, comparisonLabelLimit } from './beforeAfterDrafts';
 import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
-import { comparisonRatio, renderBeforeAfter } from './beforeAfterEmbed';
+import {
+  comparisonAspectRatios, comparisonRatio, defaultComparisonFraming,
+  isComparisonAspectRatio, isComparisonImageFit, renderBeforeAfter,
+} from './beforeAfterEmbed';
 import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
 import { copyImageDraftName, imageDraftNameLimit } from './imageDraftStore';
 import type { ImageDraftInfo } from './imageDraftStore';
@@ -60,6 +63,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   const [labels, setLabels] = useState(defaultLabels);
   const [startPosition, setStartPosition] = useState(defaultPosition);
   const [orientation, setOrientation] = useState<ComparisonOrientation>('horizontal');
+  const [framing, setFraming] = useState(defaultComparisonFraming);
   const [copyStatus, setCopyStatus] = useState('');
   const [drafts, setDrafts] = useState<ImageDraftInfo[]>([]);
   const [savedDraft, setSavedDraft] = useState<BeforeAfterDraft | null>(null);
@@ -82,10 +86,12 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
     labels.before !== savedLabels.before || labels.after !== savedLabels.after ||
     startPosition !== (savedContent?.startPosition ?? defaultPosition) ||
     orientation !== (savedContent?.orientation ?? 'horizontal') ||
+    framing.aspectRatio !== (savedContent?.aspectRatio ?? defaultComparisonFraming.aspectRatio) ||
+    framing.imageFit !== (savedContent?.imageFit ?? defaultComparisonFraming.imageFit) ||
     draftName.trim() !== (savedDraft?.info.name ?? '');
   const embed = useMemo(() => before && after
-    ? renderBeforeAfter(before, after, labels.before, labels.after, startPosition, orientation)
-    : '', [before, after, labels, startPosition, orientation]);
+    ? renderBeforeAfter(before, after, labels.before, labels.after, startPosition, orientation, framing)
+    : '', [before, after, labels, startPosition, orientation, framing]);
   const preview = useMemo(() => embed
     ? '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0">' + embed
     : '', [embed]);
@@ -110,6 +116,10 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
         setLabels(draft.content.labels);
         setStartPosition(draft.content.startPosition);
         setOrientation(draft.content.orientation ?? 'horizontal');
+        setFraming({
+          aspectRatio: draft.content.aspectRatio ?? defaultComparisonFraming.aspectRatio,
+          imageFit: draft.content.imageFit ?? defaultComparisonFraming.imageFit,
+        });
       }).catch(() => {
         if (current) setDraftStatus('Could not open the draft. Check that browser storage is available.');
       }).finally(() => {
@@ -133,7 +143,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
     }
     setWritingDraft(true);
     setDraftStatus('');
-    const content = { before, after, labels, startPosition, orientation };
+    const content = { before, after, labels, startPosition, orientation, ...framing };
     try {
       if (action === 'duplicate' && savedDraft) {
         const entries = await beforeAfterDrafts.list();
@@ -376,6 +386,31 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
               </div>
 
               <div className="mt-5">
+                <label htmlFor="comparison-aspect-ratio" className="mb-1.5 block text-sm font-semibold">Aspect ratio</label>
+                <select id="comparison-aspect-ratio" className={fieldClass} value={framing.aspectRatio}
+                  onChange={(event) => {
+                    const aspectRatio = event.target.value;
+                    if (isComparisonAspectRatio(aspectRatio)) setFraming((current) => ({ ...current, aspectRatio }));
+                  }}>
+                  {Object.keys(comparisonAspectRatios).map((ratio) => (
+                    <option key={ratio} value={ratio}>{ratio === 'auto' ? 'Auto (based on Before image)' : ratio}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-5">
+                <label htmlFor="comparison-image-fit" className="mb-1.5 block text-sm font-semibold">Image fit</label>
+                <select id="comparison-image-fit" className={fieldClass} value={framing.imageFit}
+                  onChange={(event) => {
+                    const imageFit = event.target.value;
+                    if (isComparisonImageFit(imageFit)) setFraming((current) => ({ ...current, imageFit }));
+                  }}>
+                  <option value="cover">Cover (fill and crop)</option>
+                  <option value="contain">Contain (show full image)</option>
+                </select>
+              </div>
+
+              <div className="mt-5">
                 <div className="flex justify-between gap-3 text-sm font-semibold">
                   <label htmlFor="comparison-start">Starting position</label>
                   <span aria-hidden="true">{startPosition}%</span>
@@ -394,7 +429,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                 <>
                   <p className="mb-4 mt-1 text-sm text-slate-600">Drag the divider or use the arrow keys to compare.</p>
                   <iframe title="Before and After Slider preview" sandbox="allow-scripts" srcDoc={preview}
-                    className="block w-full rounded-lg border-0" style={{ aspectRatio: comparisonRatio(before) }} />
+                    className="block w-full rounded-lg border-0" style={{ aspectRatio: comparisonRatio(before, framing.aspectRatio) }} />
                 </>
               ) : (
                 <div className="mt-4 grid min-h-52 place-items-center rounded-lg border border-dashed border-slate-300 bg-white px-5 text-center text-sm text-slate-600">

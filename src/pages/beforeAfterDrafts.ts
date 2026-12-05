@@ -1,10 +1,10 @@
-import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
+import type { ComparisonFraming, ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
 import { createImageDraftStore } from './imageDraftStore';
 import type { ImageDraft } from './imageDraftStore';
 
 export type ComparisonUpload = ComparisonImage & { name: string };
 
-export interface BeforeAfterDraftContent {
+export interface BeforeAfterDraftContent extends Partial<ComparisonFraming> {
   before?: ComparisonUpload;
   after?: ComparisonUpload;
   labels: { before: string; after: string };

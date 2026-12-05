@@ -6,8 +6,32 @@ export interface ComparisonImage {
 
 export type ComparisonOrientation = 'horizontal' | 'vertical';
 
-export function comparisonRatio({ width, height }: ComparisonImage): number {
-  return Math.min(2, Math.max(0.75, width / height));
+export const comparisonAspectRatios = {
+  auto: null,
+  '16:9': 16 / 9,
+  '4:3': 4 / 3,
+  '1:1': 1,
+  '4:5': 4 / 5,
+  '9:16': 9 / 16,
+} as const;
+
+export interface ComparisonFraming {
+  aspectRatio: keyof typeof comparisonAspectRatios;
+  imageFit: 'cover' | 'contain';
+}
+
+export const defaultComparisonFraming: ComparisonFraming = { aspectRatio: 'auto', imageFit: 'cover' };
+
+export function isComparisonAspectRatio(value: unknown): value is ComparisonFraming['aspectRatio'] {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(comparisonAspectRatios, value);
+}
+
+export function isComparisonImageFit(value: unknown): value is ComparisonFraming['imageFit'] {
+  return value === 'cover' || value === 'contain';
+}
+
+export function comparisonRatio({ width, height }: ComparisonImage, ratio = defaultComparisonFraming.aspectRatio): number {
+  return comparisonAspectRatios[ratio] ?? Math.min(2, Math.max(0.75, width / height));
 }
 
 function escapeHtml(value: string): string {
@@ -22,7 +46,7 @@ const styles = `
 }
 .dwh-image-comparison img {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none;
-  margin: 0; object-fit: cover; object-position: center;
+  margin: 0; object-fit: var(--dwh-comparison-fit, cover); object-position: center;
 }
 .dwh-image-comparison .dwh-comparison-before {
   clip-path: inset(0 calc(100% - var(--dwh-comparison-position)) 0 0);
@@ -92,6 +116,7 @@ export function renderBeforeAfter(
   afterLabel: string,
   startPosition: number,
   orientation: ComparisonOrientation = 'horizontal',
+  { aspectRatio, imageFit }: ComparisonFraming = defaultComparisonFraming,
 ): string {
   const beforeText = escapeHtml(beforeLabel.trim());
   const afterText = escapeHtml(afterLabel.trim());
@@ -100,7 +125,7 @@ export function renderBeforeAfter(
 
   return `<!-- Dev Widget Hub Before & After Slider -->
 <style>${styles}</style>
-<section class="dwh-image-comparison" data-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-label="Before and after comparison" style="aspect-ratio:${comparisonRatio(before)};--dwh-comparison-position:${position}%">
+<section class="dwh-image-comparison" data-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-label="Before and after comparison" style="aspect-ratio:${comparisonRatio(before, aspectRatio)};--dwh-comparison-fit:${imageFit};--dwh-comparison-position:${position}%">
   <img src="${escapeHtml(before.src)}" alt="${beforeText || 'Before image'}" class="dwh-comparison-before">
   <img src="${escapeHtml(after.src)}" alt="${afterText || 'After image'}" class="dwh-comparison-after">
   <input class="dwh-comparison-range" type="range" min="0" max="100" value="${position}" aria-label="Before image visibility" aria-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-valuetext="${position}% before">

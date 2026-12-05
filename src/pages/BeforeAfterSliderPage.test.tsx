@@ -38,10 +38,14 @@ test('uses both uploaded images, labels, and start position in the preview and c
     });
     await screen.findByText('edited.webp');
     expect(screen.getByLabelText('Slider direction')).toHaveValue('horizontal');
+    expect(screen.getByLabelText('Aspect ratio')).toHaveValue('auto');
+    expect(screen.getByLabelText('Image fit')).toHaveValue('cover');
     fireEvent.change(screen.getByLabelText('Before label'), { target: { value: 'Original <&">' } });
     fireEvent.change(screen.getByLabelText('After label'), { target: { value: '' } });
     fireEvent.change(screen.getByLabelText('Starting position'), { target: { value: '72' } });
     fireEvent.change(screen.getByLabelText('Slider direction'), { target: { value: 'vertical' } });
+    fireEvent.change(screen.getByLabelText('Aspect ratio'), { target: { value: '1:1' } });
+    fireEvent.change(screen.getByLabelText('Image fit'), { target: { value: 'contain' } });
 
     const code = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
     expect(screen.getByTitle('Before and After Slider preview').getAttribute('srcdoc')).toContain(code);
@@ -57,6 +61,8 @@ test('uses both uploaded images, labels, and start position in the preview and c
     expect(template.content.querySelector('input')?.getAttribute('aria-orientation')).toBe('vertical');
     expect(template.content.querySelector('section')?.getAttribute('data-orientation')).toBe('vertical');
     expect(template.content.querySelector('section')?.style.getPropertyValue('--dwh-comparison-position')).toBe('72%');
+    expect(template.content.querySelector('section')?.getAttribute('style')).toContain('aspect-ratio:1;');
+    expect(template.content.querySelector('section')?.style.getPropertyValue('--dwh-comparison-fit')).toBe('contain');
 
     fireEvent.click(screen.getByRole('button', { name: 'Copy embed code' }));
     await screen.findByText('Embed code copied.');
@@ -105,7 +111,10 @@ test('reopens both images and settings, renames only the saved name, and duplica
   jest.mocked(beforeAfterDrafts.list).mockResolvedValue([original]);
   jest.mocked(beforeAfterDrafts.read).mockResolvedValueOnce({ info: original, content });
   jest.mocked(beforeAfterDrafts.rename).mockResolvedValue({ ...original, name: 'Renamed', updatedAt: 2 });
-  const edited = { ...content, labels: { before: 'Updated original', after: '' }, startPosition: 82, orientation: 'vertical' as const };
+  const edited: BeforeAfterDraftContent = {
+    ...content, labels: { before: 'Updated original', after: '' }, startPosition: 82,
+    orientation: 'vertical', aspectRatio: '9:16', imageFit: 'contain',
+  };
   jest.mocked(beforeAfterDrafts.save).mockResolvedValue(saved);
   jest.mocked(beforeAfterDrafts.read).mockResolvedValueOnce({ info: saved, content: edited });
 
@@ -114,12 +123,16 @@ test('reopens both images and settings, renames only the saved name, and duplica
   expect(screen.getByText('edited.webp')).toBeInTheDocument();
   expect(screen.getByLabelText('Starting position')).toHaveValue('0');
   expect(screen.getByLabelText('Slider direction')).toHaveValue('horizontal');
+  expect(screen.getByLabelText('Aspect ratio')).toHaveValue('auto');
+  expect(screen.getByLabelText('Image fit')).toHaveValue('cover');
   expect(screen.getByLabelText('After label')).toHaveValue('');
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value)
     .toContain('data:image/webp;base64,YWZ0ZXI=');
   fireEvent.change(screen.getByLabelText('Before label'), { target: { value: 'Updated original' } });
   fireEvent.change(screen.getByLabelText('Starting position'), { target: { value: '82' } });
   fireEvent.change(screen.getByLabelText('Slider direction'), { target: { value: 'vertical' } });
+  fireEvent.change(screen.getByLabelText('Aspect ratio'), { target: { value: '9:16' } });
+  fireEvent.change(screen.getByLabelText('Image fit'), { target: { value: 'contain' } });
   fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Renamed' } });
   fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
   await screen.findByText('Draft renamed.');
@@ -135,4 +148,6 @@ test('reopens both images and settings, renames only the saved name, and duplica
   expect(screen.getByLabelText('Draft name')).toHaveValue('Renamed (copy)');
   expect(screen.getByLabelText('Starting position')).toHaveValue('82');
   expect(screen.getByLabelText('Slider direction')).toHaveValue('vertical');
+  expect(screen.getByLabelText('Aspect ratio')).toHaveValue('9:16');
+  expect(screen.getByLabelText('Image fit')).toHaveValue('contain');
 });
