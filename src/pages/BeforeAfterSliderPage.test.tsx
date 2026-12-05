@@ -28,11 +28,17 @@ test('uses both uploaded images, labels, and start position in the preview and c
   try {
     render(<BeforeAfterSliderPage />, { wrapper: MemoryRouter });
     expect(screen.queryByRole('button', { name: 'Copy embed code' })).not.toBeInTheDocument();
+    const swap = screen.getByRole('button', { name: 'Swap images' });
+    expect(swap).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Before image'), {
       target: { files: [new File(['before'], 'original.png', { type: 'image/png' })] },
     });
     await screen.findByText('original.png');
     expect(screen.getByText('Upload the after image to compare.')).toBeInTheDocument();
+    fireEvent.click(swap);
+    expect(screen.getByText('Upload the before image to compare.')).toBeInTheDocument();
+    expect(screen.getByLabelText('After label')).toHaveValue('Before');
+    fireEvent.click(swap);
     fireEvent.change(screen.getByLabelText('After image'), {
       target: { files: [new File(['after'], 'edited.webp', { type: 'image/webp' })] },
     });
@@ -226,5 +232,51 @@ test('resets each image alignment independently and saves the resulting settings
     ...content,
     beforePosition: { x: 0, y: 0 }, beforeZoom: 109, beforeRotation: 0,
     afterPosition: { x: 0, y: 0 }, afterZoom: 100, afterRotation: 0,
+  }, info.id);
+});
+
+test('swaps images, labels, and alignment without changing the comparison settings', async () => {
+  const info = { id: 'swap', name: 'Comparison', updatedAt: 1 };
+  const content: BeforeAfterDraftContent = {
+    before: { name: 'before.png', src: 'data:image/png;base64,YmVmb3Jl', width: 600, height: 400 },
+    after: { name: 'after.webp', src: 'data:image/webp;base64,YWZ0ZXI=', width: 400, height: 600 },
+    labels: { before: 'Original', after: 'Updated' },
+    startPosition: 64, orientation: 'vertical', aspectRatio: 'auto', imageFit: 'contain',
+    beforePosition: { x: 12, y: -9 }, beforeZoom: 142, beforeRotation: -27,
+    afterPosition: { x: -20, y: 18 }, afterZoom: 83, afterRotation: 32,
+  };
+  jest.mocked(beforeAfterDrafts.read).mockResolvedValue({ info, content });
+  jest.mocked(beforeAfterDrafts.save).mockResolvedValue({ ...info, updatedAt: 2 });
+  render(<MemoryRouter initialEntries={['/before-after-slider?draft=swap']}><BeforeAfterSliderPage /></MemoryRouter>);
+  await screen.findByText('before.png');
+
+  const swap = screen.getByRole('button', { name: 'Swap images' });
+  const embedCode = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
+  const original = embedCode();
+  fireEvent.click(swap);
+  expect(screen.getByLabelText('Before label')).toHaveValue('Updated');
+  expect(screen.getByLabelText('After label')).toHaveValue('Original');
+  const swapped = embedCode();
+  const template = document.createElement('template');
+  template.innerHTML = swapped;
+  const images = template.content.querySelectorAll('img');
+  expect(images[0].getAttribute('src')).toBe(content.after?.src);
+  expect(images[0].getAttribute('style')).toBe('transform:translate(-20%,18%) rotate(32deg) scale(0.83)');
+  expect(images[1].getAttribute('src')).toBe(content.before?.src);
+  expect(images[1].getAttribute('style')).toBe('transform:translate(12%,-9%) rotate(-27deg) scale(1.42)');
+  expect(swapped).toContain('aspect-ratio:0.75;--dwh-comparison-fit:contain;--dwh-comparison-position:64%');
+  expect(screen.getByTitle('Before and After Slider preview').getAttribute('srcdoc')).toContain(swapped);
+  expect(beforeAfterDrafts.save).not.toHaveBeenCalled();
+
+  fireEvent.click(swap);
+  expect(embedCode()).toBe(original);
+  fireEvent.click(swap);
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText('Draft saved.');
+  expect(beforeAfterDrafts.save).toHaveBeenCalledWith(info.name, {
+    ...content, before: content.after, after: content.before,
+    labels: { before: 'Updated', after: 'Original' },
+    beforePosition: content.afterPosition, beforeZoom: 83, beforeRotation: 32,
+    afterPosition: content.beforePosition, afterZoom: 142, afterRotation: -27,
   }, info.id);
 });
