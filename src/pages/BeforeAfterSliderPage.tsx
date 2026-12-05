@@ -21,7 +21,7 @@ interface UploadField {
 }
 
 const fieldClass = 'w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900';
-const draftButtonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50';
+const secondaryButtonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50';
 const defaultLabels = { before: 'Before', after: 'After' };
 const defaultPosition = 50;
 const sides = [
@@ -151,6 +151,11 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   function openDraft(id?: string) {
     if (dirty && !window.confirm('Leave this draft without saving your changes?')) return;
     navigate(sliderUrl(id), { replace: !id && !draftId });
+  }
+
+  function clearEditorFeedback() {
+    setCopyStatus('');
+    setDraftStatus('');
   }
 
   async function writeDraft(action: 'save' | 'rename' | 'duplicate') {
@@ -316,12 +321,12 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                         {drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.name}</option>)}
                       </select>
                     </div>
-                    <button type="button" className={draftButtonClass}
+                    <button type="button" className={secondaryButtonClass}
                       disabled={draftBusy || !selectedId || selectedId === savedDraft?.info.id}
                       onClick={() => openDraft(selectedId)}>Open draft</button>
                   </>
                 )}
-                <button type="button" className={draftButtonClass} disabled={draftBusy || (!draftId && !dirty)}
+                <button type="button" className={secondaryButtonClass} disabled={draftBusy || (!draftId && !dirty)}
                   onClick={() => openDraft()}>New draft</button>
               </div>
               <form className="grid gap-2" onSubmit={saveDraft}>
@@ -336,10 +341,10 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                   </button>
                   {savedDraft && (
                     <>
-                      <button type="button" className={draftButtonClass}
+                      <button type="button" className={secondaryButtonClass}
                         disabled={draftBusy || !draftName.trim() || draftName.trim() === savedDraft.info.name}
                         onClick={() => void writeDraft('rename')}>Rename</button>
-                      <button type="button" className={draftButtonClass} disabled={draftBusy}
+                      <button type="button" className={secondaryButtonClass} disabled={draftBusy}
                         onClick={() => void writeDraft('duplicate')}>Duplicate</button>
                     </>
                   )}
@@ -350,9 +355,9 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                 {savedDraft && dirty && <p>Unsaved changes</p>}
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={draftButtonClass} disabled={draftBusy || !drafts.length}
+                <button type="button" className={secondaryButtonClass} disabled={draftBusy || !drafts.length}
                   onClick={() => void exportBackup()}>Export JSON</button>
-                <button type="button" className={draftButtonClass} disabled={draftBusy}
+                <button type="button" className={secondaryButtonClass} disabled={draftBusy}
                   onClick={() => backupInput.current?.click()}>Import JSON</button>
                 <input ref={backupInput} type="file" accept=".json,application/json" aria-label="Before and After Slider backup file"
                   hidden onChange={(event) => void importBackup(event)} />
@@ -362,10 +367,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
               </p>
             </section>
             <h2 id="comparison-settings" className="text-lg font-bold">Slider settings</h2>
-            <fieldset className="min-w-0" disabled={loadingDraft || writingDraft} onChange={() => {
-              setCopyStatus('');
-              setDraftStatus('');
-            }}>
+            <fieldset className="min-w-0" disabled={loadingDraft || writingDraft} onChange={clearEditorFeedback}>
               <p id="comparison-upload-help" className="mt-1 text-sm text-slate-600">
                 Choose JPG, PNG, or WebP images up to 5 MB each. Use matching dimensions and framing for the best alignment.
               </p>
@@ -452,6 +454,19 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                             setFraming((current) => ({ ...current, [rotationKey]: value }));
                           }} />
                       </div>
+                      <button type="button" className={secondaryButtonClass + ' col-span-2 justify-self-start'}
+                        aria-label={`Reset alignment for ${label} image`}
+                        onClick={() => {
+                          setFraming((current) => ({
+                            ...current,
+                            [positionKey]: defaultComparisonFraming[positionKey],
+                            [zoomKey]: defaultComparisonFraming[zoomKey],
+                            [rotationKey]: defaultComparisonFraming[rotationKey],
+                          }));
+                          clearEditorFeedback();
+                        }}>
+                        Reset alignment
+                      </button>
                     </fieldset>
                   </div>
                 );
