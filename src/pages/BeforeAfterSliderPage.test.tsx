@@ -292,6 +292,7 @@ test('overlays the preview with adjustable opacity and keeps the generated embed
       startPosition: 64, orientation: 'vertical', afterZoom: 120,
     },
   });
+  jest.mocked(beforeAfterDrafts.save).mockResolvedValue(info);
 
   render(<MemoryRouter initialEntries={['/before-after-slider?draft=align-preview']}><BeforeAfterSliderPage /></MemoryRouter>);
   await screen.findByText('before.png');
@@ -318,9 +319,26 @@ test('overlays the preview with adjustable opacity and keeps the generated embed
   expect(embed).toHaveValue(original);
   expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
 
-  fireEvent.change(screen.getByLabelText('After horizontal position'), { target: { value: '-19' } });
+  const sendPosition = (source: Window, x: number, y: number) => {
+    fireEvent(window, new MessageEvent('message', {
+      source, data: { type: 'dwh-after-image-position', value: { x, y } },
+    }));
+  };
+  sendPosition(window, -19, 11);
+  sendPosition(frame.contentWindow!, -51, 11);
+  expect(embed.value).toBe(original);
+  sendPosition(frame.contentWindow!, -19, 11);
+  expect(screen.getByLabelText('After horizontal position')).toHaveValue('-19');
+  expect(screen.getByLabelText('After vertical position')).toHaveValue('11');
+  expect(screen.getByLabelText('Before horizontal position')).toHaveValue('0');
   expect(frame.getAttribute('srcdoc')).toContain(embed.value);
-  expect(embed.value).toContain('translate(-19%,0%) rotate(0deg) scale(1.2)');
+  expect(embed.value).toContain('translate(-19%,11%) rotate(0deg) scale(1.2)');
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await screen.findByText('Draft saved.');
+  expect(beforeAfterDrafts.save).toHaveBeenCalledWith(info.name, expect.objectContaining({
+    afterPosition: { x: -19, y: 11 }, afterZoom: 120,
+  }), info.id);
   fireEvent.click(compare);
   expect(screen.queryByLabelText('After image opacity')).not.toBeInTheDocument();
   expect(frame.getAttribute('srcdoc')).not.toContain('dwh-alignment-preview');
