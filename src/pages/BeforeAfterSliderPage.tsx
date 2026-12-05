@@ -158,6 +158,25 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
     setDraftStatus('');
   }
 
+  function swapImages() {
+    setUploads((current) => ({
+      before: { image: current.after.image },
+      after: { image: current.before.image },
+    }));
+    setLabels((current) => ({ before: current.after, after: current.before }));
+    setFraming((current) => ({
+      ...current,
+      beforePosition: current.afterPosition,
+      afterPosition: current.beforePosition,
+      beforeZoom: current.afterZoom,
+      afterZoom: current.beforeZoom,
+      beforeRotation: current.afterRotation,
+      afterRotation: current.beforeRotation,
+    }));
+    setCopyStatus('');
+    setDraftStatus('Images swapped.');
+  }
+
   async function writeDraft(action: 'save' | 'rename' | 'duplicate') {
     if (draftBusy) return;
     const name = draftName.trim();
@@ -366,7 +385,11 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                 {backupAction === 'export' ? 'Preparing backup…' : backupAction === 'import' ? 'Importing backup…' : backupStatus}
               </p>
             </section>
-            <h2 id="comparison-settings" className="text-lg font-bold">Slider settings</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 id="comparison-settings" className="text-lg font-bold">Slider settings</h2>
+              <button type="button" className={secondaryButtonClass} disabled={draftBusy || (!before && !after)}
+                onClick={swapImages}>Swap images</button>
+            </div>
             <fieldset className="min-w-0" disabled={loadingDraft || writingDraft} onChange={clearEditorFeedback}>
               <p id="comparison-upload-help" className="mt-1 text-sm text-slate-600">
                 Choose JPG, PNG, or WebP images up to 5 MB each. Use matching dimensions and framing for the best alignment.
