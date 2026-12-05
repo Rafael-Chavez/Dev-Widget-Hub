@@ -24,6 +24,8 @@ export interface FAQSettings {
   showIcon: boolean;
   allowMultipleOpen: boolean;
   defaultOpen: boolean;
+  defaultOpenQuestionIds?: string[];
+  defaultOpenCategoryIds?: string[];
   showSearch?: boolean;
   showBulkControls?: boolean;
 }
@@ -48,12 +50,47 @@ export function faqDraftUrl(id: string) {
   return '/faq-accordion?draft=' + encodeURIComponent(id);
 }
 
+export function getFAQOpeningDefaults(settings: FAQSettings, useCategories = settings.useCategories) {
+  const { categories, faqs, defaultOpenQuestionIds, defaultOpenCategoryIds } = settings;
+  const questionIds = new Set<string>();
+  const categoryIds = new Set<string>();
+  if (defaultOpenQuestionIds === undefined && defaultOpenCategoryIds === undefined) {
+    if (settings.defaultOpen) {
+      const category = useCategories ? categories.find((group) => group.faqs.length > 0) : undefined;
+      const first = useCategories ? category?.faqs[0] : faqs[0];
+      if (first) questionIds.add(first.id);
+      if (category) categoryIds.add(category.id);
+    }
+    return { questionIds, categoryIds };
+  }
+
+  const chosenQuestions = new Set(defaultOpenQuestionIds);
+  const chosenCategories = new Set(defaultOpenCategoryIds);
+  if (useCategories) {
+    categories.forEach((category) => {
+      if (chosenCategories.has(category.id)) categoryIds.add(category.id);
+      category.faqs.forEach(({ id }) => {
+        if (!chosenQuestions.has(id)) return;
+        questionIds.add(id);
+        categoryIds.add(category.id);
+      });
+    });
+  } else {
+    faqs.forEach(({ id }) => { if (chosenQuestions.has(id)) questionIds.add(id); });
+  }
+  return { questionIds, categoryIds };
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
 function isId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-z\d_-]+$/i.test(value);
+}
+
+function isOptionalIdList(value: unknown) {
+  return value === undefined || (Array.isArray(value) && value.every(isId) && new Set(value).size === value.length);
 }
 
 function isItem(value: unknown): value is FAQItem {
@@ -83,7 +120,8 @@ function isSettings(value: unknown): value is FAQSettings {
   return colors.every((color) => typeof color === 'string' && /^#[0-9a-f]{6}$/i.test(color)) &&
     switches.every((setting) => typeof setting === 'boolean') && new Set(ids).size === ids.length &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
-    (value.showBulkControls === undefined || typeof value.showBulkControls === 'boolean');
+    (value.showBulkControls === undefined || typeof value.showBulkControls === 'boolean') &&
+    isOptionalIdList(value.defaultOpenQuestionIds) && isOptionalIdList(value.defaultOpenCategoryIds);
 }
 
 function normalizeDraft(draft: unknown): FAQDraft | null {

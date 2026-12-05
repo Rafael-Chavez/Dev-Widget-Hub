@@ -12,7 +12,8 @@ test('FAQ styles preserve the content and export the active category with its fi
   fireEvent.click(screen.getByRole('checkbox', { name: 'Group questions into categories' }));
   fireEvent.click(screen.getByRole('button', { name: '+ Add Category' }));
   fireEvent.click(screen.getByRole('button', { name: '+ Add FAQ to New Category' }));
-  fireEvent.click(screen.getByRole('checkbox', { name: 'First Item Open by Default' }));
+  fireEvent.click(screen.getByText('Choose items to open by default'));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Open question New Question by default' }));
   expect(screen.getByRole('button', { name: 'Toggle answer for New Question' })).toHaveAttribute('aria-expanded', 'true');
   fireEvent.click(screen.getByRole('button', { name: 'Style' }));
   fireEvent.click(screen.getByRole('button', { name: 'Coastal' }));
