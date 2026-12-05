@@ -21,6 +21,9 @@ import SpinningWheelPage from './pages/SpinningWheelPage';
 import ColumnPlusPlusWidgetPage from './pages/ColumnPlusPlusWidgetPage';
 import ImageHotspotPage from './pages/ImageHotspotPage';
 import BeforeAfterSliderPage from './pages/BeforeAfterSliderPage';
+import BackToTopPage from './pages/BackToTopPage';
+import NumberCounterPage from './pages/NumberCounterPage';
+import WhatsAppChatPage from './pages/WhatsAppChatPage';
 
 function App() {
   return (
@@ -47,6 +50,9 @@ function App() {
         <Route path="/column-plus-plus" element={<ColumnPlusPlusWidgetPage />} />
         <Route path="/image-hotspot" element={<ImageHotspotPage />} />
         <Route path="/before-after-slider" element={<BeforeAfterSliderPage />} />
+        <Route path="/number-counter" element={<NumberCounterPage />} />
+        <Route path="/back-to-top" element={<BackToTopPage />} />
+        <Route path="/whatsapp-chat" element={<WhatsAppChatPage />} />
       </Routes>
     </Router>
   );
