@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import type { ChangeEvent, FormEvent } from 'react';
+import type { ChangeEvent, DragEvent, FormEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './FAQAccordionPage.css';
 import { faqAccordionEmbed, faqAnswerLink, safeFAQAnswer } from './faqAccordionEmbed';
@@ -112,6 +112,9 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const [importingBackup, setImportingBackup] = useState(false);
   const backupInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(savedDraft?.settings ?? defaults);
+  const [drag, setDrag] = useState<{ list: string; sourceId: string; targetId?: string } | null>(null);
+  const [reorderStatus, setReorderStatus] = useState('');
+  const reorderFocus = useRef<HTMLButtonElement | null>(null);
   const initialPreview = defaultPreviewItems(settings);
   const embedField = useRef<HTMLTextAreaElement>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ embed: string; message: string }>();
@@ -133,6 +136,69 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
     window.addEventListener('storage', refresh);
     return () => window.removeEventListener('storage', refresh);
   }, []);
+
+  useEffect(() => {
+    reorderFocus.current?.focus();
+    reorderFocus.current = null;
+  }, [settings]);
+
+  function reorderRow<Item extends { id: string }>(
+    list: string, items: Item[], index: number, label: (item: Item) => string, commit: (ordered: Item[]) => void,
+  ) {
+    const { id } = items[index];
+    const dragInList = drag?.list === list ? drag : null;
+
+    function move(from: number, to: number, button?: HTMLButtonElement) {
+      if (from < 0 || to < 0 || to >= items.length || from === to) return;
+      const ordered = [...items];
+      const [item] = ordered.splice(from, 1);
+      ordered.splice(to, 0, item);
+      reorderFocus.current = button ?? null;
+      commit(ordered);
+      setReorderStatus(`${label(item)} moved to position ${to + 1} of ${items.length}.`);
+    }
+
+    return {
+      dropProps: {
+        'data-faq-drop-target': dragInList?.targetId === id || undefined,
+        onDragOver(event: DragEvent<HTMLDivElement>) {
+          if (!dragInList || dragInList.sourceId === id) return;
+          event.preventDefault();
+          event.stopPropagation();
+          event.dataTransfer.dropEffect = 'move';
+          if (dragInList.targetId !== id) setDrag({ ...dragInList, targetId: id });
+        },
+        onDragLeave(event: DragEvent<HTMLDivElement>) {
+          if (dragInList?.targetId === id && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+            setDrag({ ...dragInList, targetId: undefined });
+          }
+        },
+        onDrop(event: DragEvent<HTMLDivElement>) {
+          if (!dragInList) return;
+          event.preventDefault();
+          event.stopPropagation();
+          move(items.findIndex((item) => item.id === dragInList.sourceId), index);
+          setDrag(null);
+        },
+      },
+      controls: items.length > 1 && (
+        <div className="faq-reorder-controls">
+          <span className="faq-drag-handle" draggable aria-hidden="true" title={`Drag to reorder ${label(items[index])}`}
+            onDragStart={(event) => {
+              event.stopPropagation();
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', id);
+              setDrag({ list, sourceId: id });
+            }}
+            onDragEnd={() => setDrag(null)}>⠿</span>
+          <button type="button" aria-label={`Move ${label(items[index])} up`} aria-disabled={index === 0}
+            onClick={(event) => move(index, index - 1, event.currentTarget)}>↑</button>
+          <button type="button" aria-label={`Move ${label(items[index])} down`} aria-disabled={index === items.length - 1}
+            onClick={(event) => move(index, index + 1, event.currentTarget)}>↓</button>
+        </div>
+      ),
+    };
+  }
 
   function confirmLeavingDraft() {
     return !dirty || window.confirm('Leave this FAQ without saving your changes?');
@@ -717,6 +783,11 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
       <div className="main-content">
         <div className="preview-area" id="faq-preview">
           <h2 className="faq-preview-label">Live preview</h2>
+          {(settings.useCategories
+            ? settings.categories.length > 1 || settings.categories.some((category) => category.faqs.length > 1)
+            : settings.faqs.length > 1) &&
+            <p className="faq-preview-label faq-reorder-hint">Drag the dotted handles or use the arrow buttons to reorder. Questions stay in their category.</p>}
+          <p className="sr-only" role="status">{reorderStatus}</p>
           <div className="faq-widget-preview">
             {settings.title && React.createElement(
               settings.titleTag,
@@ -725,10 +796,13 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
             )}
             {settings.useCategories ? (
               <div className="faq-categories">
-                {settings.categories.map((category) => {
+                {settings.categories.map((category, categoryIndex) => {
                   const isCategoryOpen = openCategories.has(category.id);
+                  const categoryOrder = reorderRow('categories', settings.categories, categoryIndex,
+                    (item) => 'category ' + (item.name.trim() || 'Category'),
+                    (categories) => setSettings((current) => ({ ...current, categories })));
                   return (
-                    <div key={category.id} className="faq-category">
+                    <div key={category.id} className="faq-category" {...categoryOrder.dropProps}>
                       <div className="faq-category-header" style={{ background: settings.bgColor }}>
                         <h3
                           contentEditable
@@ -739,6 +813,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                           {category.name}
                         </h3>
                         <div className="category-actions">
+                          {categoryOrder.controls}
                           {settings.categories.length > 1 && (
                             <button
                               className="remove-faq-icon"
@@ -762,15 +837,22 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                       {isCategoryOpen && (
                         <div className="category-faqs">
                           <div className="faq-grid">
-                            {category.faqs.map((faq) => {
+                            {category.faqs.map((faq, index) => {
                               const isOpen = openFAQs.has(faq.id);
                               const isEditingQuestion = editingId === faq.id && editingField === 'question';
                               const isEditingAnswer = editingId === faq.id && editingField === 'answer';
+                              const order = reorderRow('category:' + category.id, category.faqs, index,
+                                (item) => 'question ' + (item.question.trim() || 'Question'),
+                                (faqs) => setSettings((current) => ({
+                                  ...current, categories: current.categories.map((group) =>
+                                    group.id === category.id ? { ...group, faqs } : group),
+                                })));
 
                               return (
                                 <div
                                   key={faq.id}
                                   className={`faq-card ${isOpen ? 'open' : ''}`}
+                                  {...order.dropProps}
                                   style={{
                                     background: settings.bgColor,
                                     borderRadius: `${settings.borderRadius}px`,
@@ -809,6 +891,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                                       )}
                                     </div>
                                     <div className="faq-card-actions">
+                                      {order.controls}
                                       {category.faqs.length > 0 && (
                                         <button
                                           className="remove-faq-icon"
@@ -883,15 +966,19 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
               </div>
             ) : (
             <div className="faq-grid">
-              {settings.faqs.map((faq) => {
+              {settings.faqs.map((faq, index) => {
                 const isOpen = openFAQs.has(faq.id);
                 const isEditingQuestion = editingId === faq.id && editingField === 'question';
                 const isEditingAnswer = editingId === faq.id && editingField === 'answer';
+                const order = reorderRow('questions', settings.faqs, index,
+                  (item) => 'question ' + (item.question.trim() || 'Question'),
+                  (faqs) => setSettings((current) => ({ ...current, faqs })));
 
                 return (
                   <div
                     key={faq.id}
                     className={`faq-card ${isOpen ? 'open' : ''}`}
+                    {...order.dropProps}
                     style={{
                       background: settings.bgColor,
                       borderRadius: `${settings.borderRadius}px`,
@@ -930,6 +1017,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                         )}
                       </div>
                       <div className="faq-card-actions">
+                        {order.controls}
                         {settings.faqs.length > 1 && (
                           <button
                             className="remove-faq-icon"
