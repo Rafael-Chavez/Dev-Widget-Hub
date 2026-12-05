@@ -5,7 +5,7 @@ import App from './App';
 test('shows the FAQ demo, widget previews, and the existing catalog links', () => {
   render(<App />);
 
-  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(/build a widget/i);
+  expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Widget library');
   expect(screen.getByText('Can I match my brand?').closest('details')).toHaveAttribute('open');
   expect(screen.getByText('How do I add a widget to my site?').closest('details')).not.toHaveAttribute('open');
 
@@ -17,6 +17,23 @@ test('shows the FAQ demo, widget previews, and the existing catalog links', () =
   expect(library.getByRole('link', { name: 'Browse email templates' })).toHaveAttribute('href', '/email-templates');
   expect(library.queryByRole('link', { name: /Instagram Feed/ })).not.toBeInTheDocument();
   expect(library.getAllByText('Coming soon')).toHaveLength(1);
+});
+
+test('filters collections and availability, and changes the catalog order and layout', () => {
+  render(<App />);
+
+  const library = within(screen.getByRole('region', { name: 'Widget library' }));
+  fireEvent.click(library.getByRole('button', { name: 'Social proof' }));
+  expect(library.getByRole('status')).toHaveTextContent('3 results');
+  fireEvent.click(library.getByRole('checkbox', { name: 'Ready to customize' }));
+  expect(library.getByRole('status')).toHaveTextContent('2 results');
+  expect(library.queryByRole('heading', { name: 'Instagram Feed' })).not.toBeInTheDocument();
+  fireEvent.change(library.getByRole('combobox', { name: 'Sort' }), { target: { value: 'title' } });
+  const widgets = library.getByRole('list', { name: 'Matching widgets' });
+  expect(within(widgets).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Google Reviews', 'Logo Ticker']);
+  fireEvent.click(library.getByRole('button', { name: 'List view' }));
+  expect(widgets).toHaveAttribute('data-view', 'list');
+  expect(library.getByRole('button', { name: 'List view', pressed: true })).toBeInTheDocument();
 });
 
 test('combines category filters and search, and resets empty results', () => {
