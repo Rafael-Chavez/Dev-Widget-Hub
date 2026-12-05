@@ -133,7 +133,7 @@ test('searches questions and visible answer text across categories after a backu
   fill('Draft name', 'Store FAQ');
   click('Save draft');
   const [draft] = listFAQDrafts();
-  const oldDraft = { ...draft, id: 'old-faq', settings: { ...draft.settings, showSearch: undefined } };
+  const oldDraft = { ...draft, id: 'old-faq', settings: { ...draft.settings, showSearch: undefined, showBulkControls: undefined } };
   const searchable = {
     ...draft.settings, useCategories: true, showSearch: true,
     categories: [
@@ -172,6 +172,7 @@ test('searches questions and visible answer text across categories after a backu
 
   render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + oldDraft.id]}><FAQAccordionPage /></MemoryRouter>);
   expect(screen.queryByRole('searchbox', { name: 'Search FAQs' })).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Expand All' })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole('checkbox', { name: 'Show search bar' }));
   fill('Search FAQs', 'credit cards');
   expect(screen.getByText('1 matching question.')).toBeInTheDocument();
@@ -179,6 +180,68 @@ test('searches questions and visible answer text across categories after a backu
   click('Drafts');
   click('Save draft');
   expect(readFAQDraft(oldDraft.id)?.settings.showSearch).toBe(true);
+});
+
+test('optionally expands and collapses a flat FAQ and keeps single-open behavior for individual questions', () => {
+  render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  const first = 'Toggle answer for What is your return policy?';
+  const second = 'Toggle answer for How long does shipping take?';
+  expect(screen.queryByRole('button', { name: 'Expand All' })).not.toBeInTheDocument();
+  expect(embed()).not.toContain('data-faq-bulk');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Expand All and Collapse All' }));
+  click('Expand All');
+  expect(screen.getAllByRole('button', { name: /Toggle answer for/, expanded: true })).toHaveLength(4);
+  click(first);
+  expect(screen.getAllByRole('button', { name: /Toggle answer for/, expanded: true })).toHaveLength(3);
+  click(first);
+  expect(screen.getAllByRole('button', { name: /Toggle answer for/, expanded: true })).toHaveLength(1);
+  expect(screen.getByRole('button', { name: second })).toHaveAttribute('aria-expanded', 'false');
+  click('Collapse All');
+  expect(screen.getAllByRole('button', { name: /Toggle answer for/, expanded: false })).toHaveLength(4);
+  expect(embed()).toContain('data-faq-bulk="expand">Expand All');
+});
+
+test('uses the current FAQ search results and restores the bulk controls setting from a backup', () => {
+  const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  click('Drafts');
+  fill('Draft name', 'FAQ with opening controls');
+  click('Save draft');
+  const [draft] = listFAQDrafts();
+  const saved = saveFAQDraft(draft.id, draft.name, {
+    ...draft.settings, useCategories: true, showSearch: true,
+    categories: [
+      { id: 'delivery', name: 'Delivery', faqs: [{ id: 'tracking', question: 'Track a package', answer: 'Find your tracking code.' }] },
+      { id: 'returns', name: 'Returns', faqs: [{ id: 'return-label', question: 'Track a return', answer: 'Find your tracking code.' }] },
+      { id: 'payment', name: 'Payment', faqs: [{ id: 'card', question: 'Pay by card', answer: 'We accept credit cards.' }] },
+    ],
+  });
+  view.unmount();
+  const secondView = render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + saved.id]}><FAQAccordionPage /></MemoryRouter>);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Expand All and Collapse All' }));
+  click('Expand All');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Pay by card' })).toHaveAttribute('aria-expanded', 'true');
+  fill('Search FAQs', 'tracking code');
+  click('Collapse All');
+  expect(screen.getAllByRole('button', { name: /Toggle category/, expanded: false })).toHaveLength(2);
+  click('Expand All');
+  expect(screen.getAllByRole('button', { name: /Toggle answer for/, expanded: true })).toHaveLength(2);
+  click('Collapse All');
+  fill('Search FAQs', 'unknown');
+  expect(screen.getByRole('button', { name: 'Expand All' })).toBeDisabled();
+  fill('Search FAQs', '');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Pay by card' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Track a return' })).toHaveAttribute('aria-expanded', 'false');
+  click('Drafts');
+  click('Save draft');
+  const backup = createFAQDraftBackup(listFAQDrafts());
+  secondView.unmount();
+  localStorage.clear();
+  expect(importFAQDraftBackup(backup)).toEqual({ imported: 1, skipped: 0, failed: 0 });
+  render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + saved.id]}><FAQAccordionPage /></MemoryRouter>);
+  expect(screen.getByRole('checkbox', { name: 'Show Expand All and Collapse All' })).toBeChecked();
+  click('Expand All');
+  expect(screen.getAllByRole('button', { name: /Toggle answer for/, expanded: true })).toHaveLength(3);
+  expect(embed()).toContain('data-faq-bulk="collapse">Collapse All');
 });
 
 test('dragging a flat question updates the preview and embed, and saving and importing preserve its order', () => {

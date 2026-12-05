@@ -16,6 +16,7 @@ interface EmbedSettings {
   allowMultipleOpen: boolean;
   defaultOpen: boolean;
   showSearch?: boolean;
+  showBulkControls?: boolean;
 }
 
 function escapeHtml(value: string) {
@@ -71,6 +72,7 @@ export function faqSearchText(question: string, safeAnswer: string) {
 export function faqAccordionEmbed(settings: EmbedSettings) {
   const title = settings.title.trim();
   const stacks = settings.useCategories ? settings.categories : [{ name: '', faqs: settings.faqs }];
+  const hasBulkTargets = settings.useCategories ? stacks.length > 0 : settings.faqs.length > 0;
   let first = true;
   const content = stacks.map(({ name, faqs }) => {
     const openGroup = settings.defaultOpen && first && faqs.length > 0;
@@ -113,26 +115,43 @@ ${settings.showSearch ? `.dwh-faq-item[hidden],.dwh-faq-group[hidden] { display:
 .dwh-faq-search input:focus-visible { outline:2px solid var(--faq-accent); outline-offset:2px; }
 .dwh-faq-search-status { margin:0; }
 .dwh-faq-search-status:not(:empty) { margin-top:6px; }` : ''}
+${settings.showBulkControls ? `.dwh-faq-controls { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 16px; }
+.dwh-faq-controls button { padding:8px 12px; border:1px solid #64748b88; border-radius:6px; background:var(--faq-bg); color:var(--faq-question); font:650 .875rem/1.25 system-ui,sans-serif; cursor:pointer; }
+.dwh-faq-controls button:focus-visible { outline:2px solid var(--faq-accent); outline-offset:2px; }
+.dwh-faq-controls button:disabled { opacity:.55; cursor:default; }` : ''}
 </style>
 <section class="dwh-faq" aria-label="${escapeHtml(title || 'Frequently asked questions')}" style="--faq-accent:${settings.accentColor};--faq-bg:${settings.bgColor};--faq-question:${settings.questionColor};--faq-text:${settings.textColor};--faq-radius:${settings.borderRadius}px">
   ${title ? `<${settings.titleTag} class="dwh-faq-title">${escapeHtml(title)}</${settings.titleTag}>` : ''}
   ${settings.showSearch ? `<div class="dwh-faq-search"><label>Search FAQs
     <input type="search" placeholder="Search questions and answers"></label>
     <p class="dwh-faq-search-status" role="status"></p></div>` : ''}
+  ${settings.showBulkControls ? `<div class="dwh-faq-controls" role="group" aria-label="FAQ controls">
+    <button type="button" data-faq-bulk="expand"${hasBulkTargets ? '' : ' disabled'}>Expand All</button>
+    <button type="button" data-faq-bulk="collapse"${hasBulkTargets ? '' : ' disabled'}>Collapse All</button>
+  </div>` : ''}
   <div class="dwh-faq-list">${content}</div>
-</section>${settings.allowMultipleOpen && !settings.showSearch ? '' : `
+</section>${settings.allowMultipleOpen && !settings.showSearch && !settings.showBulkControls ? '' : `
 <script>
 (function () {
   const root = document.currentScript.previousElementSibling;
-  const questions = root.querySelectorAll('.dwh-faq-item');
+  ${!settings.allowMultipleOpen || settings.showSearch ? "const questions = root.querySelectorAll('.dwh-faq-item');" : ''}
   ${settings.allowMultipleOpen ? '' : `questions.forEach(function (question) {
-    question.addEventListener('toggle', function () {
-      if (!question.open) return;
+    question.querySelector('summary').addEventListener('click', function (event) {
+      if (event.defaultPrevented || question.open) return;
       questions.forEach(function (other) {
         if (other !== question) other.open = false;
       });
     });
   });`}
+  ${settings.showBulkControls ? `const bulkButtons = root.querySelectorAll('[data-faq-bulk]');
+  bulkButtons.forEach(function (button) {
+    button.addEventListener('click', function () {
+      const open = button.dataset.faqBulk === 'expand';
+      root.querySelectorAll('.dwh-faq-item:not([hidden]), .dwh-faq-group:not([hidden])').forEach(function (item) {
+        item.open = open;
+      });
+    });
+  });` : ''}
   ${settings.showSearch ? `const search = root.querySelector('.dwh-faq-search input');
   const status = root.querySelector('.dwh-faq-search-status');
   const groups = Array.from(root.querySelectorAll('.dwh-faq-group'), function (node) {
@@ -157,6 +176,9 @@ ${settings.showSearch ? `.dwh-faq-item[hidden],.dwh-faq-group[hidden] { display:
     });
     if (!terms.length) previouslyOpen = null;
     status.textContent = terms.length ? statusFor(count) : '';
+    ${settings.showBulkControls ? `bulkButtons.forEach(function (button) {
+      button.disabled = terms.length ? count === 0 : ${!hasBulkTargets};
+    });` : ''}
   }
   search.addEventListener('input', updateSearch);
   updateSearch();` : ''}

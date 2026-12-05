@@ -84,6 +84,7 @@ const defaults: FAQSettings = {
   allowMultipleOpen: false,
   defaultOpen: false,
   showSearch: false,
+  showBulkControls: false,
 };
 
 function defaultPreviewItems(settings: FAQSettings) {
@@ -117,12 +118,15 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const [closedSearchCategories, setClosedSearchCategories] = useState(() => new Set<string>());
   const terms = settings.showSearch ? faqSearchTerms(searchQuery) : [];
   const searchActive = terms.length > 0;
+  const activeQuestions = useMemo(() => (
+    settings.useCategories ? settings.categories.flatMap((category) => category.faqs) : settings.faqs
+  ), [settings.useCategories, settings.categories, settings.faqs]);
   const searchIndex = useMemo(() => {
     if (!settings.showSearch) return [];
-    const questions = settings.useCategories ? settings.categories.flatMap((category) => category.faqs) : settings.faqs;
-    return questions.map(({ id, question, answer }) => ({ id, text: faqSearchText(question, safeFAQAnswer(answer)) }));
-  }, [settings.showSearch, settings.useCategories, settings.categories, settings.faqs]);
+    return activeQuestions.map(({ id, question, answer }) => ({ id, text: faqSearchText(question, safeFAQAnswer(answer)) }));
+  }, [settings.showSearch, activeQuestions]);
   const matches = new Set(searchActive ? searchIndex.filter(({ text }) => terms.every((term) => text.includes(term))).map(({ id }) => id) : []);
+  const hasBulkTargets = searchActive ? matches.size > 0 : activeQuestions.length > 0 || (settings.useCategories && settings.categories.length > 0);
   const [drag, setDrag] = useState<{ list: string; sourceId: string; categoryId?: string; targetId?: string } | null>(null);
   const [reorderStatus, setReorderStatus] = useState('');
   const reorderFocus = useRef<HTMLButtonElement | null>(null);
@@ -522,25 +526,36 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   };
 
   const toggleFAQ = (id: string) => {
-    const newOpenFAQs = new Set(openFAQs);
-
-    if (settings.allowMultipleOpen) {
-      if (newOpenFAQs.has(id)) {
-        newOpenFAQs.delete(id);
+    setOpenFAQs((current) => {
+      const updated = new Set(current);
+      if (updated.has(id)) {
+        updated.delete(id);
       } else {
-        newOpenFAQs.add(id);
+        if (!settings.allowMultipleOpen) updated.clear();
+        updated.add(id);
       }
-    } else {
-      if (newOpenFAQs.has(id)) {
-        newOpenFAQs.clear();
-      } else {
-        newOpenFAQs.clear();
-        newOpenFAQs.add(id);
-      }
-    }
-
-    setOpenFAQs(newOpenFAQs);
+      return updated;
+    });
   };
+
+  function setAllExpanded(expanded: boolean) {
+    const ids = searchActive ? matches : activeQuestions.map(({ id }) => id);
+    setOpenFAQs((current) => {
+      const updated = new Set(current);
+      ids.forEach((id) => {
+        if (expanded) updated.add(id);
+        else updated.delete(id);
+      });
+      return updated;
+    });
+    if (!settings.useCategories) return;
+    const categoryIds = settings.categories.map(({ id }) => id);
+    if (searchActive) {
+      setClosedSearchCategories(new Set(expanded ? [] : categoryIds));
+    } else {
+      setOpenCategories(new Set(expanded ? categoryIds : []));
+    }
+  }
 
   const embed = useMemo(() => faqAccordionEmbed(settings), [settings]);
   const copyEmbedCode = async () => {
@@ -726,6 +741,13 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                 <h3 className="section-title">Opening behavior</h3>
                 <div className="control-group">
                   <label>
+                    <input type="checkbox" checked={Boolean(settings.showBulkControls)}
+                      onChange={(event) => setSettings({ ...settings, showBulkControls: event.target.checked })} />
+                    <span>Show Expand All and Collapse All</span>
+                  </label>
+                </div>
+                <div className="control-group">
+                  <label>
                     <input
                       type="checkbox"
                       checked={settings.allowMultipleOpen}
@@ -883,6 +905,12 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                     }} />
                 </label>
                 <p role="status" className="mt-1.5 empty:mt-0">{searchActive ? faqSearchStatus(matches.size) : ''}</p>
+              </div>
+            )}
+            {settings.showBulkControls && (
+              <div role="group" aria-label="FAQ controls" className="mb-4 flex flex-wrap gap-2">
+                <button type="button" className="faq-draft-button" disabled={!hasBulkTargets} onClick={() => setAllExpanded(true)}>Expand All</button>
+                <button type="button" className="faq-draft-button" disabled={!hasBulkTargets} onClick={() => setAllExpanded(false)}>Collapse All</button>
               </div>
             )}
             {settings.useCategories ? (
