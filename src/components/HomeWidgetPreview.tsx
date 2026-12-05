@@ -73,6 +73,32 @@ const previews = {
       <span className="absolute left-1/2 top-1/2 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-slate-900 shadow">&harr;</span>
     </div>
   ),
+  'number-counter': (
+    <div className="grid w-11/12 max-w-64 grid-cols-3 gap-1.5 text-center">
+      {[['1,250+', 'Projects'], ['98.5%', 'Satisfaction'], ['12', 'Years']].map(([value, label]) => (
+        <div key={label} className="rounded-md bg-indigo-50 px-1 py-2 text-indigo-950">
+          <strong className="block text-xs tabular-nums">{value}</strong>
+          <small className="block text-[9px]">{label}</small>
+        </div>
+      ))}
+    </div>
+  ),
+  'back-to-top': (
+    <div className="relative h-20 w-4/5 max-w-60 rounded-lg bg-slate-100 p-3">
+      <div className="space-y-1.5">
+        <i className="block h-1 w-3/5 rounded-full bg-slate-400" />
+        <i className="block h-1 w-4/5 rounded-full bg-slate-300" />
+        <i className="block h-1 w-2/3 rounded-full bg-slate-300" />
+      </div>
+      <span className="absolute bottom-2 right-2 rounded-full bg-indigo-900 px-2 py-1 text-[9px] font-semibold text-white">↑ Back to top</span>
+    </div>
+  ),
+  'whatsapp-chat': (
+    <div className="relative h-20 w-4/5 max-w-60 rounded-lg bg-emerald-50 p-3">
+      <div className="w-fit rounded-md bg-white px-2 py-1 text-xs font-semibold text-emerald-950">Have a question?</div>
+      <span className="absolute bottom-2 right-2 rounded-full bg-green-800 px-2.5 py-1 text-[9px] font-semibold text-white">Chat on WhatsApp</span>
+    </div>
+  ),
 };
 
 export const widgetCollections = {
@@ -126,6 +152,18 @@ export const homeWidgets = [
   {
     id: 'before-after-slider', route: '/before-after-slider', category: 'website', collection: 'content', available: true,
     title: 'Before & After Slider', description: 'Compare two images with a draggable divider.',
+  },
+  {
+    id: 'number-counter', route: '/number-counter', category: 'website', collection: 'trust', available: true,
+    title: 'Number Counter', description: 'Highlight milestones and other stats with an animated counter.',
+  },
+  {
+    id: 'back-to-top', route: '/back-to-top', category: 'website', collection: 'content', available: true,
+    title: 'Back to Top', description: 'Add a floating button that takes visitors back to the top of a long page.',
+  },
+  {
+    id: 'whatsapp-chat', route: '/whatsapp-chat', category: 'website', collection: 'communication', available: true,
+    title: 'WhatsApp Chat', description: 'Start a WhatsApp conversation with a floating or inline chat button.',
   },
   {
     id: 'instagram-feed', route: '/instagram-feed', category: 'website', collection: 'trust', available: false,
