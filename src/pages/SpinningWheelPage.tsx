@@ -48,6 +48,7 @@ export default function SpinningWheelPage() {
   const [settings, setSettings] = useState(initialSettings);
   const [tab, setTab] = useState<(typeof tabs)[number]['id']>('prizes');
   const [previewVersion, setPreviewVersion] = useState(0);
+  const [animatePreview, setAnimatePreview] = useState(false);
   const [copyStatus, setCopyStatus] = useState('');
   const totalWeight = settings.prizes.reduce((sum, prize) => sum + prize.probability, 0);
   const invalidUrl = Boolean(settings.submissionUrl.trim() && !newsletterEndpoint(settings.submissionUrl));
@@ -55,7 +56,7 @@ export default function SpinningWheelPage() {
   const embed = useMemo(() => canEmbed ? renderSpinningWheel(settings) : '', [canEmbed, settings]);
   const preview = useMemo(() => '<!doctype html><html lang="en"><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0">' +
-    renderSpinningWheel(settings, true) + '</body></html>', [settings]);
+    renderSpinningWheel(settings, animatePreview ? 'animated-preview' : 'preview') + '</body></html>', [settings, animatePreview]);
 
   function update<Key extends keyof WheelSettings>(key: Key, value: WheelSettings[Key]) {
     setCopyStatus('');
@@ -205,6 +206,14 @@ export default function SpinningWheelPage() {
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 id="wheel-preview-title" className="text-lg font-bold">Live preview</h2>
                 <button type="button" className={secondary} onClick={() => setPreviewVersion((version) => version + 1)}>Reset preview</button>
+              </div>
+              <div className="mb-3 hidden text-sm text-slate-600 motion-reduce:block">
+                <p id="wheel-motion-note">Your browser is set to reduce motion.</p>
+                <label className="mt-1 flex items-center gap-2 font-semibold text-slate-800">
+                  <input type="checkbox" checked={animatePreview} onChange={(event) => setAnimatePreview(event.target.checked)}
+                    aria-describedby="wheel-motion-note" className="h-4 w-4 accent-indigo-700" />
+                  Play full spin animation in preview
+                </label>
               </div>
               <iframe key={previewVersion} title="Spinning Wheel preview" sandbox="allow-scripts allow-forms" srcDoc={preview}
                 className="block h-[27rem] w-full rounded-xl border-0 sm:h-[29rem]" />
