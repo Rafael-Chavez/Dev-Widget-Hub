@@ -460,6 +460,24 @@
 .faq-drag-handle { cursor: grab; user-select: none; }
 .faq-drag-handle:active { cursor: grabbing; }
 .faq-accordion-page [data-faq-drop-target] { outline: 2px solid #4f46e5; outline-offset: 2px; }
+.faq-accordion-page [data-faq-drop-target="before"] {
+  outline-offset: -2px;
+  box-shadow: inset 0 4px #4f46e5;
+}
+.faq-accordion-page [data-faq-drop-target="append"] { outline-offset: -2px; }
+
+.faq-move-category {
+  align-self: flex-start;
+  max-width: calc(100% - 32px);
+  margin: 0 16px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 6px;
+  background: #f8fafc;
+  color: #334155;
+  padding: 4px 8px;
+  font-size: .8rem;
+}
+.faq-move-category:focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
 
 .remove-faq-icon {
   background: #e74c3c;

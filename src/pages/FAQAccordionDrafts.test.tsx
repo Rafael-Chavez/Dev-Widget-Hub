@@ -152,7 +152,7 @@ test('dragging a flat question updates the preview and embed, and saving and imp
   expect(readFAQDraft(draft.id)?.settings.faqs.map(({ question }) => question).slice(0, 2)).toEqual([second, first]);
 });
 
-test('reorders categories and their questions while keeping questions in their original category', () => {
+test('moves questions across categories and preserves the destination order in a draft and JSON backup', () => {
   const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
   fireEvent.click(screen.getByRole('checkbox', { name: 'Group questions into categories' }));
   function addCategory(name: string) {
@@ -174,19 +174,38 @@ test('reorders categories and their questions while keeping questions in their o
   addQuestion(shipping, 'Tracking link');
   const returns = addCategory('Returns');
   addQuestion(returns, 'Return window');
-
-  const otherQuestion = within(returns as HTMLElement).getByRole('button', { name: 'Toggle answer for Return window' }).closest('.faq-card')!;
-  dragTo('Drag to reorder question Tracking link', otherQuestion);
-  expect(within(shipping as HTMLElement).getByRole('button', { name: 'Toggle answer for Tracking link' })).toBeInTheDocument();
+  const billing = addCategory('Billing');
+  click('Toggle category Billing');
   const earlier = within(shipping as HTMLElement).getByRole('button', { name: 'Move question Tracking link up' });
   fireEvent.click(earlier);
   expect(earlier).toHaveFocus();
   expect(earlier).toHaveAttribute('aria-disabled', 'true');
+
+  click('Toggle answer for Tracking link');
+  fireEvent.click(screen.getByText('Answer goes here...', { exact: true }));
+  fill('Edit answer', 'Follow your package here.');
+  click('+ Add Link');
+  fill('Link text', 'Track parcel');
+  fill('URL', 'https://example.com/tracking');
+  click('Insert Link');
+  const otherQuestion = within(returns as HTMLElement).getByRole('button', { name: 'Toggle answer for Return window' }).closest('.faq-card')!;
+  dragTo('Drag to reorder question Tracking link', otherQuestion);
+  expect(within(shipping as HTMLElement).queryByRole('button', { name: 'Toggle answer for Tracking link' })).not.toBeInTheDocument();
+  expect(within(returns as HTMLElement).getByRole('link', { name: 'Track parcel' })).toHaveAttribute('href', 'https://example.com/tracking');
+
+  dragTo('Drag to reorder question Delivery window', within(billing as HTMLElement).getByRole('heading', { name: 'Billing' }));
+  expect(within(billing as HTMLElement).getByRole('button', { name: 'Toggle answer for Delivery window' })).toBeInTheDocument();
+  const select = within(billing as HTMLElement).getByRole('combobox', { name: 'Move question Delivery window to category' });
+  const returnsOption = within(select).getByRole<HTMLOptionElement>('option', { name: 'Returns' });
+  fireEvent.change(select, { target: { value: returnsOption.value } });
+  const movedSelect = within(returns as HTMLElement).getByRole('combobox', { name: 'Move question Delivery window to category' });
+  expect(movedSelect).toHaveFocus();
+
   dragTo('Drag to reorder category Shipping', returns);
   expect(screen.getAllByRole('heading', { level: 3 }).filter((heading) => heading.closest('.faq-category')).map((heading) => heading.textContent))
-    .toEqual(['Returns', 'Shipping']);
-  expect(embed().indexOf('Return window')).toBeLessThan(embed().indexOf('Tracking link'));
-  expect(embed().indexOf('Tracking link')).toBeLessThan(embed().indexOf('Delivery window'));
+    .toEqual(['Returns', 'Shipping', 'Billing']);
+  expect(embed().indexOf('Tracking link')).toBeLessThan(embed().indexOf('Return window'));
+  expect(embed().indexOf('Return window')).toBeLessThan(embed().indexOf('Delivery window'));
 
   click('Drafts');
   fill('Draft name', 'Reordered categories');
@@ -200,5 +219,5 @@ test('reorders categories and their questions while keeping questions in their o
   render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + draft.id]}><FAQAccordionPage /></MemoryRouter>);
   expect(embed()).toBe(expectedCode);
   expect(readFAQDraft(draft.id)?.settings.categories.map(({ name, faqs }) => [name, ...faqs.map(({ question }) => question)]))
-    .toEqual([['Returns', 'Return window'], ['Shipping', 'Tracking link', 'Delivery window']]);
+    .toEqual([['Returns', 'Tracking link', 'Return window', 'Delivery window'], ['Shipping'], ['Billing']]);
 });

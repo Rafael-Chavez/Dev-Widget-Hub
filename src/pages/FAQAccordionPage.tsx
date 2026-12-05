@@ -112,9 +112,10 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const [importingBackup, setImportingBackup] = useState(false);
   const backupInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(savedDraft?.settings ?? defaults);
-  const [drag, setDrag] = useState<{ list: string; sourceId: string; targetId?: string } | null>(null);
+  const [drag, setDrag] = useState<{ list: string; sourceId: string; categoryId?: string; targetId?: string } | null>(null);
   const [reorderStatus, setReorderStatus] = useState('');
   const reorderFocus = useRef<HTMLButtonElement | null>(null);
+  const movedQuestionFocus = useRef<string | null>(null);
   const initialPreview = defaultPreviewItems(settings);
   const embedField = useRef<HTMLTextAreaElement>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ embed: string; message: string }>();
@@ -140,13 +141,68 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   useEffect(() => {
     reorderFocus.current?.focus();
     reorderFocus.current = null;
+    if (movedQuestionFocus.current) {
+      document.getElementById('faq-move-' + movedQuestionFocus.current)?.focus();
+      movedQuestionFocus.current = null;
+    }
   }, [settings]);
 
+  function moveQuestion(sourceId: string, questionId: string, destinationId: string, beforeId?: string, focus = false) {
+    if (sourceId === destinationId) return;
+    const source = settings.categories.find((category) => category.id === sourceId);
+    const destination = settings.categories.find((category) => category.id === destinationId);
+    const question = source?.faqs.find((item) => item.id === questionId);
+    if (!question || !destination) return;
+    const index = beforeId ? destination.faqs.findIndex((item) => item.id === beforeId) : destination.faqs.length;
+    if (index < 0) return;
+    const ordered = [...destination.faqs];
+    ordered.splice(index, 0, question);
+    const categories = settings.categories.map((category) => {
+      if (category.id === sourceId) return { ...category, faqs: category.faqs.filter((item) => item.id !== questionId) };
+      if (category.id === destinationId) return { ...category, faqs: ordered };
+      return category;
+    });
+    movedQuestionFocus.current = focus ? questionId : null;
+    setSettings({ ...settings, categories });
+    setOpenCategories((current) => new Set(current).add(destinationId));
+    setReorderStatus(`${question.question.trim() || 'Question'} moved to ${destination.name.trim() || 'Category'}, position ${index + 1} of ${ordered.length}.`);
+  }
+
+  function crossCategoryDrop(destinationId: string, beforeId?: string) {
+    const sourceId = drag?.categoryId;
+    if (!drag || !sourceId || sourceId === destinationId) return undefined;
+    return () => moveQuestion(sourceId, drag.sourceId, destinationId, beforeId);
+  }
+
+  function dropTarget(id: string, drop: (() => void) | undefined, placement: 'row' | 'before' | 'append' = 'row') {
+    return {
+      'data-faq-drop-target': drop && drag?.targetId === id ? placement : undefined,
+      onDragOver(event: DragEvent<HTMLDivElement>) {
+        if (!drag || !drop) return;
+        event.preventDefault();
+        event.stopPropagation();
+        event.dataTransfer.dropEffect = 'move';
+        if (drag.targetId !== id) setDrag({ ...drag, targetId: id });
+      },
+      onDragLeave(event: DragEvent<HTMLDivElement>) {
+        if (drop && drag?.targetId === id && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+          setDrag({ ...drag, targetId: undefined });
+        }
+      },
+      onDrop(event: DragEvent<HTMLDivElement>) {
+        if (!drop) return;
+        event.preventDefault();
+        event.stopPropagation();
+        drop();
+        setDrag(null);
+      },
+    };
+  }
+
   function reorderRow<Item extends { id: string }>(
-    list: string, items: Item[], index: number, label: (item: Item) => string, commit: (ordered: Item[]) => void,
+    list: string, items: Item[], index: number, label: (item: Item) => string, commit: (ordered: Item[]) => void, categoryId?: string,
   ) {
     const { id } = items[index];
-    const dragInList = drag?.list === list ? drag : null;
 
     function move(from: number, to: number, button?: HTMLButtonElement) {
       if (from < 0 || to < 0 || to >= items.length || from === to) return;
@@ -158,43 +214,29 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
       setReorderStatus(`${label(item)} moved to position ${to + 1} of ${items.length}.`);
     }
 
+    const crossDrop = categoryId ? crossCategoryDrop(categoryId, id) : undefined;
+    const localDrop = drag?.list === list && drag.sourceId !== id
+      ? () => move(items.findIndex((item) => item.id === drag.sourceId), index)
+      : undefined;
+    const canDrag = items.length > 1 || (categoryId && settings.categories.length > 1);
     return {
-      dropProps: {
-        'data-faq-drop-target': dragInList?.targetId === id || undefined,
-        onDragOver(event: DragEvent<HTMLDivElement>) {
-          if (!dragInList || dragInList.sourceId === id) return;
-          event.preventDefault();
-          event.stopPropagation();
-          event.dataTransfer.dropEffect = 'move';
-          if (dragInList.targetId !== id) setDrag({ ...dragInList, targetId: id });
-        },
-        onDragLeave(event: DragEvent<HTMLDivElement>) {
-          if (dragInList?.targetId === id && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
-            setDrag({ ...dragInList, targetId: undefined });
-          }
-        },
-        onDrop(event: DragEvent<HTMLDivElement>) {
-          if (!dragInList) return;
-          event.preventDefault();
-          event.stopPropagation();
-          move(items.findIndex((item) => item.id === dragInList.sourceId), index);
-          setDrag(null);
-        },
-      },
-      controls: items.length > 1 && (
+      dropProps: dropTarget(id, crossDrop ?? localDrop, crossDrop ? 'before' : 'row'),
+      controls: canDrag && (
         <div className="faq-reorder-controls">
           <span className="faq-drag-handle" draggable aria-hidden="true" title={`Drag to reorder ${label(items[index])}`}
             onDragStart={(event) => {
               event.stopPropagation();
               event.dataTransfer.effectAllowed = 'move';
               event.dataTransfer.setData('text/plain', id);
-              setDrag({ list, sourceId: id });
+              setDrag({ list, sourceId: id, categoryId });
             }}
             onDragEnd={() => setDrag(null)}>⠿</span>
-          <button type="button" aria-label={`Move ${label(items[index])} up`} aria-disabled={index === 0}
-            onClick={(event) => move(index, index - 1, event.currentTarget)}>↑</button>
-          <button type="button" aria-label={`Move ${label(items[index])} down`} aria-disabled={index === items.length - 1}
-            onClick={(event) => move(index, index + 1, event.currentTarget)}>↓</button>
+          {items.length > 1 && <>
+            <button type="button" aria-label={`Move ${label(items[index])} up`} aria-disabled={index === 0}
+              onClick={(event) => move(index, index - 1, event.currentTarget)}>↑</button>
+            <button type="button" aria-label={`Move ${label(items[index])} down`} aria-disabled={index === items.length - 1}
+              onClick={(event) => move(index, index + 1, event.currentTarget)}>↓</button>
+          </>}
         </div>
       ),
     };
@@ -786,7 +828,11 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
           {(settings.useCategories
             ? settings.categories.length > 1 || settings.categories.some((category) => category.faqs.length > 1)
             : settings.faqs.length > 1) &&
-            <p className="faq-preview-label faq-reorder-hint">Drag the dotted handles or use the arrow buttons to reorder. Questions stay in their category.</p>}
+            <p className="faq-preview-label faq-reorder-hint">
+              Drag the dotted handles or use the arrow buttons to reorder.
+              {settings.useCategories && settings.categories.length > 1 &&
+                ' Drop a question on another category’s heading to add it at the end, or on a question to insert it before that question.'}
+            </p>}
           <p className="sr-only" role="status">{reorderStatus}</p>
           <div className="faq-widget-preview">
             {settings.title && React.createElement(
@@ -803,7 +849,8 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                     (categories) => setSettings((current) => ({ ...current, categories })));
                   return (
                     <div key={category.id} className="faq-category" {...categoryOrder.dropProps}>
-                      <div className="faq-category-header" style={{ background: settings.bgColor }}>
+                      <div className="faq-category-header" style={{ background: settings.bgColor }}
+                        {...dropTarget(category.id, crossCategoryDrop(category.id), 'append')}>
                         <h3
                           contentEditable
                           suppressContentEditableWarning
@@ -846,7 +893,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                                 (faqs) => setSettings((current) => ({
                                   ...current, categories: current.categories.map((group) =>
                                     group.id === category.id ? { ...group, faqs } : group),
-                                })));
+                                })), category.id);
 
                               return (
                                 <div
@@ -912,6 +959,18 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                                       </button>
                                     </div>
                                   </div>
+                                  {settings.categories.length > 1 && (
+                                    <select id={`faq-move-${faq.id}`} className="faq-move-category" value=""
+                                      aria-label={`Move question ${faq.question.trim() || 'Question'} to category`}
+                                      onChange={(event) => {
+                                        if (event.target.value) moveQuestion(category.id, faq.id, event.target.value, undefined, true);
+                                      }}>
+                                      <option value="">Move to category</option>
+                                      {settings.categories.filter((group) => group.id !== category.id).map((group) => (
+                                        <option key={group.id} value={group.id}>{group.name.trim() || 'Category'}</option>
+                                      ))}
+                                    </select>
+                                  )}
                                   {isOpen && (
                                     <div className="faq-answer-editable">
                                       {isEditingAnswer ? (
