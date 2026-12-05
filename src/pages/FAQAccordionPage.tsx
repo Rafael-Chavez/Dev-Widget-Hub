@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import './FAQAccordionPage.css';
+import { faqAccordionEmbed, faqAnswerLink, safeFAQAnswer } from './faqAccordionEmbed';
 
 interface FAQItem {
   id: string;
@@ -64,18 +65,26 @@ const templates: Template[] = [
     textColor: '#e2e8f0',
     questionColor: '#f7fafc',
     borderRadius: 10
-  }
+  },
+  { name: 'Coastal', accentColor: '#0e7490', bgColor: '#ecfeff', textColor: '#164e63', questionColor: '#083344', borderRadius: 14 },
+  { name: 'Studio', accentColor: '#6d28d9', bgColor: '#f5f3ff', textColor: '#4c1d95', questionColor: '#2e1065', borderRadius: 18 },
+  { name: 'Editorial', accentColor: '#475569', bgColor: '#ffffff', textColor: '#334155', questionColor: '#0f172a', borderRadius: 0 },
 ];
 
 const FAQAccordionPage: React.FC = () => {
   const navigate = useNavigate();
+  const embedField = useRef<HTMLTextAreaElement>(null);
+  const nextId = useRef(5);
+  const [copyFeedback, setCopyFeedback] = useState<{ embed: string; message: string }>();
   const [activeTab, setActiveTab] = useState<'content' | 'style'>('content');
   const [openFAQs, setOpenFAQs] = useState<Set<string>>(new Set());
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingField, setEditingField] = useState<'question' | 'answer' | null>(null);
   const [showLinkModal, setShowLinkModal] = useState(false);
+  const [linkTarget, setLinkTarget] = useState('');
   const [linkText, setLinkText] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
+  const [linkError, setLinkError] = useState('');
   const [openCategories, setOpenCategories] = useState<Set<string>>(new Set());
 
   const applyTemplate = (template: Template) => {
@@ -128,7 +137,7 @@ const FAQAccordionPage: React.FC = () => {
 
   const addFAQ = () => {
     const newFAQ: FAQItem = {
-      id: Date.now().toString(),
+      id: String(nextId.current++),
       question: 'New Question',
       answer: 'Answer goes here...'
     };
@@ -159,21 +168,44 @@ const FAQAccordionPage: React.FC = () => {
   };
 
   const insertLink = () => {
-    if (editingId && editingField === 'answer' && linkText && linkUrl) {
-      const faq = settings.faqs.find(f => f.id === editingId);
-      if (faq) {
-        const linkHtml = `<a href="${linkUrl}" target="_blank" rel="noopener noreferrer">${linkText}</a>`;
-        updateFAQ(editingId, 'answer', faq.answer + ' ' + linkHtml);
-        setShowLinkModal(false);
-        setLinkText('');
-        setLinkUrl('');
-      }
+    const link = faqAnswerLink(linkUrl, linkText.trim());
+    if (!link || !linkText.trim()) {
+      setLinkError('Enter link text and a valid URL.');
+      return;
     }
+    const category = settings.categories.find((group) => group.faqs.some((faq) => faq.id === linkTarget));
+    const faq = (category?.faqs ?? settings.faqs).find((item) => item.id === linkTarget);
+    if (faq) {
+      const answer = faq.answer + ' ' + link;
+      if (category) updateCategoryFAQ(category.id, faq.id, 'answer', answer);
+      else updateFAQ(faq.id, 'answer', answer);
+    }
+    setShowLinkModal(false);
+  };
+
+  const openLinkEditor = (id: string) => {
+    setLinkTarget(id);
+    setLinkText('');
+    setLinkUrl('');
+    setLinkError('');
+    setShowLinkModal(true);
+  };
+
+  const showDefaults = (useCategories: boolean, defaultOpen: boolean) => {
+    const category = useCategories ? settings.categories.find((group) => group.faqs.length > 0) : undefined;
+    const first = (useCategories ? category?.faqs : settings.faqs)?.[0];
+    setOpenFAQs(new Set(defaultOpen && first ? [first.id] : []));
+    setOpenCategories(new Set(defaultOpen && category ? [category.id] : []));
+  };
+
+  const setDefaultOpen = (defaultOpen: boolean) => {
+    setSettings((current) => ({ ...current, defaultOpen }));
+    showDefaults(settings.useCategories, defaultOpen);
   };
 
   const addCategory = () => {
     const newCategory: FAQCategory = {
-      id: Date.now().toString(),
+      id: String(nextId.current++),
       name: 'New Category',
       faqs: []
     };
@@ -181,6 +213,7 @@ const FAQAccordionPage: React.FC = () => {
       ...settings,
       categories: [...settings.categories, newCategory]
     });
+    setOpenCategories((current) => new Set(current).add(newCategory.id));
   };
 
   const updateCategory = (id: string, name: string) => {
@@ -201,7 +234,7 @@ const FAQAccordionPage: React.FC = () => {
 
   const addFAQToCategory = (categoryId: string) => {
     const newFAQ: FAQItem = {
-      id: Date.now().toString(),
+      id: String(nextId.current++),
       question: 'New Question',
       answer: 'Answer goes here...',
       categoryId
@@ -267,75 +300,16 @@ const FAQAccordionPage: React.FC = () => {
     setOpenFAQs(newOpenFAQs);
   };
 
-  const generateEmbedCode = (): string => {
-    const titleHtml = settings.title
-      ? `<${settings.titleTag} style="color: ${settings.questionColor}; margin: 0 0 30px; font-size: 32px; font-weight: 700; text-align: center;">${settings.title}</${settings.titleTag}>`
-      : '';
-
-    const faqsHtml = settings.faqs.map((faq, index) => {
-      const isDefaultOpen = settings.defaultOpen && index === 0;
-      const iconHtml = settings.showIcon
-        ? `<span data-icon style="flex-shrink: 0; font-size: 24px; font-weight: bold; color: ${settings.accentColor}; transition: transform 0.3s;">${isDefaultOpen ? '−' : '+'}</span>`
-        : '';
-
-      return `<div data-faq-item style="background: ${settings.bgColor}; border: 2px solid ${isDefaultOpen ? settings.accentColor : '#e0e0e0'}; border-radius: ${settings.borderRadius}px; overflow: hidden; transition: all 0.3s;">
-      <button onclick="toggleFAQ(this, ${index})" onmouseenter="this.style.backgroundColor='rgba(0,0,0,0.02)'" onmouseleave="this.style.backgroundColor='transparent'" style="width: 100%; padding: 20px; background: transparent; border: none; text-align: left; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 15px; font-size: 18px; font-weight: 600; color: ${settings.questionColor}; transition: all 0.3s;">
-        <span>${faq.question}</span>${iconHtml}
-      </button>
-      <div data-answer style="max-height: ${isDefaultOpen ? '1000px' : '0'}; overflow: hidden; transition: max-height 0.3s ease-out;">
-        <div style="padding: 0 20px 20px; color: ${settings.textColor}; font-size: 16px; line-height: 1.6;">${faq.answer}</div>
-      </div>
-    </div>`;
-    }).join('');
-
-    return `<!-- FAQ Accordion Widget -->
-<div id="faq-accordion-container" style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px;">
-  ${titleHtml}
-  <div style="display: flex; flex-direction: column; gap: 12px;">
-    ${faqsHtml}
-  </div>
-</div>
-<script>
-  const openItems = new Set(${settings.defaultOpen ? '[0]' : '[]'});
-  function toggleFAQ(btn, index) {
-    const item = btn.parentElement;
-    const answer = item.querySelector('[data-answer]');
-    const icon = btn.querySelector('[data-icon]');
-    const isOpen = openItems.has(index);
-
-    if (!${settings.allowMultipleOpen}) {
-      document.querySelectorAll('[data-faq-item]').forEach((otherItem, otherIndex) => {
-        if (otherIndex !== index) {
-          const otherAnswer = otherItem.querySelector('[data-answer]');
-          const otherIcon = otherItem.querySelector('[data-icon]');
-          if (otherAnswer) otherAnswer.style.maxHeight = '0';
-          otherItem.style.borderColor = '#e0e0e0';
-          if (otherIcon) { otherIcon.textContent = '+'; otherIcon.style.transform = 'rotate(0deg)'; }
-          openItems.delete(otherIndex);
-        }
-      });
+  const embed = faqAccordionEmbed(settings);
+  const copyEmbedCode = async () => {
+    try {
+      await navigator.clipboard.writeText(embed);
+      setCopyFeedback({ embed, message: 'Embed code copied.' });
+    } catch {
+      embedField.current?.focus();
+      embedField.current?.select();
+      setCopyFeedback({ embed, message: 'Code selected. Use your device?s copy shortcut.' });
     }
-
-    if (isOpen) {
-      openItems.delete(index);
-      answer.style.maxHeight = '0';
-      if (icon) { icon.textContent = '+'; icon.style.transform = 'rotate(0deg)'; }
-      item.style.borderColor = '#e0e0e0';
-    } else {
-      openItems.add(index);
-      answer.style.maxHeight = answer.scrollHeight + 'px';
-      if (icon) { icon.textContent = '−'; icon.style.transform = 'rotate(180deg)'; }
-      item.style.borderColor = '${settings.accentColor}';
-    }
-  }
-</script>`;
-  };
-
-  const copyEmbedCode = () => {
-    const code = generateEmbedCode();
-    navigator.clipboard.writeText(code).then(() => {
-      alert('Embed code copied to clipboard!');
-    });
   };
 
   return (
@@ -355,22 +329,25 @@ const FAQAccordionPage: React.FC = () => {
           <button
             className={`tab-nav-btn ${activeTab === 'content' ? 'active' : ''}`}
             onClick={() => setActiveTab('content')}
+            aria-pressed={activeTab === 'content'}
           >
             Content
           </button>
           <button
             className={`tab-nav-btn ${activeTab === 'style' ? 'active' : ''}`}
             onClick={() => setActiveTab('style')}
+            aria-pressed={activeTab === 'style'}
           >
             Style
           </button>
         </div>
+        <a href="#faq-preview" className="faq-preview-jump">Jump to live preview</a>
 
         <div className="tab-content">
           {activeTab === 'content' && (
             <div className="tab-pane active">
               <div className="content-section">
-                <h3 className="section-title">Section Title</h3>
+                <h3 className="section-title">Heading</h3>
                 <div className="control-group">
                   <label htmlFor="title">Title</label>
                   <input
@@ -381,8 +358,8 @@ const FAQAccordionPage: React.FC = () => {
                     placeholder="Frequently Asked Questions"
                   />
                 </div>
-                <div className="control-group">
-                  <label htmlFor="titleTag">Title Tag</label>
+                <div className="control-group" role="group" aria-label="Heading level">
+                  <span className="control-label-text">Heading level</span>
                   <div className="segmented-control">
                     {(['h1', 'h2', 'h3', 'p'] as const).map(tag => (
                       <div key={tag} className="segmented-option">
@@ -401,15 +378,18 @@ const FAQAccordionPage: React.FC = () => {
               </div>
 
               <div className="content-section">
-                <h3 className="section-title">FAQ Organization</h3>
+                <h3 className="section-title">Questions & categories</h3>
                 <div className="control-group">
                   <label>
                     <input
                       type="checkbox"
                       checked={settings.useCategories}
-                      onChange={(e) => setSettings({...settings, useCategories: e.target.checked})}
+                      onChange={(e) => {
+                        setSettings({ ...settings, useCategories: e.target.checked });
+                        showDefaults(e.target.checked, settings.defaultOpen);
+                      }}
                     />
-                    <span>Use Categories (Collapsible Sections)</span>
+                    <span>Group questions into categories</span>
                   </label>
                 </div>
               </div>
@@ -418,7 +398,7 @@ const FAQAccordionPage: React.FC = () => {
                 <div className="content-section">
                   <h3 className="section-title">Manage Categories</h3>
                   <p style={{ color: '#888', fontSize: '0.85rem', marginBottom: '12px' }}>
-                    Create categories to organize your FAQs. Click on text in the preview to edit inline.
+                    Add a category, then add questions inside it in the preview.
                   </p>
                   <button className="add-faq-btn" onClick={addCategory}>
                     + Add Category
@@ -435,36 +415,8 @@ const FAQAccordionPage: React.FC = () => {
                   </button>
                 </div>
               )}
-            </div>
-          )}
-
-          {activeTab === 'style' && (
-            <div className="tab-pane active">
               <div className="content-section">
-                <h3 className="section-title">Templates</h3>
-                <div className="control-group">
-                  <label htmlFor="template">Choose a Style Template</label>
-                  <div className="template-grid">
-                    {templates.map((template, index) => (
-                      <button
-                        key={index}
-                        className="template-btn"
-                        onClick={() => applyTemplate(template)}
-                        title={`Apply ${template.name} theme`}
-                      >
-                        <div className="template-preview" style={{ background: template.bgColor, border: `2px solid ${template.accentColor}` }}>
-                          <span style={{ color: template.questionColor, fontSize: '11px', fontWeight: '600' }}>
-                            {template.name}
-                          </span>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-
-              <div className="content-section">
-                <h3 className="section-title">Behavior</h3>
+                <h3 className="section-title">Opening behavior</h3>
                 <div className="control-group">
                   <label>
                     <input
@@ -481,7 +433,7 @@ const FAQAccordionPage: React.FC = () => {
                     <input
                       type="checkbox"
                       checked={settings.defaultOpen}
-                      onChange={(e) => setSettings({...settings, defaultOpen: e.target.checked})}
+                      onChange={(e) => setDefaultOpen(e.target.checked)}
                     />
                     <span>First Item Open by Default</span>
                   </label>
@@ -496,6 +448,36 @@ const FAQAccordionPage: React.FC = () => {
                     />
                     <span>Show +/- Icons</span>
                   </label>
+                </div>
+              </div>
+
+            </div>
+          )}
+
+          {activeTab === 'style' && (
+            <div className="tab-pane active">
+              <div className="content-section">
+                <h3 className="section-title">Templates</h3>
+                <div className="control-group">
+                  <p className="faq-field-hint">Apply a preset, then fine-tune its colors and corners.</p>
+                  <div className="template-grid" role="group" aria-label="Style templates">
+                    {templates.map((template) => (
+                      <button
+                        key={template.name}
+                        className="template-btn"
+                        onClick={() => applyTemplate(template)}
+                        aria-pressed={settings.accentColor === template.accentColor && settings.bgColor === template.bgColor &&
+                          settings.textColor === template.textColor && settings.questionColor === template.questionColor &&
+                          settings.borderRadius === template.borderRadius}
+                      >
+                        <div className="template-preview" style={{ background: template.bgColor, border: `2px solid ${template.accentColor}`, borderRadius: template.borderRadius }}>
+                          <span style={{ color: template.questionColor, fontSize: '11px', fontWeight: '600' }}>
+                            {template.name}
+                          </span>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
                 </div>
               </div>
 
@@ -565,11 +547,12 @@ const FAQAccordionPage: React.FC = () => {
       </div>
 
       <div className="main-content">
-        <div className="preview-area">
+        <div className="preview-area" id="faq-preview">
+          <h2 className="faq-preview-label">Live preview</h2>
           <div className="faq-widget-preview">
             {settings.title && React.createElement(
               settings.titleTag,
-              { style: { color: settings.questionColor, margin: '0 0 40px', fontSize: '36px', fontWeight: '700', textAlign: 'center' as const } },
+              { className: 'faq-widget-heading', style: { color: settings.questionColor, background: settings.bgColor, borderRadius: settings.borderRadius } },
               settings.title
             )}
             {settings.useCategories ? (
@@ -578,7 +561,7 @@ const FAQAccordionPage: React.FC = () => {
                   const isCategoryOpen = openCategories.has(category.id);
                   return (
                     <div key={category.id} className="faq-category">
-                      <div className="faq-category-header" onClick={() => toggleCategory(category.id)}>
+                      <div className="faq-category-header" style={{ background: settings.bgColor }}>
                         <h3
                           contentEditable
                           suppressContentEditableWarning
@@ -599,6 +582,9 @@ const FAQAccordionPage: React.FC = () => {
                           )}
                           <button
                             className="toggle-faq-icon"
+                            onClick={() => toggleCategory(category.id)}
+                            aria-expanded={isCategoryOpen}
+                            aria-label={`Toggle category ${category.name}`}
                             style={{ color: settings.accentColor }}
                           >
                             {isCategoryOpen ? '−' : '+'}
@@ -667,30 +653,34 @@ const FAQAccordionPage: React.FC = () => {
                                       <button
                                         className="toggle-faq-icon"
                                         onClick={() => toggleFAQ(faq.id)}
+                                        aria-expanded={isOpen}
+                                        aria-label={`Toggle answer for ${faq.question}`}
                                         style={{ color: settings.accentColor }}
                                       >
-                                        {isOpen ? '−' : '+'}
+                                        {settings.showIcon ? (isOpen ? '−' : '+') : isOpen ? 'Hide' : 'Show'}
                                       </button>
                                     </div>
                                   </div>
                                   {isOpen && (
                                     <div className="faq-answer-editable">
                                       {isEditingAnswer ? (
-                                        <div>
+                                        <div onBlur={(event) => {
+                                          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                                            setEditingId(null);
+                                            setEditingField(null);
+                                          }
+                                        }}>
                                           <textarea
+                                            aria-label="Edit answer"
                                             value={faq.answer}
                                             onChange={(e) => updateCategoryFAQ(category.id, faq.id, 'answer', e.target.value)}
-                                            onBlur={() => {
-                                              setEditingId(null);
-                                              setEditingField(null);
-                                            }}
                                             autoFocus
                                             className="inline-edit-textarea"
                                             style={{ color: settings.textColor }}
                                           />
                                           <button
                                             className="add-link-btn"
-                                            onClick={() => setShowLinkModal(true)}
+                                            onClick={() => openLinkEditor(faq.id)}
                                             onMouseDown={(e) => e.preventDefault()}
                                           >
                                             + Add Link
@@ -698,13 +688,14 @@ const FAQAccordionPage: React.FC = () => {
                                         </div>
                                       ) : (
                                         <div
-                                          onClick={() => {
+                                          onClick={(event) => {
+                                            if (event.target instanceof Element && event.target.closest('a')) return;
                                             setEditingId(faq.id);
                                             setEditingField('answer');
                                           }}
                                           style={{ color: settings.textColor }}
                                           className="answer-text"
-                                          dangerouslySetInnerHTML={{ __html: faq.answer }}
+                                          dangerouslySetInnerHTML={{ __html: safeFAQAnswer(faq.answer) }}
                                         />
                                       )}
                                     </div>
@@ -783,30 +774,34 @@ const FAQAccordionPage: React.FC = () => {
                         <button
                           className="toggle-faq-icon"
                           onClick={() => toggleFAQ(faq.id)}
+                          aria-expanded={isOpen}
+                          aria-label={`Toggle answer for ${faq.question}`}
                           style={{ color: settings.accentColor }}
                         >
-                          {isOpen ? '−' : '+'}
+                          {settings.showIcon ? (isOpen ? '−' : '+') : isOpen ? 'Hide' : 'Show'}
                         </button>
                       </div>
                     </div>
                     {isOpen && (
                       <div className="faq-answer-editable">
                         {isEditingAnswer ? (
-                          <div>
+                          <div onBlur={(event) => {
+                            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                              setEditingId(null);
+                              setEditingField(null);
+                            }
+                          }}>
                             <textarea
+                              aria-label="Edit answer"
                               value={faq.answer}
                               onChange={(e) => updateFAQ(faq.id, 'answer', e.target.value)}
-                              onBlur={() => {
-                                setEditingId(null);
-                                setEditingField(null);
-                              }}
                               autoFocus
                               className="inline-edit-textarea"
                               style={{ color: settings.textColor }}
                             />
                             <button
                               className="add-link-btn"
-                              onClick={() => setShowLinkModal(true)}
+                              onClick={() => openLinkEditor(faq.id)}
                               onMouseDown={(e) => e.preventDefault()}
                             >
                               + Add Link
@@ -814,13 +809,14 @@ const FAQAccordionPage: React.FC = () => {
                           </div>
                         ) : (
                           <div
-                            onClick={() => {
+                            onClick={(event) => {
+                              if (event.target instanceof Element && event.target.closest('a')) return;
                               setEditingId(faq.id);
                               setEditingField('answer');
                             }}
                             style={{ color: settings.textColor }}
                             className="answer-text"
-                            dangerouslySetInnerHTML={{ __html: faq.answer }}
+                            dangerouslySetInnerHTML={{ __html: safeFAQAnswer(faq.answer) }}
                           />
                         )}
                       </div>
@@ -835,19 +831,22 @@ const FAQAccordionPage: React.FC = () => {
           <div className="export-section">
             <h2>Embed Code</h2>
             <p>Copy and paste this code into your website to display your FAQ accordion.</p>
-            <div className="code-box">{generateEmbedCode()}</div>
-            <button className="copy-btn" onClick={copyEmbedCode}>Copy to Clipboard</button>
+            <textarea className="code-box" aria-label="Generated embed code" rows={5} ref={embedField} readOnly value={embed} onFocus={(event) => event.currentTarget.select()} />
+            <button className="copy-btn" onClick={copyEmbedCode}>Copy embed code</button>
+            <p role="status">{copyFeedback?.embed === embed ? copyFeedback.message : ''}</p>
           </div>
         </div>
       </div>
 
       {showLinkModal && (
         <div className="modal-overlay" onClick={() => setShowLinkModal(false)}>
-          <div className="modal-content" onClick={(e) => e.stopPropagation()}>
-            <h3>Add Link</h3>
+          <div className="modal-content" role="dialog" aria-modal="true" aria-labelledby="faq-link-title"
+            onClick={(e) => e.stopPropagation()} onKeyDown={(event) => { if (event.key === 'Escape') setShowLinkModal(false); }}>
+            <h3 id="faq-link-title">Add link</h3>
             <div className="control-group">
-              <label>Link Text</label>
+              <label htmlFor="faq-link-text">Link text</label>
               <input
+                id="faq-link-text"
                 type="text"
                 value={linkText}
                 onChange={(e) => setLinkText(e.target.value)}
@@ -856,14 +855,16 @@ const FAQAccordionPage: React.FC = () => {
               />
             </div>
             <div className="control-group">
-              <label>URL</label>
+              <label htmlFor="faq-link-url">URL</label>
               <input
+                id="faq-link-url"
                 type="url"
                 value={linkUrl}
                 onChange={(e) => setLinkUrl(e.target.value)}
                 placeholder="https://example.com"
               />
             </div>
+            {linkError && <p role="alert" className="faq-link-error">{linkError}</p>}
             <div className="modal-actions">
               <button className="cancel-btn" onClick={() => setShowLinkModal(false)}>Cancel</button>
               <button className="insert-btn" onClick={insertLink}>Insert Link</button>
