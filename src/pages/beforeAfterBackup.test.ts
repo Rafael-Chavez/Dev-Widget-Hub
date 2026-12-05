@@ -16,6 +16,8 @@ const project: BeforeAfterDraft = {
     afterPosition: { x: 8, y: -22 },
     beforeZoom: 50,
     afterZoom: 300,
+    beforeRotation: -180,
+    afterRotation: 45,
   },
 };
 
@@ -27,6 +29,7 @@ test('round-trips complete and partial drafts with their original image data and
       orientation: 'horizontal', aspectRatio: 'auto', imageFit: 'cover',
       beforePosition: { x: 0, y: 0 }, afterPosition: { x: 0, y: 0 },
       beforeZoom: 100, afterZoom: 100,
+      beforeRotation: 0, afterRotation: 0,
     },
   };
   expect(parseBeforeAfterBackup('\uFEFF' + createBeforeAfterBackup([project, partial]))).toEqual([project, partial]);
@@ -84,6 +87,21 @@ test('defaults missing zoom settings and rejects invalid zoom levels', () => {
   expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
   content.beforeZoom = 100;
   content.afterZoom = 99.5;
+  expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
+});
+
+test('defaults missing rotations to zero and rejects invalid angles', () => {
+  const backup = JSON.parse(createBeforeAfterBackup([project]));
+  const content = backup.drafts[0].content;
+  delete content.beforeRotation;
+  delete content.afterRotation;
+  expect(parseBeforeAfterBackup(JSON.stringify(backup))).toEqual([
+    { ...project, content: { ...project.content, beforeRotation: 0, afterRotation: 0 } },
+  ]);
+  content.beforeRotation = -181;
+  expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
+  content.beforeRotation = 180;
+  content.afterRotation = '35';
   expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
 });
 

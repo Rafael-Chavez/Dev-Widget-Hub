@@ -5,7 +5,7 @@ import { createBeforeAfterBackup, parseBeforeAfterBackup } from './beforeAfterBa
 import { beforeAfterDrafts, comparisonImageSizeLimit, comparisonImageTypes, comparisonLabelLimit } from './beforeAfterDrafts';
 import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
 import {
-  comparisonAspectRatios, comparisonOffsetLimit, comparisonRatio, comparisonZoom, defaultComparisonFraming,
+  comparisonAspectRatios, comparisonOffsetLimit, comparisonRatio, comparisonRotationLimit, comparisonZoom, defaultComparisonFraming,
   isComparisonAspectRatio, isComparisonImageFit, renderBeforeAfter,
 } from './beforeAfterEmbed';
 import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
@@ -25,8 +25,8 @@ const draftButtonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm f
 const defaultLabels = { before: 'Before', after: 'After' };
 const defaultPosition = 50;
 const sides = [
-  { id: 'before', label: 'Before', positionKey: 'beforePosition', zoomKey: 'beforeZoom' },
-  { id: 'after', label: 'After', positionKey: 'afterPosition', zoomKey: 'afterZoom' },
+  { id: 'before', label: 'Before', positionKey: 'beforePosition', zoomKey: 'beforeZoom', rotationKey: 'beforeRotation' },
+  { id: 'after', label: 'After', positionKey: 'afterPosition', zoomKey: 'afterZoom', rotationKey: 'afterRotation' },
 ] as const;
 const positionAxes = [
   { axis: 'x', label: 'horizontal', negative: 'left', positive: 'right' },
@@ -95,10 +95,11 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
     orientation !== (savedContent?.orientation ?? 'horizontal') ||
     framing.aspectRatio !== (savedContent?.aspectRatio ?? defaultComparisonFraming.aspectRatio) ||
     framing.imageFit !== (savedContent?.imageFit ?? defaultComparisonFraming.imageFit) ||
-    sides.some(({ positionKey, zoomKey }) => {
+    sides.some(({ positionKey, zoomKey, rotationKey }) => {
       const savedPosition = savedContent?.[positionKey] ?? defaultComparisonFraming[positionKey];
       return framing[positionKey].x !== savedPosition.x || framing[positionKey].y !== savedPosition.y ||
-        framing[zoomKey] !== (savedContent?.[zoomKey] ?? defaultComparisonFraming[zoomKey]);
+        framing[zoomKey] !== (savedContent?.[zoomKey] ?? defaultComparisonFraming[zoomKey]) ||
+        framing[rotationKey] !== (savedContent?.[rotationKey] ?? defaultComparisonFraming[rotationKey]);
     }) ||
     draftName.trim() !== (savedDraft?.info.name ?? '');
   const embed = useMemo(() => before && after
@@ -135,6 +136,8 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
           afterPosition: draft.content.afterPosition ?? defaultComparisonFraming.afterPosition,
           beforeZoom: draft.content.beforeZoom ?? defaultComparisonFraming.beforeZoom,
           afterZoom: draft.content.afterZoom ?? defaultComparisonFraming.afterZoom,
+          beforeRotation: draft.content.beforeRotation ?? defaultComparisonFraming.beforeRotation,
+          afterRotation: draft.content.afterRotation ?? defaultComparisonFraming.afterRotation,
         });
       }).catch(() => {
         if (current) setDraftStatus('Could not open the draft. Check that browser storage is available.');
@@ -368,12 +371,15 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
               </p>
 
               <p className="mt-2 text-sm text-slate-600">
-                Position and zoom each image to line up details. Adjustments can expose the background or crop the image.
+                Move, zoom, or rotate each image to line up details. This can expose the background or crop the image.
               </p>
 
-              {sides.map(({ id, label, positionKey, zoomKey }) => {
+              {sides.map(({ id, label, positionKey, zoomKey, rotationKey }) => {
                 const { image, error, pending } = uploads[id];
                 const zoom = framing[zoomKey];
+                const rotation = framing[rotationKey];
+                const rotationText = rotation === 0 ? '0 degrees' :
+                  `${Math.abs(rotation)} degrees ${rotation < 0 ? 'counterclockwise' : 'clockwise'}`;
                 return (
                   <div key={id} className="mt-5 space-y-2">
                     <label htmlFor={`comparison-${id}-image`} className="block text-sm font-semibold">{label} image</label>
@@ -417,7 +423,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                           </div>
                         );
                       })}
-                      <div className="col-span-2">
+                      <div className="min-w-0">
                         <div className="flex justify-between gap-3 text-sm">
                           <label htmlFor={`comparison-${id}-zoom`} className="capitalize">
                             <span className="sr-only">{label} image </span>zoom
@@ -429,6 +435,21 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                           onChange={(event) => {
                             const value = Number(event.target.value);
                             setFraming((current) => ({ ...current, [zoomKey]: value }));
+                          }} />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="flex justify-between gap-2 text-sm">
+                          <label htmlFor={`comparison-${id}-rotation`} className="capitalize">
+                            <span className="sr-only">{label} image </span>rotation
+                          </label>
+                          <span aria-hidden="true" className="text-slate-600">{rotation}°</span>
+                        </div>
+                        <input id={`comparison-${id}-rotation`} className="block w-full accent-blue-700" type="range"
+                          min={-comparisonRotationLimit} max={comparisonRotationLimit} step={1}
+                          value={rotation} aria-valuetext={rotationText}
+                          onChange={(event) => {
+                            const value = Number(event.target.value);
+                            setFraming((current) => ({ ...current, [rotationKey]: value }));
                           }} />
                       </div>
                     </fieldset>

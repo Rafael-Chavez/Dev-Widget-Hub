@@ -22,6 +22,8 @@ export interface ComparisonFraming {
   afterPosition: ComparisonImagePosition;
   beforeZoom: number;
   afterZoom: number;
+  beforeRotation: number;
+  afterRotation: number;
 }
 
 export interface ComparisonImagePosition {
@@ -31,10 +33,12 @@ export interface ComparisonImagePosition {
 
 export const comparisonOffsetLimit = 50;
 export const comparisonZoom = { min: 50, max: 300, initial: 100 };
+export const comparisonRotationLimit = 180;
 const center: ComparisonImagePosition = { x: 0, y: 0 };
 export const defaultComparisonFraming: ComparisonFraming = {
   aspectRatio: 'auto', imageFit: 'cover', beforePosition: center, afterPosition: center,
   beforeZoom: comparisonZoom.initial, afterZoom: comparisonZoom.initial,
+  beforeRotation: 0, afterRotation: 0,
 };
 
 export function isComparisonAspectRatio(value: unknown): value is ComparisonFraming['aspectRatio'] {
@@ -53,6 +57,10 @@ export function isComparisonZoom(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= comparisonZoom.min && value <= comparisonZoom.max;
 }
 
+export function isComparisonRotation(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= comparisonRotationLimit;
+}
+
 export function comparisonRatio({ width, height }: ComparisonImage, ratio = defaultComparisonFraming.aspectRatio): number {
   return comparisonAspectRatios[ratio] ?? Math.min(2, Math.max(0.75, width / height));
 }
@@ -63,14 +71,15 @@ function escapeHtml(value: string): string {
 }
 
 function renderImage(
-  image: ComparisonImage, label: string, side: 'before' | 'after', position: ComparisonImagePosition, zoom: number,
+  image: ComparisonImage, label: string, side: 'before' | 'after', position: ComparisonImagePosition, zoom: number, rotation: number,
 ): string {
   const x = isComparisonOffset(position.x) ? position.x : 0;
   const y = isComparisonOffset(position.y) ? position.y : 0;
   const scale = isComparisonZoom(zoom) ? zoom / 100 : 1;
-  // Scale around the image center before translating, so zooming does not change the chosen offset.
+  const angle = isComparisonRotation(rotation) ? rotation : 0;
+  // Scale and rotate around the image center before applying the chosen offset.
   return `<div class="dwh-comparison-image dwh-comparison-${side}">
-    <img src="${escapeHtml(image.src)}" alt="${label}" style="transform:translate(${x}%,${y}%) scale(${scale})">
+    <img src="${escapeHtml(image.src)}" alt="${label}" style="transform:translate(${x}%,${y}%) rotate(${angle}deg) scale(${scale})">
   </div>`;
 }
 
@@ -154,7 +163,7 @@ export function renderBeforeAfter(
   orientation: ComparisonOrientation = 'horizontal',
   {
     aspectRatio, imageFit, beforePosition = defaultComparisonFraming.beforePosition, afterPosition = defaultComparisonFraming.afterPosition,
-    beforeZoom, afterZoom,
+    beforeZoom, afterZoom, beforeRotation, afterRotation,
   }: ComparisonFraming = defaultComparisonFraming,
 ): string {
   const beforeText = escapeHtml(beforeLabel.trim());
@@ -165,8 +174,8 @@ export function renderBeforeAfter(
   return `<!-- Dev Widget Hub Before & After Slider -->
 <style>${styles}</style>
 <section class="dwh-image-comparison" data-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-label="Before and after comparison" style="aspect-ratio:${comparisonRatio(before, aspectRatio)};--dwh-comparison-fit:${imageFit};--dwh-comparison-position:${position}%">
-  ${renderImage(before, beforeText || 'Before image', 'before', beforePosition, beforeZoom)}
-  ${renderImage(after, afterText || 'After image', 'after', afterPosition, afterZoom)}
+  ${renderImage(before, beforeText || 'Before image', 'before', beforePosition, beforeZoom, beforeRotation)}
+  ${renderImage(after, afterText || 'After image', 'after', afterPosition, afterZoom, afterRotation)}
   <input class="dwh-comparison-range" type="range" min="0" max="100" value="${position}" aria-label="Before image visibility" aria-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-valuetext="${position}% before">
   ${beforeText ? `<span class="dwh-comparison-label dwh-comparison-before-label" aria-hidden="true">${beforeText}</span>` : ''}
   ${afterText ? `<span class="dwh-comparison-label dwh-comparison-after-label" aria-hidden="true">${afterText}</span>` : ''}
