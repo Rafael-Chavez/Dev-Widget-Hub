@@ -280,3 +280,50 @@ test('swaps images, labels, and alignment without changing the comparison settin
     afterPosition: content.beforePosition, afterZoom: 142, afterRotation: -27,
   }, info.id);
 });
+
+test('overlays the preview with adjustable opacity and keeps the generated embed a comparison slider', async () => {
+  const info = { id: 'align-preview', name: 'Alignment preview', updatedAt: 1 };
+  jest.mocked(beforeAfterDrafts.read).mockResolvedValue({
+    info,
+    content: {
+      before: { name: 'before.png', src: 'data:image/png;base64,YmVmb3Jl', width: 600, height: 400 },
+      after: { name: 'after.webp', src: 'data:image/webp;base64,YWZ0ZXI=', width: 600, height: 400 },
+      labels: { before: 'Original', after: 'Updated' },
+      startPosition: 64, orientation: 'vertical', afterZoom: 120,
+    },
+  });
+
+  render(<MemoryRouter initialEntries={['/before-after-slider?draft=align-preview']}><BeforeAfterSliderPage /></MemoryRouter>);
+  await screen.findByText('before.png');
+  const compare = screen.getByRole('button', { name: 'Compare', pressed: true });
+  const alignment = screen.getByRole('button', { name: 'Alignment mode', pressed: false });
+  const frame = screen.getByTitle<HTMLIFrameElement>('Before and After Slider preview');
+  const embed = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' });
+  const original = embed.value;
+  expect(screen.queryByLabelText('After image opacity')).not.toBeInTheDocument();
+
+  fireEvent.click(alignment);
+  expect(alignment).toHaveAttribute('aria-pressed', 'true');
+  const opacity = screen.getByLabelText('After image opacity');
+  expect(opacity).toHaveValue('50');
+  const overlay = frame.getAttribute('srcdoc');
+  expect(overlay).toContain('class="dwh-alignment-preview"');
+  expect(overlay).toContain(original);
+  const sendOpacity = jest.spyOn(frame.contentWindow!, 'postMessage');
+  fireEvent.change(opacity, { target: { value: '20' } });
+  expect(opacity).toHaveValue('20');
+  expect(sendOpacity).toHaveBeenLastCalledWith({ type: 'dwh-after-image-opacity', value: 20 }, '*');
+  sendOpacity.mockRestore();
+  expect(frame.getAttribute('srcdoc')).toBe(overlay);
+  expect(embed).toHaveValue(original);
+  expect(screen.queryByText('Unsaved changes')).not.toBeInTheDocument();
+
+  fireEvent.change(screen.getByLabelText('After horizontal position'), { target: { value: '-19' } });
+  expect(frame.getAttribute('srcdoc')).toContain(embed.value);
+  expect(embed.value).toContain('translate(-19%,0%) rotate(0deg) scale(1.2)');
+  fireEvent.click(compare);
+  expect(screen.queryByLabelText('After image opacity')).not.toBeInTheDocument();
+  expect(frame.getAttribute('srcdoc')).not.toContain('dwh-alignment-preview');
+  expect(embed.value).not.toContain('dwh-after-image-opacity');
+  expect(frame.getAttribute('srcdoc')).toContain(embed.value);
+});

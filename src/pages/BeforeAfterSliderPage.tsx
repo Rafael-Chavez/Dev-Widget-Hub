@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ChangeEvent, FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { createBeforeAfterBackup, parseBeforeAfterBackup } from './beforeAfterBackup';
@@ -9,6 +9,7 @@ import {
   isComparisonAspectRatio, isComparisonImageFit, renderBeforeAfter,
 } from './beforeAfterEmbed';
 import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
+import { alignmentOpacityMessage, defaultAlignmentOpacity, renderBeforeAfterPreview } from './beforeAfterPreview';
 import { copyImageDraftName, imageDraftNameLimit } from './imageDraftStore';
 import type { ImageDraftInfo } from './imageDraftStore';
 
@@ -71,6 +72,9 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   const [startPosition, setStartPosition] = useState(defaultPosition);
   const [orientation, setOrientation] = useState<ComparisonOrientation>('horizontal');
   const [framing, setFraming] = useState(defaultComparisonFraming);
+  const [alignmentMode, setAlignmentMode] = useState(false);
+  const [alignmentOpacity, setAlignmentOpacity] = useState(defaultAlignmentOpacity);
+  const previewFrame = useRef<HTMLIFrameElement>(null);
   const [copyStatus, setCopyStatus] = useState('');
   const [drafts, setDrafts] = useState<ImageDraftInfo[]>([]);
   const [savedDraft, setSavedDraft] = useState<BeforeAfterDraft | null>(null);
@@ -105,9 +109,17 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   const embed = useMemo(() => before && after
     ? renderBeforeAfter(before, after, labels.before, labels.after, startPosition, orientation, framing)
     : '', [before, after, labels, startPosition, orientation, framing]);
-  const preview = useMemo(() => embed
-    ? '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0">' + embed
-    : '', [embed]);
+  const preview = useMemo(() => renderBeforeAfterPreview(embed, alignmentMode), [embed, alignmentMode]);
+  const previewRatio = before ? comparisonRatio(before, framing.aspectRatio) : undefined;
+
+  const syncAlignmentOpacity = useCallback(() => {
+    if (alignmentMode) {
+      // The sandboxed preview has an opaque origin. Only the opacity value is sent to its window.
+      previewFrame.current?.contentWindow?.postMessage({ type: alignmentOpacityMessage, value: alignmentOpacity }, '*');
+    }
+  }, [alignmentMode, alignmentOpacity]);
+
+  useEffect(syncAlignmentOpacity, [syncAlignmentOpacity]);
 
   useEffect(() => {
     let current = true;
@@ -541,14 +553,32 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
             </fieldset>
           </section>
 
-          <div className="min-w-0 space-y-6">
+          <div className={`min-w-0 space-y-6${alignmentMode ? ' lg:sticky lg:top-4' : ''}`}>
             <section className="rounded-2xl border border-slate-200 bg-slate-100 p-4 sm:p-6" aria-labelledby="comparison-preview">
               <h2 id="comparison-preview" className="text-lg font-bold">Live preview</h2>
-              {before && preview ? (
+              {preview ? (
                 <>
-                  <p className="mb-4 mt-1 text-sm text-slate-600">Drag the divider or use the arrow keys to compare.</p>
-                  <iframe title="Before and After Slider preview" sandbox="allow-scripts" srcDoc={preview}
-                    className="block w-full rounded-lg border-0" style={{ aspectRatio: comparisonRatio(before, framing.aspectRatio) }} />
+                  <div className="mb-3 mt-3 flex flex-wrap gap-2" role="group" aria-label="Preview mode">
+                    <button type="button" className={secondaryButtonClass + ' aria-pressed:border-blue-700 aria-pressed:bg-blue-50'}
+                      aria-pressed={!alignmentMode} onClick={() => setAlignmentMode(false)}>Compare</button>
+                    <button type="button" className={secondaryButtonClass + ' aria-pressed:border-blue-700 aria-pressed:bg-blue-50'}
+                      aria-pressed={alignmentMode} onClick={() => setAlignmentMode(true)}>Alignment mode</button>
+                  </div>
+                  {alignmentMode ? (
+                    <div className="mb-4 max-w-sm">
+                      <div className="flex justify-between gap-3 text-sm font-semibold">
+                        <label htmlFor="comparison-overlay-opacity">After image opacity</label>
+                        <span aria-hidden="true">{alignmentOpacity}%</span>
+                      </div>
+                      <input id="comparison-overlay-opacity" className="mt-2 block w-full accent-blue-700"
+                        type="range" min={0} max={100} value={alignmentOpacity} aria-valuetext={`${alignmentOpacity}%`}
+                        onChange={(event) => setAlignmentOpacity(Number(event.target.value))} />
+                    </div>
+                  ) : <p className="mb-4 text-sm text-slate-600">Drag the divider or use the arrow keys to compare.</p>}
+                  <iframe ref={previewFrame} onLoad={syncAlignmentOpacity}
+                    title="Before and After Slider preview" sandbox="allow-scripts" srcDoc={preview}
+                    className="mx-auto block w-full rounded-lg border-0"
+                    style={{ aspectRatio: previewRatio, maxWidth: alignmentMode ? `calc(58vh * ${previewRatio})` : undefined }} />
                 </>
               ) : (
                 <div className="mt-4 grid min-h-52 place-items-center rounded-lg border border-dashed border-slate-300 bg-white px-5 text-center text-sm text-slate-600">
