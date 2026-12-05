@@ -15,6 +15,7 @@ interface EmbedSettings {
   showIcon: boolean;
   allowMultipleOpen: boolean;
   defaultOpen: boolean;
+  showSearch?: boolean;
 }
 
 function escapeHtml(value: string) {
@@ -51,6 +52,22 @@ export function safeFAQAnswer(answer: string) {
   return Array.from(template.content.childNodes, render).join('');
 }
 
+// The standalone embed uses the same query and result text as the builder.
+export function faqSearchTerms(query: string) {
+  return query.normalize('NFKC').toLowerCase().match(/\S+/g) ?? [];
+}
+
+export function faqSearchStatus(count: number) {
+  if (count === 0) return 'No matching questions.';
+  return count + (count === 1 ? ' matching question.' : ' matching questions.');
+}
+
+export function faqSearchText(question: string, safeAnswer: string) {
+  const template = document.createElement('template');
+  template.innerHTML = safeAnswer.replace(/<br>|<\/(?:p|li|ul|ol)>/g, '$& ');
+  return ((question.trim() || 'Question') + ' ' + (template.content.textContent ?? '')).normalize('NFKC').toLowerCase();
+}
+
 export function faqAccordionEmbed(settings: EmbedSettings) {
   const title = settings.title.trim();
   const stacks = settings.useCategories ? settings.categories : [{ name: '', faqs: settings.faqs }];
@@ -60,9 +77,11 @@ export function faqAccordionEmbed(settings: EmbedSettings) {
     const items = faqs.map(({ question, answer }) => {
       const open = settings.defaultOpen && first;
       first = false;
-      return `<details class="dwh-faq-item"${open ? ' open' : ''}>
+      const safeAnswer = safeFAQAnswer(answer);
+      const searchText = settings.showSearch ? ` data-faq-search="${escapeHtml(faqSearchText(question, safeAnswer))}"` : '';
+      return `<details class="dwh-faq-item"${open ? ' open' : ''}${searchText}>
     <summary>${escapeHtml(question.trim() || 'Question')}${settings.showIcon ? '<span class="dwh-faq-icon" aria-hidden="true"></span>' : ''}</summary>
-    <div class="dwh-faq-answer">${safeFAQAnswer(answer)}</div>
+    <div class="dwh-faq-answer">${safeAnswer}</div>
   </details>`;
     }).join('\n  ');
     return settings.useCategories ? `<details class="dwh-faq-group"${openGroup ? ' open' : ''}>
@@ -87,23 +106,60 @@ export function faqAccordionEmbed(settings: EmbedSettings) {
 .dwh-faq-group > .dwh-faq-list { padding:0 12px 12px; }
 .dwh-faq-answer { padding:0 16px 16px; color:var(--faq-text); white-space:pre-wrap; }
 .dwh-faq-answer a { color:inherit; text-decoration:underline; }
+${settings.showSearch ? `.dwh-faq-item[hidden],.dwh-faq-group[hidden] { display:none; }
+.dwh-faq-search { margin:0 0 16px; padding:12px 16px; border:1px solid #64748b66; border-radius:var(--faq-radius); background:var(--faq-bg); color:var(--faq-question); font-size:.9rem; }
+.dwh-faq-search label { display:grid; gap:6px; font-weight:650; }
+.dwh-faq-search input { box-sizing:border-box; width:100%; padding:8px 10px; border:1px solid #64748b88; border-radius:6px; background:var(--faq-bg); color:var(--faq-question); font:inherit; }
+.dwh-faq-search input:focus-visible { outline:2px solid var(--faq-accent); outline-offset:2px; }
+.dwh-faq-search-status { margin:0; }
+.dwh-faq-search-status:not(:empty) { margin-top:6px; }` : ''}
 </style>
 <section class="dwh-faq" aria-label="${escapeHtml(title || 'Frequently asked questions')}" style="--faq-accent:${settings.accentColor};--faq-bg:${settings.bgColor};--faq-question:${settings.questionColor};--faq-text:${settings.textColor};--faq-radius:${settings.borderRadius}px">
   ${title ? `<${settings.titleTag} class="dwh-faq-title">${escapeHtml(title)}</${settings.titleTag}>` : ''}
+  ${settings.showSearch ? `<div class="dwh-faq-search"><label>Search FAQs
+    <input type="search" placeholder="Search questions and answers"></label>
+    <p class="dwh-faq-search-status" role="status"></p></div>` : ''}
   <div class="dwh-faq-list">${content}</div>
-</section>${settings.allowMultipleOpen ? '' : `
+</section>${settings.allowMultipleOpen && !settings.showSearch ? '' : `
 <script>
 (function () {
   const root = document.currentScript.previousElementSibling;
   const questions = root.querySelectorAll('.dwh-faq-item');
-  questions.forEach(function (question) {
+  ${settings.allowMultipleOpen ? '' : `questions.forEach(function (question) {
     question.addEventListener('toggle', function () {
       if (!question.open) return;
       questions.forEach(function (other) {
         if (other !== question) other.open = false;
       });
     });
+  });`}
+  ${settings.showSearch ? `const search = root.querySelector('.dwh-faq-search input');
+  const status = root.querySelector('.dwh-faq-search-status');
+  const groups = Array.from(root.querySelectorAll('.dwh-faq-group'), function (node) {
+    return { node, questions: Array.from(node.querySelectorAll('.dwh-faq-item')) };
   });
+  const termsFor = (${faqSearchTerms.toString()});
+  const statusFor = (${faqSearchStatus.toString()});
+  let previouslyOpen = null;
+  function updateSearch() {
+    const terms = termsFor(search.value);
+    if (terms.length && previouslyOpen === null) previouslyOpen = groups.map(function (group) { return group.node.open; });
+    let count = 0;
+    questions.forEach(function (question) {
+      const matches = terms.every(function (term) { return question.dataset.faqSearch.includes(term); });
+      question.hidden = !matches;
+      if (matches) count++;
+    });
+    groups.forEach(function (group, index) {
+      group.node.hidden = terms.length > 0 && !group.questions.some(function (question) { return !question.hidden; });
+      if (terms.length) group.node.open = !group.node.hidden;
+      else if (previouslyOpen) group.node.open = previouslyOpen[index];
+    });
+    if (!terms.length) previouslyOpen = null;
+    status.textContent = terms.length ? statusFor(count) : '';
+  }
+  search.addEventListener('input', updateSearch);
+  updateSearch();` : ''}
 })();
 </script>`}`;
 }
