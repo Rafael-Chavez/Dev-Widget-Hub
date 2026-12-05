@@ -50,6 +50,8 @@ test('uses both uploaded images, labels, and start position in the preview and c
     fireEvent.change(screen.getByLabelText('Before vertical position'), { target: { value: '8' } });
     fireEvent.change(screen.getByLabelText('After horizontal position'), { target: { value: '21' } });
     fireEvent.change(screen.getByLabelText('After vertical position'), { target: { value: '-5' } });
+    fireEvent.change(screen.getByLabelText('Before image zoom'), { target: { value: '75' } });
+    fireEvent.change(screen.getByLabelText('After image zoom'), { target: { value: '165' } });
 
     const code = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
     expect(screen.getByTitle('Before and After Slider preview').getAttribute('srcdoc')).toContain(code);
@@ -60,8 +62,8 @@ test('uses both uploaded images, labels, and start position in the preview and c
     expect(images[0].getAttribute('alt')).toBe('Original <&">');
     expect(images[1].getAttribute('src')).toBe('data:image/webp;base64,YWZ0ZXI=');
     expect(images[1].getAttribute('alt')).toBe('After image');
-    expect(images[0].getAttribute('style')).toBe('transform:translate(-14%,8%)');
-    expect(images[1].getAttribute('style')).toBe('transform:translate(21%,-5%)');
+    expect(images[0].getAttribute('style')).toBe('transform:translate(-14%,8%) scale(0.75)');
+    expect(images[1].getAttribute('style')).toBe('transform:translate(21%,-5%) scale(1.65)');
     expect(template.content.querySelectorAll('.dwh-comparison-label')).toHaveLength(1);
     expect(template.content.querySelector('input')?.getAttribute('value')).toBe('72');
     expect(template.content.querySelector('input')?.getAttribute('aria-orientation')).toBe('vertical');
@@ -121,6 +123,7 @@ test('reopens both images and settings, renames only the saved name, and duplica
     ...content, labels: { before: 'Updated original', after: '' }, startPosition: 82,
     orientation: 'vertical', aspectRatio: '9:16', imageFit: 'contain',
     beforePosition: { x: -18, y: 0 }, afterPosition: { x: 0, y: 11 },
+    beforeZoom: 135, afterZoom: 80,
   };
   jest.mocked(beforeAfterDrafts.save).mockResolvedValue(saved);
   jest.mocked(beforeAfterDrafts.read).mockResolvedValueOnce({ info: saved, content: edited });
@@ -134,6 +137,8 @@ test('reopens both images and settings, renames only the saved name, and duplica
   expect(screen.getByLabelText('Image fit')).toHaveValue('cover');
   expect(screen.getByLabelText('Before horizontal position')).toHaveValue('0');
   expect(screen.getByLabelText('After vertical position')).toHaveValue('0');
+  expect(screen.getByLabelText('Before image zoom')).toHaveValue('100');
+  expect(screen.getByLabelText('After image zoom')).toHaveValue('100');
   expect(screen.getByLabelText('After label')).toHaveValue('');
   expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value)
     .toContain('data:image/webp;base64,YWZ0ZXI=');
@@ -144,6 +149,8 @@ test('reopens both images and settings, renames only the saved name, and duplica
   fireEvent.change(screen.getByLabelText('Image fit'), { target: { value: 'contain' } });
   fireEvent.change(screen.getByLabelText('Before horizontal position'), { target: { value: '-18' } });
   fireEvent.change(screen.getByLabelText('After vertical position'), { target: { value: '11' } });
+  fireEvent.change(screen.getByLabelText('Before image zoom'), { target: { value: '135' } });
+  fireEvent.change(screen.getByLabelText('After image zoom'), { target: { value: '80' } });
   fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Renamed' } });
   fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
   await screen.findByText('Draft renamed.');
@@ -163,4 +170,6 @@ test('reopens both images and settings, renames only the saved name, and duplica
   expect(screen.getByLabelText('Image fit')).toHaveValue('contain');
   expect(screen.getByLabelText('Before horizontal position')).toHaveValue('-18');
   expect(screen.getByLabelText('After vertical position')).toHaveValue('11');
+  expect(screen.getByLabelText('Before image zoom')).toHaveValue('135');
+  expect(screen.getByLabelText('After image zoom')).toHaveValue('80');
 });
