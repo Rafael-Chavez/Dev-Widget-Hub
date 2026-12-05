@@ -1,12 +1,17 @@
-import { useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { beforeAfterDrafts } from './beforeAfterDrafts';
+import type { ComparisonUpload } from './beforeAfterDrafts';
 import { comparisonRatio, renderBeforeAfter } from './beforeAfterEmbed';
 import type { ComparisonImage } from './beforeAfterEmbed';
+import { copyImageDraftName, imageDraftNameLimit } from './imageDraftStore';
+import type { ImageDraftInfo } from './imageDraftStore';
 
 type ImageSide = 'before' | 'after';
 
 interface UploadField {
-  image?: ComparisonImage & { name: string };
+  image?: ComparisonUpload;
   pending?: boolean;
   error?: string;
 }
@@ -14,7 +19,14 @@ interface UploadField {
 const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
 const imageSizeLimit = 5 * 1024 * 1024;
 const fieldClass = 'w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900';
+const draftButtonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50';
+const defaultLabels = { before: 'Before', after: 'After' };
+const defaultPosition = 50;
 const sides = [{ id: 'before', label: 'Before' }, { id: 'after', label: 'After' }] as const;
+
+function sliderUrl(id?: string) {
+  return id ? '/before-after-slider?draft=' + encodeURIComponent(id) : '/before-after-slider';
+}
 
 function readImage(file: File): Promise<ComparisonImage> {
   return new Promise((resolve, reject) => {
@@ -36,20 +48,123 @@ function readImage(file: File): Promise<ComparisonImage> {
 }
 
 export default function BeforeAfterSliderPage() {
+  const [params] = useSearchParams();
+  const { key } = useLocation();
+  const id = params.get('draft');
+  return <BeforeAfterSliderEditor key={id ? 'draft:' + id : key} draftId={id} />;
+}
+
+function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [uploads, setUploads] = useState<Record<ImageSide, UploadField>>({ before: {}, after: {} });
-  const [labels, setLabels] = useState({ before: 'Before', after: 'After' });
-  const [startPosition, setStartPosition] = useState(50);
+  const [labels, setLabels] = useState(defaultLabels);
+  const [startPosition, setStartPosition] = useState(defaultPosition);
   const [copyStatus, setCopyStatus] = useState('');
+  const [drafts, setDrafts] = useState<ImageDraftInfo[]>([]);
+  const [savedDraft, setSavedDraft] = useState<Awaited<ReturnType<typeof beforeAfterDrafts.read>>>(null);
+  const [selectedId, setSelectedId] = useState(draftId ?? '');
+  const [draftName, setDraftName] = useState('');
+  const [draftStatus, setDraftStatus] = useState<string>(location.state?.draftNotice ?? '');
+  const [loadingDraft, setLoadingDraft] = useState(Boolean(draftId));
+  const [writingDraft, setWritingDraft] = useState(false);
   const uploadVersion = useRef({ before: 0, after: 0 });
   const before = uploads.before.image;
   const after = uploads.after.image;
   const isUploading = Boolean(uploads.before.pending || uploads.after.pending);
+  const draftBusy = isUploading || loadingDraft || writingDraft;
+  const savedContent = savedDraft?.content;
+  const savedLabels = savedContent?.labels ?? defaultLabels;
+  const dirty = before !== savedContent?.before || after !== savedContent?.after ||
+    labels.before !== savedLabels.before || labels.after !== savedLabels.after ||
+    startPosition !== (savedContent?.startPosition ?? defaultPosition) ||
+    draftName.trim() !== (savedDraft?.info.name ?? '');
   const embed = useMemo(() => before && after
     ? renderBeforeAfter(before, after, labels.before, labels.after, startPosition)
     : '', [before, after, labels, startPosition]);
   const preview = useMemo(() => embed
     ? '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><body style="margin:0">' + embed
     : '', [embed]);
+
+  useEffect(() => {
+    let current = true;
+    beforeAfterDrafts.list().then((entries) => {
+      if (current) setDrafts(entries);
+    }).catch(() => {
+      if (current) setDraftStatus((status) => status || 'Saved drafts are unavailable in this browser.');
+    });
+    if (draftId) {
+      beforeAfterDrafts.read(draftId).then((draft) => {
+        if (!current) return;
+        if (!draft) {
+          setDraftStatus('This draft could not be found in this browser.');
+          return;
+        }
+        setSavedDraft(draft);
+        setDraftName(draft.info.name);
+        setUploads({ before: { image: draft.content.before }, after: { image: draft.content.after } });
+        setLabels(draft.content.labels);
+        setStartPosition(draft.content.startPosition);
+      }).catch(() => {
+        if (current) setDraftStatus('Could not open the draft. Check that browser storage is available.');
+      }).finally(() => {
+        if (current) setLoadingDraft(false);
+      });
+    }
+    return () => { current = false; };
+  }, [draftId]);
+
+  function openDraft(id?: string) {
+    if (dirty && !window.confirm('Leave this draft without saving your changes?')) return;
+    navigate(sliderUrl(id), { replace: !id && !draftId });
+  }
+
+  async function writeDraft(action: 'save' | 'rename' | 'duplicate') {
+    if (draftBusy) return;
+    const name = draftName.trim();
+    if (!name && action !== 'duplicate') {
+      setDraftStatus('Enter a name for this draft.');
+      return;
+    }
+    setWritingDraft(true);
+    setDraftStatus('');
+    const content = { before, after, labels, startPosition };
+    try {
+      if (action === 'duplicate' && savedDraft) {
+        const entries = await beforeAfterDrafts.list();
+        const copy = await beforeAfterDrafts.save(copyImageDraftName(name || savedDraft.info.name, entries), content);
+        navigate(sliderUrl(copy.id), { state: { draftNotice: 'Draft duplicated.' } });
+        return;
+      }
+      if (action === 'rename' && savedDraft) {
+        const info = await beforeAfterDrafts.rename(savedDraft.info.id, name);
+        setSavedDraft({ ...savedDraft, info });
+        setDraftName(info.name);
+        setDrafts((entries) => [info, ...entries.filter((entry) => entry.id !== info.id)]);
+        setDraftStatus('Draft renamed.');
+        return;
+      }
+      if (action !== 'save') return;
+      const info = await beforeAfterDrafts.save(name, content, savedDraft?.info.id);
+      if (!savedDraft) {
+        navigate(sliderUrl(info.id), { replace: true, state: { draftNotice: 'Draft saved.' } });
+        return;
+      }
+      setSavedDraft({ info, content });
+      setDraftName(info.name);
+      setDrafts((entries) => [info, ...entries.filter((entry) => entry.id !== info.id)]);
+      setDraftStatus('Draft saved.');
+    } catch {
+      setDraftStatus(`Could not ${action} the draft. Check that browser storage is available and has room for your images.`);
+    } finally {
+      setWritingDraft(false);
+    }
+  }
+
+  function saveDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void writeDraft('save');
+  }
 
   async function uploadImage(side: ImageSide, file: File) {
     const version = ++uploadVersion.current[side];
@@ -94,46 +209,99 @@ export default function BeforeAfterSliderPage() {
 
         <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
           <section className="min-w-0 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
-            aria-labelledby="comparison-settings" onChange={() => setCopyStatus('')}>
-            <h2 id="comparison-settings" className="text-lg font-bold">Slider settings</h2>
-            <p id="comparison-upload-help" className="mt-1 text-sm text-slate-600">
-              Choose JPG, PNG, or WebP images up to 5 MB each. Use matching dimensions and framing for the best alignment.
-            </p>
-
-            {sides.map(({ id, label }) => {
-              const { image, error, pending } = uploads[id];
-              return (
-                <div key={id} className="mt-5 space-y-2">
-                  <label htmlFor={`comparison-${id}-image`} className="block text-sm font-semibold">{label} image</label>
-                  <input id={`comparison-${id}-image`} className="block w-full min-w-0 text-sm text-slate-700"
-                    type="file" accept={imageTypes.join(',')} aria-invalid={Boolean(error)}
-                    aria-describedby={`comparison-upload-help comparison-${id}-status`}
-                    onChange={(event) => {
-                      const file = event.currentTarget.files?.[0];
-                      if (file) void uploadImage(id, file);
-                      event.currentTarget.value = '';
-                    }} />
-                  <p id={`comparison-${id}-status`} role="status" className="break-all text-sm text-slate-600 empty:hidden">
-                    {pending ? 'Opening image…' : image?.name}
-                  </p>
-                  {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-                  <label htmlFor={`comparison-${id}-label`} className="block text-sm font-semibold">{label} label</label>
-                  <input id={`comparison-${id}-label`} className={fieldClass} value={labels[id]} maxLength={60}
-                    placeholder="Leave blank to hide"
-                    onChange={(event) => setLabels({ ...labels, [id]: event.target.value })} />
-                </div>
-              );
-            })}
-
-            <div className="mt-5">
-              <div className="flex justify-between gap-3 text-sm font-semibold">
-                <label htmlFor="comparison-start">Starting position</label>
-                <span aria-hidden="true">{startPosition}%</span>
+            aria-labelledby="comparison-settings">
+            <section className="mb-5 grid gap-3 border-b border-slate-200 pb-5" aria-labelledby="comparison-drafts">
+              <h2 id="comparison-drafts" className="text-lg font-bold">Saved drafts</h2>
+              <p className="text-sm text-slate-600">Drafts and uploaded images are saved in this browser.</p>
+              <div className="flex flex-wrap items-end gap-2">
+                {drafts.length > 0 && (
+                  <>
+                    <div className="min-w-40 flex-1">
+                      <label htmlFor="comparison-draft-list" className="mb-1.5 block text-sm font-semibold">Saved sliders</label>
+                      <select id="comparison-draft-list" className={fieldClass} value={selectedId} disabled={draftBusy}
+                        onChange={(event) => setSelectedId(event.target.value)}>
+                        <option value="">Choose a draft</option>
+                        {drafts.map((draft) => <option key={draft.id} value={draft.id}>{draft.name}</option>)}
+                      </select>
+                    </div>
+                    <button type="button" className={draftButtonClass}
+                      disabled={draftBusy || !selectedId || selectedId === savedDraft?.info.id}
+                      onClick={() => openDraft(selectedId)}>Open draft</button>
+                  </>
+                )}
+                <button type="button" className={draftButtonClass} disabled={draftBusy || (!draftId && !dirty)}
+                  onClick={() => openDraft()}>New draft</button>
               </div>
-              <input id="comparison-start" className="mt-2 w-full accent-blue-700" type="range" min={0} max={100}
-                value={startPosition} aria-valuetext={`${startPosition}% before`}
-                onChange={(event) => setStartPosition(Number(event.target.value))} />
-            </div>
+              <form className="grid gap-2" onSubmit={saveDraft}>
+                <label htmlFor="comparison-draft-name" className="text-sm font-semibold">Draft name</label>
+                <input id="comparison-draft-name" className={fieldClass} value={draftName}
+                  maxLength={imageDraftNameLimit} disabled={draftBusy}
+                  onChange={(event) => { setDraftName(event.target.value); setDraftStatus(''); }} />
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" disabled={draftBusy}
+                    className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white hover:bg-slate-700 disabled:opacity-50">
+                    Save draft
+                  </button>
+                  {savedDraft && (
+                    <>
+                      <button type="button" className={draftButtonClass}
+                        disabled={draftBusy || !draftName.trim() || draftName.trim() === savedDraft.info.name}
+                        onClick={() => void writeDraft('rename')}>Rename</button>
+                      <button type="button" className={draftButtonClass} disabled={draftBusy}
+                        onClick={() => void writeDraft('duplicate')}>Duplicate</button>
+                    </>
+                  )}
+                </div>
+              </form>
+              <div role="status" className="text-sm text-slate-600 empty:hidden">
+                {loadingDraft ? 'Opening draft…' : draftStatus}
+                {savedDraft && dirty && <p>Unsaved changes</p>}
+              </div>
+            </section>
+            <h2 id="comparison-settings" className="text-lg font-bold">Slider settings</h2>
+            <fieldset className="min-w-0" disabled={loadingDraft || writingDraft} onChange={() => {
+              setCopyStatus('');
+              setDraftStatus('');
+            }}>
+              <p id="comparison-upload-help" className="mt-1 text-sm text-slate-600">
+                Choose JPG, PNG, or WebP images up to 5 MB each. Use matching dimensions and framing for the best alignment.
+              </p>
+
+              {sides.map(({ id, label }) => {
+                const { image, error, pending } = uploads[id];
+                return (
+                  <div key={id} className="mt-5 space-y-2">
+                    <label htmlFor={`comparison-${id}-image`} className="block text-sm font-semibold">{label} image</label>
+                    <input id={`comparison-${id}-image`} className="block w-full min-w-0 text-sm text-slate-700"
+                      type="file" accept={imageTypes.join(',')} aria-invalid={Boolean(error)}
+                      aria-describedby={`comparison-upload-help comparison-${id}-status`}
+                      onChange={(event) => {
+                        const file = event.currentTarget.files?.[0];
+                        if (file) void uploadImage(id, file);
+                        event.currentTarget.value = '';
+                      }} />
+                    <p id={`comparison-${id}-status`} role="status" className="break-all text-sm text-slate-600 empty:hidden">
+                      {pending ? 'Opening image…' : image?.name}
+                    </p>
+                    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+                    <label htmlFor={`comparison-${id}-label`} className="block text-sm font-semibold">{label} label</label>
+                    <input id={`comparison-${id}-label`} className={fieldClass} value={labels[id]} maxLength={60}
+                      placeholder="Leave blank to hide"
+                      onChange={(event) => setLabels({ ...labels, [id]: event.target.value })} />
+                  </div>
+                );
+              })}
+
+              <div className="mt-5">
+                <div className="flex justify-between gap-3 text-sm font-semibold">
+                  <label htmlFor="comparison-start">Starting position</label>
+                  <span aria-hidden="true">{startPosition}%</span>
+                </div>
+                <input id="comparison-start" className="mt-2 w-full accent-blue-700" type="range" min={0} max={100}
+                  value={startPosition} aria-valuetext={`${startPosition}% before`}
+                  onChange={(event) => setStartPosition(Number(event.target.value))} />
+              </div>
+            </fieldset>
           </section>
 
           <div className="min-w-0 space-y-6">

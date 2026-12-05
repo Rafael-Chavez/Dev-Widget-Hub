@@ -1,6 +1,17 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import BeforeAfterSliderPage from './BeforeAfterSliderPage';
+import { beforeAfterDrafts } from './beforeAfterDrafts';
+import type { BeforeAfterDraftContent } from './beforeAfterDrafts';
+
+jest.mock('./beforeAfterDrafts', () => ({
+  beforeAfterDrafts: { list: jest.fn(), read: jest.fn(), save: jest.fn(), rename: jest.fn() },
+}));
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  jest.mocked(beforeAfterDrafts.list).mockResolvedValue([]);
+});
 
 test('uses both uploaded images, labels, and start position in the preview and copied embed', async () => {
   const decode = jest.spyOn(window, 'Image').mockImplementation(() => {
@@ -75,4 +86,45 @@ test('explains unsupported and unreadable files without generating an embed', as
   } finally {
     decode.mockRestore();
   }
+});
+
+test('reopens both images and settings, renames only the saved name, and duplicates edits separately', async () => {
+  const original = { id: 'project', name: 'Project', updatedAt: 1 };
+  const content: BeforeAfterDraftContent = {
+    before: { name: 'original.png', src: 'data:image/png;base64,YmVmb3Jl', width: 600, height: 400 },
+    after: { name: 'edited.webp', src: 'data:image/webp;base64,YWZ0ZXI=', width: 600, height: 400 },
+    labels: { before: 'Original', after: '' },
+    startPosition: 0,
+  };
+  const saved = { id: 'duplicate', name: 'Renamed (copy)', updatedAt: 3 };
+  jest.mocked(beforeAfterDrafts.list).mockResolvedValue([original]);
+  jest.mocked(beforeAfterDrafts.read).mockResolvedValueOnce({ info: original, content });
+  jest.mocked(beforeAfterDrafts.rename).mockResolvedValue({ ...original, name: 'Renamed', updatedAt: 2 });
+  const edited = { ...content, labels: { before: 'Updated original', after: '' }, startPosition: 82 };
+  jest.mocked(beforeAfterDrafts.save).mockResolvedValue(saved);
+  jest.mocked(beforeAfterDrafts.read).mockResolvedValueOnce({ info: saved, content: edited });
+
+  render(<MemoryRouter initialEntries={['/before-after-slider?draft=project']}><BeforeAfterSliderPage /></MemoryRouter>);
+  await screen.findByText('original.png');
+  expect(screen.getByText('edited.webp')).toBeInTheDocument();
+  expect(screen.getByLabelText('Starting position')).toHaveValue('0');
+  expect(screen.getByLabelText('After label')).toHaveValue('');
+  expect(screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value)
+    .toContain('data:image/webp;base64,YWZ0ZXI=');
+  fireEvent.change(screen.getByLabelText('Before label'), { target: { value: 'Updated original' } });
+  fireEvent.change(screen.getByLabelText('Starting position'), { target: { value: '82' } });
+  fireEvent.change(screen.getByLabelText('Draft name'), { target: { value: 'Renamed' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Rename' }));
+  await screen.findByText('Draft renamed.');
+  expect(beforeAfterDrafts.rename).toHaveBeenCalledWith('project', 'Renamed');
+  expect(beforeAfterDrafts.save).not.toHaveBeenCalled();
+  expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Duplicate' }));
+  await screen.findByText('Draft duplicated.');
+  expect(beforeAfterDrafts.save).toHaveBeenCalledWith('Renamed (copy)', edited);
+  expect(beforeAfterDrafts.read).toHaveBeenLastCalledWith('duplicate');
+  expect(await screen.findByText('edited.webp')).toBeInTheDocument();
+  expect(screen.getByLabelText('Draft name')).toHaveValue('Renamed (copy)');
+  expect(screen.getByLabelText('Starting position')).toHaveValue('82');
 });
