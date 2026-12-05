@@ -12,6 +12,8 @@ const project: BeforeAfterDraft = {
     orientation: 'vertical',
     aspectRatio: '4:5',
     imageFit: 'contain',
+    beforePosition: { x: -18, y: 10 },
+    afterPosition: { x: 8, y: -22 },
   },
 };
 
@@ -21,6 +23,7 @@ test('round-trips complete and partial drafts with their original image data and
     content: {
       before: project.content.before, labels: { before: '', after: 'After' }, startPosition: 0,
       orientation: 'horizontal', aspectRatio: 'auto', imageFit: 'cover',
+      beforePosition: { x: 0, y: 0 }, afterPosition: { x: 0, y: 0 },
     },
   };
   expect(parseBeforeAfterBackup('\uFEFF' + createBeforeAfterBackup([project, partial]))).toEqual([project, partial]);
@@ -48,6 +51,21 @@ test('defaults missing framing settings and rejects unsupported options', () => 
   expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
   content.aspectRatio = 'auto';
   content.imageFit = 'fill';
+  expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
+});
+
+test('centers legacy backups and rejects invalid alignment coordinates', () => {
+  const backup = JSON.parse(createBeforeAfterBackup([project]));
+  const content = backup.drafts[0].content;
+  delete content.beforePosition;
+  delete content.afterPosition;
+  expect(parseBeforeAfterBackup(JSON.stringify(backup))).toEqual([{
+    ...project, content: { ...project.content, beforePosition: { x: 0, y: 0 }, afterPosition: { x: 0, y: 0 } },
+  }]);
+  content.beforePosition = { x: -51, y: 0 };
+  expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
+  content.beforePosition = { x: -50, y: 50 };
+  content.afterPosition = { x: '10', y: 0 };
   expect(() => parseBeforeAfterBackup(JSON.stringify(backup))).toThrow('No drafts were imported');
 });
 

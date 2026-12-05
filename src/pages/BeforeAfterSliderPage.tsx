@@ -5,7 +5,7 @@ import { createBeforeAfterBackup, parseBeforeAfterBackup } from './beforeAfterBa
 import { beforeAfterDrafts, comparisonImageSizeLimit, comparisonImageTypes, comparisonLabelLimit } from './beforeAfterDrafts';
 import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
 import {
-  comparisonAspectRatios, comparisonRatio, defaultComparisonFraming,
+  comparisonAspectRatios, comparisonOffsetLimit, comparisonRatio, defaultComparisonFraming,
   isComparisonAspectRatio, isComparisonImageFit, renderBeforeAfter,
 } from './beforeAfterEmbed';
 import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
@@ -24,7 +24,14 @@ const fieldClass = 'w-full rounded-lg border border-slate-300 px-3 py-2.5 text-s
 const draftButtonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50';
 const defaultLabels = { before: 'Before', after: 'After' };
 const defaultPosition = 50;
-const sides = [{ id: 'before', label: 'Before' }, { id: 'after', label: 'After' }] as const;
+const sides = [
+  { id: 'before', label: 'Before', positionKey: 'beforePosition' },
+  { id: 'after', label: 'After', positionKey: 'afterPosition' },
+] as const;
+const positionAxes = [
+  { axis: 'x', label: 'horizontal', negative: 'left', positive: 'right' },
+  { axis: 'y', label: 'vertical', negative: 'up', positive: 'down' },
+] as const;
 
 function sliderUrl(id?: string) {
   return id ? '/before-after-slider?draft=' + encodeURIComponent(id) : '/before-after-slider';
@@ -88,6 +95,10 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
     orientation !== (savedContent?.orientation ?? 'horizontal') ||
     framing.aspectRatio !== (savedContent?.aspectRatio ?? defaultComparisonFraming.aspectRatio) ||
     framing.imageFit !== (savedContent?.imageFit ?? defaultComparisonFraming.imageFit) ||
+    sides.some(({ positionKey }) => {
+      const savedPosition = savedContent?.[positionKey] ?? defaultComparisonFraming[positionKey];
+      return framing[positionKey].x !== savedPosition.x || framing[positionKey].y !== savedPosition.y;
+    }) ||
     draftName.trim() !== (savedDraft?.info.name ?? '');
   const embed = useMemo(() => before && after
     ? renderBeforeAfter(before, after, labels.before, labels.after, startPosition, orientation, framing)
@@ -119,6 +130,8 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
         setFraming({
           aspectRatio: draft.content.aspectRatio ?? defaultComparisonFraming.aspectRatio,
           imageFit: draft.content.imageFit ?? defaultComparisonFraming.imageFit,
+          beforePosition: draft.content.beforePosition ?? defaultComparisonFraming.beforePosition,
+          afterPosition: draft.content.afterPosition ?? defaultComparisonFraming.afterPosition,
         });
       }).catch(() => {
         if (current) setDraftStatus('Could not open the draft. Check that browser storage is available.');
@@ -351,7 +364,11 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                 Choose JPG, PNG, or WebP images up to 5 MB each. Use matching dimensions and framing for the best alignment.
               </p>
 
-              {sides.map(({ id, label }) => {
+              <p className="mt-2 text-sm text-slate-600">
+                Shift each image to line up details. Moving an image can expose the background or crop its edges.
+              </p>
+
+              {sides.map(({ id, label, positionKey }) => {
                 const { image, error, pending } = uploads[id];
                 return (
                   <div key={id} className="mt-5 space-y-2">
@@ -372,6 +389,31 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                     <input id={`comparison-${id}-label`} className={fieldClass} value={labels[id]} maxLength={comparisonLabelLimit}
                       placeholder="Leave blank to hide"
                       onChange={(event) => setLabels({ ...labels, [id]: event.target.value })} />
+                    <fieldset className="grid grid-cols-2 gap-3 pt-1">
+                      <legend className="text-sm font-semibold">{label} image position</legend>
+                      {positionAxes.map(({ axis, label: axisLabel, negative, positive }) => {
+                        const value = framing[positionKey][axis];
+                        const valueText = value === 0 ? 'Centered' : `${Math.abs(value)}% ${value < 0 ? negative : positive}`;
+                        const fieldId = `comparison-${id}-${axis}`;
+                        return (
+                          <div key={axis} className="min-w-0">
+                            <label htmlFor={fieldId} className="block text-sm capitalize">
+                              <span className="sr-only">{label} </span>{axisLabel}<span className="sr-only"> position</span>
+                            </label>
+                            <input id={fieldId} className="block w-full accent-blue-700" type="range"
+                              min={-comparisonOffsetLimit} max={comparisonOffsetLimit} step={1}
+                              value={value} aria-valuetext={valueText}
+                              onChange={(event) => {
+                                const offset = Number(event.target.value);
+                                setFraming((current) => ({
+                                  ...current, [positionKey]: { ...current[positionKey], [axis]: offset },
+                                }));
+                              }} />
+                            <span aria-hidden="true" className="block text-sm text-slate-600">{valueText}</span>
+                          </div>
+                        );
+                      })}
+                    </fieldset>
                   </div>
                 );
               })}

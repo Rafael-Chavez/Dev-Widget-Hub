@@ -1,6 +1,7 @@
 import { comparisonImageSizeLimit, comparisonImageTypes, comparisonLabelLimit } from './beforeAfterDrafts';
 import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
-import { defaultComparisonFraming, isComparisonAspectRatio, isComparisonImageFit } from './beforeAfterEmbed';
+import { defaultComparisonFraming, isComparisonAspectRatio, isComparisonImageFit, isComparisonOffset } from './beforeAfterEmbed';
+import type { ComparisonImagePosition } from './beforeAfterEmbed';
 import { imageDraftNameLimit } from './imageDraftStore';
 
 const format = 'decostudio.before-after-slider-drafts';
@@ -34,12 +35,18 @@ function parseImage(value: unknown): ComparisonUpload | null {
   return { src, name, width, height };
 }
 
+function parsePosition(value: unknown): ComparisonImagePosition | null {
+  if (!record(value) || !isComparisonOffset(value.x) || !isComparisonOffset(value.y)) return null;
+  return { x: value.x, y: value.y };
+}
+
 function parseDraft(value: unknown): BeforeAfterDraft | null {
   if (!record(value) || !record(value.info) || !record(value.content)) return null;
   const { id, name, updatedAt } = value.info;
   const {
     before, after, labels, startPosition, orientation = 'horizontal',
     aspectRatio = defaultComparisonFraming.aspectRatio, imageFit = defaultComparisonFraming.imageFit,
+    beforePosition = defaultComparisonFraming.beforePosition, afterPosition = defaultComparisonFraming.afterPosition,
   } = value.content;
   if (typeof id !== 'string' || !/^[\w.-]+$/.test(id) ||
       typeof name !== 'string' || !name.trim() || name.length > imageDraftNameLimit ||
@@ -52,13 +59,15 @@ function parseDraft(value: unknown): BeforeAfterDraft | null {
 
   const beforeImage = before === undefined ? undefined : parseImage(before);
   const afterImage = after === undefined ? undefined : parseImage(after);
-  if (beforeImage === null || afterImage === null) return null;
+  const beforeAlignment = parsePosition(beforePosition);
+  const afterAlignment = parsePosition(afterPosition);
+  if (beforeImage === null || afterImage === null || !beforeAlignment || !afterAlignment) return null;
 
   return {
     info: { id, name, updatedAt },
     content: {
       before: beforeImage, after: afterImage, labels: { before: labels.before, after: labels.after },
-      startPosition, orientation, aspectRatio, imageFit,
+      startPosition, orientation, aspectRatio, imageFit, beforePosition: beforeAlignment, afterPosition: afterAlignment,
     },
   };
 }

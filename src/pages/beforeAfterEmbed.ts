@@ -18,9 +18,20 @@ export const comparisonAspectRatios = {
 export interface ComparisonFraming {
   aspectRatio: keyof typeof comparisonAspectRatios;
   imageFit: 'cover' | 'contain';
+  beforePosition: ComparisonImagePosition;
+  afterPosition: ComparisonImagePosition;
 }
 
-export const defaultComparisonFraming: ComparisonFraming = { aspectRatio: 'auto', imageFit: 'cover' };
+export interface ComparisonImagePosition {
+  x: number;
+  y: number;
+}
+
+export const comparisonOffsetLimit = 50;
+const center: ComparisonImagePosition = { x: 0, y: 0 };
+export const defaultComparisonFraming: ComparisonFraming = {
+  aspectRatio: 'auto', imageFit: 'cover', beforePosition: center, afterPosition: center,
+};
 
 export function isComparisonAspectRatio(value: unknown): value is ComparisonFraming['aspectRatio'] {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(comparisonAspectRatios, value);
@@ -28,6 +39,10 @@ export function isComparisonAspectRatio(value: unknown): value is ComparisonFram
 
 export function isComparisonImageFit(value: unknown): value is ComparisonFraming['imageFit'] {
   return value === 'cover' || value === 'contain';
+}
+
+export function isComparisonOffset(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= comparisonOffsetLimit;
 }
 
 export function comparisonRatio({ width, height }: ComparisonImage, ratio = defaultComparisonFraming.aspectRatio): number {
@@ -39,11 +54,20 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
+function renderImage(image: ComparisonImage, label: string, side: 'before' | 'after', position: ComparisonImagePosition): string {
+  const x = isComparisonOffset(position.x) ? position.x : 0;
+  const y = isComparisonOffset(position.y) ? position.y : 0;
+  return `<div class="dwh-comparison-image dwh-comparison-${side}">
+    <img src="${escapeHtml(image.src)}" alt="${label}" style="transform:translate(${x}%,${y}%)">
+  </div>`;
+}
+
 const styles = `
 .dwh-image-comparison {
   position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box;
   width: 100%; margin: 0; direction: ltr; writing-mode: horizontal-tb; background: #e2e8f0;
 }
+.dwh-image-comparison .dwh-comparison-image { position: absolute; inset: 0; }
 .dwh-image-comparison img {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none;
   margin: 0; object-fit: var(--dwh-comparison-fit, cover); object-position: center;
@@ -116,7 +140,9 @@ export function renderBeforeAfter(
   afterLabel: string,
   startPosition: number,
   orientation: ComparisonOrientation = 'horizontal',
-  { aspectRatio, imageFit }: ComparisonFraming = defaultComparisonFraming,
+  {
+    aspectRatio, imageFit, beforePosition = defaultComparisonFraming.beforePosition, afterPosition = defaultComparisonFraming.afterPosition,
+  }: ComparisonFraming = defaultComparisonFraming,
 ): string {
   const beforeText = escapeHtml(beforeLabel.trim());
   const afterText = escapeHtml(afterLabel.trim());
@@ -126,8 +152,8 @@ export function renderBeforeAfter(
   return `<!-- Dev Widget Hub Before & After Slider -->
 <style>${styles}</style>
 <section class="dwh-image-comparison" data-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-label="Before and after comparison" style="aspect-ratio:${comparisonRatio(before, aspectRatio)};--dwh-comparison-fit:${imageFit};--dwh-comparison-position:${position}%">
-  <img src="${escapeHtml(before.src)}" alt="${beforeText || 'Before image'}" class="dwh-comparison-before">
-  <img src="${escapeHtml(after.src)}" alt="${afterText || 'After image'}" class="dwh-comparison-after">
+  ${renderImage(before, beforeText || 'Before image', 'before', beforePosition)}
+  ${renderImage(after, afterText || 'After image', 'after', afterPosition)}
   <input class="dwh-comparison-range" type="range" min="0" max="100" value="${position}" aria-label="Before image visibility" aria-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-valuetext="${position}% before">
   ${beforeText ? `<span class="dwh-comparison-label dwh-comparison-before-label" aria-hidden="true">${beforeText}</span>` : ''}
   ${afterText ? `<span class="dwh-comparison-label dwh-comparison-after-label" aria-hidden="true">${afterText}</span>` : ''}
