@@ -75,68 +75,83 @@ const previews = {
   ),
 };
 
+export const widgetCollections = {
+  promotion: 'Sales & promotions',
+  content: 'Content & layout',
+  trust: 'Social proof',
+  communication: 'Communication',
+} as const;
+
 export const homeWidgets = [
   {
-    id: 'countdown-timer', route: '/countdown-timer', category: 'website', available: true,
+    id: 'countdown-timer', route: '/countdown-timer', category: 'website', collection: 'promotion', available: true,
     title: 'Countdown Timer +', description: 'Count down to a launch, event, or limited-time offer.',
   },
   {
-    id: 'pricing-table', route: '/pricing-table', category: 'website', available: true,
+    id: 'pricing-table', route: '/pricing-table', category: 'website', collection: 'promotion', available: true,
     title: 'Pricing Table', description: 'Show quantity pricing, discounts, and savings.',
   },
   {
-    id: 'email-templates', route: '/email-templates', category: 'email', available: true,
+    id: 'email-templates', route: '/email-templates', category: 'email', collection: 'communication', available: true,
     title: 'Email Templates', description: 'Customize welcome emails, quotes, pickup notices, and more.',
   },
   {
-    id: 'logo-ticker', route: '/logo-ticker', category: 'website', available: true,
-    title: 'Logo Ticker', description: 'Showcase customers or partners in a scrolling logo carousel.',
+    id: 'logo-ticker', route: '/logo-ticker', category: 'website', collection: 'trust', available: true,
+    title: 'Logo Ticker', description: 'Showcase partners in a scrolling ticker or a responsive logo grid.',
   },
   {
-    id: 'faq-accordion', route: '/faq-accordion', category: 'website', available: true,
+    id: 'faq-accordion', route: '/faq-accordion', category: 'website', collection: 'communication', available: true,
     title: 'FAQ Accordion', description: 'Group common questions into expandable answers.',
   },
   {
-    id: 'announcement-bar', route: '/announcement-bar', category: 'website', available: true,
+    id: 'announcement-bar', route: '/announcement-bar', category: 'website', collection: 'promotion', available: true,
     title: 'Announcement Bar', description: 'Put promotions and updates at the top of your site.',
   },
   {
-    id: 'popup-widget', route: '/popup-widget', category: 'website', available: true,
+    id: 'popup-widget', route: '/popup-widget', category: 'website', collection: 'promotion', available: true,
     title: 'Pop-up Widget', description: 'Highlight an offer, share an update, or collect leads.',
   },
   {
-    id: 'spinning-wheel', route: '/spinning-wheel', category: 'website', available: true,
+    id: 'spinning-wheel', route: '/spinning-wheel', category: 'website', collection: 'promotion', available: true,
     title: 'Spinning Wheel', description: 'Collect email signups with a customizable prize wheel.',
   },
   {
-    id: 'column-plus-plus', route: '/column-plus-plus', category: 'website', available: true,
+    id: 'column-plus-plus', route: '/column-plus-plus', category: 'website', collection: 'content', available: true,
     title: 'Column++', description: 'Arrange text and media in columns with adjustable widths.',
   },
   {
-    id: 'image-hotspot', route: '/image-hotspot', category: 'website', available: true,
+    id: 'image-hotspot', route: '/image-hotspot', category: 'website', collection: 'content', available: true,
     title: 'Image Hotspot', description: 'Add clickable details to an image or video.',
   },
   {
-    id: 'before-after-slider', route: '/before-after-slider', category: 'website', available: true,
+    id: 'before-after-slider', route: '/before-after-slider', category: 'website', collection: 'content', available: true,
     title: 'Before & After Slider', description: 'Compare two images with a draggable divider.',
   },
   {
-    id: 'instagram-feed', route: '/instagram-feed', category: 'website', available: false,
+    id: 'instagram-feed', route: '/instagram-feed', category: 'website', collection: 'trust', available: false,
     title: 'Instagram Feed', description: 'Show your Instagram profile and posts on your site.',
   },
   {
-    id: 'google-reviews', route: '/google-reviews', category: 'website', available: true,
+    id: 'google-reviews', route: '/google-reviews', category: 'website', collection: 'trust', available: true,
     title: 'Google Reviews', description: 'Send visitors to your reviews on Google with a free card and optional map.',
   },
 ] as const satisfies readonly {
   id: keyof typeof previews;
   route: string;
   category: 'website' | 'email';
+  collection: keyof typeof widgetCollections;
   available: boolean;
   title: string;
   description: string;
 }[];
 
 export default function HomeWidgetPreview({ id }: { id: keyof typeof previews }) {
-  return <div className="deco-preview" aria-hidden="true">{previews[id]}</div>;
+  return (
+    <div className="deco-preview" data-widget={id} aria-hidden="true">
+      <div className="deco-preview-frame">
+        <div className="deco-preview-chrome"><i /><i /><i /></div>
+        <div className="deco-preview-content">{previews[id]}</div>
+      </div>
+    </div>
+  );
 }
