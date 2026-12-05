@@ -6,10 +6,10 @@ import { beforeAfterDrafts, comparisonImageSizeLimit, comparisonImageTypes, comp
 import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
 import {
   comparisonAspectRatios, comparisonOffsetLimit, comparisonRatio, comparisonRotationLimit, comparisonZoom, defaultComparisonFraming,
-  isComparisonAspectRatio, isComparisonImageFit, renderBeforeAfter,
+  isComparisonAspectRatio, isComparisonImageFit, isComparisonOffset, renderBeforeAfter,
 } from './beforeAfterEmbed';
 import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
-import { alignmentOpacityMessage, defaultAlignmentOpacity, renderBeforeAfterPreview } from './beforeAfterPreview';
+import { alignmentOpacityMessage, alignmentPositionMessage, defaultAlignmentOpacity, renderBeforeAfterPreview } from './beforeAfterPreview';
 import { copyImageDraftName, imageDraftNameLimit } from './imageDraftStore';
 import type { ImageDraftInfo } from './imageDraftStore';
 
@@ -109,7 +109,8 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   const embed = useMemo(() => before && after
     ? renderBeforeAfter(before, after, labels.before, labels.after, startPosition, orientation, framing)
     : '', [before, after, labels, startPosition, orientation, framing]);
-  const preview = useMemo(() => renderBeforeAfterPreview(embed, alignmentMode), [embed, alignmentMode]);
+  const preview = useMemo(() => renderBeforeAfterPreview(embed, alignmentMode ? framing.afterPosition : undefined),
+    [embed, alignmentMode, framing.afterPosition]);
   const previewRatio = before ? comparisonRatio(before, framing.aspectRatio) : undefined;
 
   const syncAlignmentOpacity = useCallback(() => {
@@ -120,6 +121,22 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   }, [alignmentMode, alignmentOpacity]);
 
   useEffect(syncAlignmentOpacity, [syncAlignmentOpacity]);
+
+  useEffect(() => {
+    if (!alignmentMode) return;
+    function receivePosition(event: MessageEvent) {
+      const previewWindow = previewFrame.current?.contentWindow;
+      if (!previewWindow || event.source !== previewWindow || event.data?.type !== alignmentPositionMessage) return;
+      const x = event.data.value?.x;
+      const y = event.data.value?.y;
+      if (!isComparisonOffset(x) || !isComparisonOffset(y)) return;
+      setFraming((current) => ({ ...current, afterPosition: { x, y } }));
+      setCopyStatus('');
+      setDraftStatus('');
+    }
+    window.addEventListener('message', receivePosition);
+    return () => window.removeEventListener('message', receivePosition);
+  }, [alignmentMode]);
 
   useEffect(() => {
     let current = true;
@@ -565,15 +582,18 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                       aria-pressed={alignmentMode} onClick={() => setAlignmentMode(true)}>Alignment mode</button>
                   </div>
                   {alignmentMode ? (
-                    <div className="mb-4 max-w-sm">
-                      <div className="flex justify-between gap-3 text-sm font-semibold">
-                        <label htmlFor="comparison-overlay-opacity">After image opacity</label>
-                        <span aria-hidden="true">{alignmentOpacity}%</span>
+                    <>
+                      <p className="mb-3 text-sm text-slate-600">Drag the After image to line it up. Use the position sliders for fine adjustments.</p>
+                      <div className="mb-4 max-w-sm">
+                        <div className="flex justify-between gap-3 text-sm font-semibold">
+                          <label htmlFor="comparison-overlay-opacity">After image opacity</label>
+                          <span aria-hidden="true">{alignmentOpacity}%</span>
+                        </div>
+                        <input id="comparison-overlay-opacity" className="mt-2 block w-full accent-blue-700"
+                          type="range" min={0} max={100} value={alignmentOpacity} aria-valuetext={`${alignmentOpacity}%`}
+                          onChange={(event) => setAlignmentOpacity(Number(event.target.value))} />
                       </div>
-                      <input id="comparison-overlay-opacity" className="mt-2 block w-full accent-blue-700"
-                        type="range" min={0} max={100} value={alignmentOpacity} aria-valuetext={`${alignmentOpacity}%`}
-                        onChange={(event) => setAlignmentOpacity(Number(event.target.value))} />
-                    </div>
+                    </>
                   ) : <p className="mb-4 text-sm text-slate-600">Drag the divider or use the arrow keys to compare.</p>}
                   <iframe ref={previewFrame} onLoad={syncAlignmentOpacity}
                     title="Before and After Slider preview" sandbox="allow-scripts" srcDoc={preview}
