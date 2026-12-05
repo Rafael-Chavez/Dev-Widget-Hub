@@ -1,36 +1,12 @@
-import React, { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './FAQAccordionPage.css';
 import { faqAccordionEmbed, faqAnswerLink, safeFAQAnswer } from './faqAccordionEmbed';
-
-interface FAQItem {
-  id: string;
-  question: string;
-  answer: string;
-  categoryId?: string;
-}
-
-interface FAQCategory {
-  id: string;
-  name: string;
-  faqs: FAQItem[];
-}
-
-interface Settings {
-  title: string;
-  titleTag: 'h1' | 'h2' | 'h3' | 'p';
-  faqs: FAQItem[];
-  categories: FAQCategory[];
-  useCategories: boolean;
-  accentColor: string;
-  bgColor: string;
-  textColor: string;
-  questionColor: string;
-  borderRadius: number;
-  showIcon: boolean;
-  allowMultipleOpen: boolean;
-  defaultOpen: boolean;
-}
+import {
+  createFAQId, faqDraftNameLimit, faqDraftUrl, findFAQCopyName, listFAQDrafts, readFAQDraft, saveFAQDraft,
+} from './faqAccordionDrafts';
+import type { FAQCategory, FAQItem, FAQSettings } from './faqAccordionDrafts';
 
 interface Template {
   name: string;
@@ -71,13 +47,72 @@ const templates: Template[] = [
   { name: 'Editorial', accentColor: '#475569', bgColor: '#ffffff', textColor: '#334155', questionColor: '#0f172a', borderRadius: 0 },
 ];
 
-const FAQAccordionPage: React.FC = () => {
+const defaults: FAQSettings = {
+  title: 'Frequently Asked Questions',
+  titleTag: 'h2',
+  faqs: [
+    {
+      id: '1',
+      question: 'What is your return policy?',
+      answer: 'We offer a 30-day money-back guarantee. If you\'re not satisfied with your purchase, you can return it for a full refund within 30 days of delivery.'
+    },
+    {
+      id: '2',
+      question: 'How long does shipping take?',
+      answer: 'Standard shipping typically takes 5-7 business days. Express shipping options are available at checkout for 2-3 day delivery.'
+    },
+    {
+      id: '3',
+      question: 'Do you ship internationally?',
+      answer: 'Yes! We ship to over 100 countries worldwide. International shipping times vary by location but typically range from 7-14 business days.'
+    },
+    {
+      id: '4',
+      question: 'What payment methods do you accept?',
+      answer: 'We accept all major credit cards (Visa, MasterCard, American Express, Discover), PayPal, Apple Pay, and Google Pay.'
+    }
+  ],
+  categories: [],
+  useCategories: false,
+  accentColor: '#3498db',
+  bgColor: '#ffffff',
+  textColor: '#333333',
+  questionColor: '#2c3e50',
+  borderRadius: 8,
+  showIcon: true,
+  allowMultipleOpen: false,
+  defaultOpen: false
+};
+
+function defaultPreviewItems(settings: FAQSettings) {
+  if (!settings.defaultOpen) return {};
+  const category = settings.useCategories ? settings.categories.find((group) => group.faqs.length > 0) : undefined;
+  const first = (settings.useCategories ? category?.faqs : settings.faqs)?.[0];
+  return { categoryId: category?.id, questionId: first?.id };
+}
+
+function FAQAccordionPage() {
+  const [params] = useSearchParams();
+  const { state } = useLocation();
+  const draftId = params.get('draft');
+  return <FAQAccordionEditor key={draftId ?? state?.newDraftKey ?? 'new'} draftId={draftId} />;
+}
+
+function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const [savedDraft, setSavedDraft] = useState(() => draftId ? readFAQDraft(draftId) : null);
+  const [savedList, setSavedList] = useState(listFAQDrafts);
+  const [selectedDraftId, setSelectedDraftId] = useState(savedDraft?.id ?? '');
+  const [draftName, setDraftName] = useState(savedDraft?.name ?? '');
+  const [draftStatus, setDraftStatus] = useState<string>(state?.draftNotice ??
+    (draftId && !savedDraft ? 'This draft is unavailable in this browser.' : ''));
+  const [settings, setSettings] = useState(savedDraft?.settings ?? defaults);
+  const initialPreview = defaultPreviewItems(settings);
   const embedField = useRef<HTMLTextAreaElement>(null);
-  const nextId = useRef(5);
   const [copyFeedback, setCopyFeedback] = useState<{ embed: string; message: string }>();
-  const [activeTab, setActiveTab] = useState<'content' | 'style'>('content');
-  const [openFAQs, setOpenFAQs] = useState<Set<string>>(new Set());
+  const [activeTab, setActiveTab] = useState<'content' | 'style' | 'drafts'>(state?.draftTab || (draftId && !savedDraft) ? 'drafts' : 'content');
+  const [openFAQs, setOpenFAQs] = useState(() => new Set(initialPreview.questionId ? [initialPreview.questionId] : []));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingField, setEditingField] = useState<'question' | 'answer' | null>(null);
   const [showLinkModal, setShowLinkModal] = useState(false);
@@ -85,7 +120,75 @@ const FAQAccordionPage: React.FC = () => {
   const [linkText, setLinkText] = useState('');
   const [linkUrl, setLinkUrl] = useState('');
   const [linkError, setLinkError] = useState('');
-  const [openCategories, setOpenCategories] = useState<Set<string>>(new Set());
+  const [openCategories, setOpenCategories] = useState(() => new Set(initialPreview.categoryId ? [initialPreview.categoryId] : []));
+  const dirty = draftName.trim() !== (savedDraft?.name ?? '') ||
+    JSON.stringify(settings) !== JSON.stringify(savedDraft?.settings ?? defaults);
+
+  useEffect(() => {
+    const refresh = () => setSavedList(listFAQDrafts());
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
+
+  function confirmLeavingDraft() {
+    return !dirty || window.confirm('Leave this FAQ without saving your changes?');
+  }
+
+  function openDraft(id?: string) {
+    if (!confirmLeavingDraft()) return;
+    if (id) navigate(faqDraftUrl(id), { state: { draftTab: true } });
+    else navigate('/faq-accordion', { state: { draftTab: true, newDraftKey: createFAQId() } });
+  }
+
+  function saveDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draftName.trim()) {
+      setDraftStatus('Enter a name for this draft.');
+      return;
+    }
+    try {
+      const draft = saveFAQDraft(savedDraft?.id ?? createFAQId(), draftName, settings);
+      if (!savedDraft) {
+        navigate(faqDraftUrl(draft.id), { replace: true, state: { draftTab: true, draftNotice: 'Draft saved.' } });
+        return;
+      }
+      setSavedDraft(draft);
+      setSavedList(listFAQDrafts());
+      setDraftName(draft.name);
+      setDraftStatus('Draft saved.');
+    } catch {
+      setDraftStatus('Could not save the draft. Check that browser storage is available.');
+    }
+  }
+
+  function renameDraft() {
+    if (!savedDraft || !draftName.trim()) return;
+    const latest = readFAQDraft(savedDraft.id);
+    if (!latest) {
+      setDraftStatus('This draft is unavailable in this browser.');
+      return;
+    }
+    try {
+      const renamed = saveFAQDraft(latest.id, draftName, latest.settings);
+      setSavedDraft({ ...savedDraft, name: renamed.name, updatedAt: renamed.updatedAt });
+      setSavedList(listFAQDrafts());
+      setDraftName(renamed.name);
+      setDraftStatus('Draft renamed.');
+    } catch {
+      setDraftStatus('Could not rename the draft. Check that browser storage is available.');
+    }
+  }
+
+  function duplicateDraft() {
+    if (!savedDraft) return;
+    try {
+      const name = findFAQCopyName(draftName.trim() || savedDraft.name, listFAQDrafts());
+      const duplicate = saveFAQDraft(createFAQId(), name, settings);
+      navigate(faqDraftUrl(duplicate.id), { state: { draftTab: true, draftNotice: 'Draft duplicated.' } });
+    } catch {
+      setDraftStatus('Could not duplicate the draft. Check that browser storage is available.');
+    }
+  }
 
   const applyTemplate = (template: Template) => {
     setSettings({
@@ -98,46 +201,9 @@ const FAQAccordionPage: React.FC = () => {
     });
   };
 
-  const [settings, setSettings] = useState<Settings>({
-    title: 'Frequently Asked Questions',
-    titleTag: 'h2',
-    faqs: [
-      {
-        id: '1',
-        question: 'What is your return policy?',
-        answer: 'We offer a 30-day money-back guarantee. If you\'re not satisfied with your purchase, you can return it for a full refund within 30 days of delivery.'
-      },
-      {
-        id: '2',
-        question: 'How long does shipping take?',
-        answer: 'Standard shipping typically takes 5-7 business days. Express shipping options are available at checkout for 2-3 day delivery.'
-      },
-      {
-        id: '3',
-        question: 'Do you ship internationally?',
-        answer: 'Yes! We ship to over 100 countries worldwide. International shipping times vary by location but typically range from 7-14 business days.'
-      },
-      {
-        id: '4',
-        question: 'What payment methods do you accept?',
-        answer: 'We accept all major credit cards (Visa, MasterCard, American Express, Discover), PayPal, Apple Pay, and Google Pay.'
-      }
-    ],
-    categories: [],
-    useCategories: false,
-    accentColor: '#3498db',
-    bgColor: '#ffffff',
-    textColor: '#333333',
-    questionColor: '#2c3e50',
-    borderRadius: 8,
-    showIcon: true,
-    allowMultipleOpen: false,
-    defaultOpen: false
-  });
-
   const addFAQ = () => {
     const newFAQ: FAQItem = {
-      id: String(nextId.current++),
+      id: createFAQId(),
       question: 'New Question',
       answer: 'Answer goes here...'
     };
@@ -192,10 +258,9 @@ const FAQAccordionPage: React.FC = () => {
   };
 
   const showDefaults = (useCategories: boolean, defaultOpen: boolean) => {
-    const category = useCategories ? settings.categories.find((group) => group.faqs.length > 0) : undefined;
-    const first = (useCategories ? category?.faqs : settings.faqs)?.[0];
-    setOpenFAQs(new Set(defaultOpen && first ? [first.id] : []));
-    setOpenCategories(new Set(defaultOpen && category ? [category.id] : []));
+    const { categoryId, questionId } = defaultPreviewItems({ ...settings, useCategories, defaultOpen });
+    setOpenFAQs(new Set(questionId ? [questionId] : []));
+    setOpenCategories(new Set(categoryId ? [categoryId] : []));
   };
 
   const setDefaultOpen = (defaultOpen: boolean) => {
@@ -205,7 +270,7 @@ const FAQAccordionPage: React.FC = () => {
 
   const addCategory = () => {
     const newCategory: FAQCategory = {
-      id: String(nextId.current++),
+      id: createFAQId(),
       name: 'New Category',
       faqs: []
     };
@@ -234,10 +299,9 @@ const FAQAccordionPage: React.FC = () => {
 
   const addFAQToCategory = (categoryId: string) => {
     const newFAQ: FAQItem = {
-      id: String(nextId.current++),
+      id: createFAQId(),
       question: 'New Question',
-      answer: 'Answer goes here...',
-      categoryId
+      answer: 'Answer goes here...'
     };
     setSettings({
       ...settings,
@@ -317,7 +381,7 @@ const FAQAccordionPage: React.FC = () => {
       <div className="sidebar">
         <div className="sidebar-header">
           <h1>FAQ Accordion</h1>
-          <button className="home-btn" onClick={() => navigate('/')}>
+          <button className="home-btn" onClick={() => { if (confirmLeavingDraft()) navigate('/'); }}>
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20">
               <path fillRule="evenodd" d="M9.293 2.293a1 1 0 011.414 0l7 7A1 1 0 0117 11h-1v6a1 1 0 01-1 1h-2a1 1 0 01-1-1v-3a1 1 0 00-1-1H9a1 1 0 00-1 1v3a1 1 0 01-1 1H5a1 1 0 01-1-1v-6H3a1 1 0 01-.707-1.707l7-7z"/>
             </svg>
@@ -340,10 +404,52 @@ const FAQAccordionPage: React.FC = () => {
           >
             Style
           </button>
+          <button className={`tab-nav-btn ${activeTab === 'drafts' ? 'active' : ''}`}
+            onClick={() => setActiveTab('drafts')} aria-pressed={activeTab === 'drafts'}>
+            Drafts
+          </button>
         </div>
         <a href="#faq-preview" className="faq-preview-jump">Jump to live preview</a>
 
         <div className="tab-content">
+          {activeTab === 'drafts' && (
+            <section className="tab-pane active" aria-labelledby="faq-drafts-title">
+              <h2 className="section-title" id="faq-drafts-title">Saved drafts</h2>
+              <p className="faq-field-hint mb-4">Drafts are saved in this browser.</p>
+              {savedList.length > 0 && (
+                <div className="control-group">
+                  <label htmlFor="faq-saved-draft">Saved draft</label>
+                  <select id="faq-saved-draft" className="w-full rounded-lg border border-slate-300 bg-white p-2 text-sm"
+                    value={selectedDraftId} onChange={(event) => setSelectedDraftId(event.target.value)}>
+                    <option value="">Choose a draft</option>
+                    {savedList.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
+                  </select>
+                  <button type="button" className="faq-draft-button self-start"
+                    disabled={!selectedDraftId || selectedDraftId === savedDraft?.id}
+                    onClick={() => openDraft(selectedDraftId)}>Open draft</button>
+                </div>
+              )}
+              <form onSubmit={saveDraft} className="space-y-3">
+                <div className="control-group">
+                  <label htmlFor="faq-draft-name">Draft name</label>
+                  <input id="faq-draft-name" type="text" value={draftName} maxLength={faqDraftNameLimit}
+                    onChange={(event) => { setDraftName(event.target.value); setDraftStatus(''); }} />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button type="submit" className="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800">Save draft</button>
+                  {savedDraft && <>
+                    <button type="button" className="faq-draft-button"
+                      disabled={!draftName.trim() || draftName.trim() === savedDraft.name} onClick={renameDraft}>Rename</button>
+                    <button type="button" className="faq-draft-button" onClick={duplicateDraft}>Duplicate</button>
+                  </>}
+                  <button type="button" className="faq-draft-button" disabled={!draftId && !dirty}
+                    onClick={() => openDraft()}>New draft</button>
+                </div>
+              </form>
+              <p role="status" className="faq-field-hint mt-3">{draftStatus}</p>
+              {dirty && <p className="faq-field-hint mt-1">Unsaved changes</p>}
+            </section>
+          )}
           {activeTab === 'content' && (
             <div className="tab-pane active">
               <div className="content-section">
@@ -874,6 +980,6 @@ const FAQAccordionPage: React.FC = () => {
       )}
     </div>
   );
-};
+}
 
 export default FAQAccordionPage;
