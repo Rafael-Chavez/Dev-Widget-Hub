@@ -64,7 +64,7 @@ const styles = `
 .dwh-wheel p { margin:.4rem 0 0; color:inherit; overflow-wrap:anywhere; }
 .dwh-wheel-stage { position:relative; width:min(90%,17rem); margin:1.3rem auto 1rem; }
 .dwh-wheel-pointer { position:absolute; z-index:1; top:-5px; left:50%; transform:translateX(-50%); width:0; height:0; border-inline:10px solid transparent; border-top:20px solid #fff; filter:drop-shadow(0 1px 2px #0f172a); }
-.dwh-wheel-disc { position:relative; aspect-ratio:1; border-radius:50%; overflow:hidden; box-shadow:0 0 0 4px #ffffff60; transform:rotate(0deg); transition:transform 2800ms cubic-bezier(.12,.62,.14,1); }
+.dwh-wheel-disc { position:relative; aspect-ratio:1; border-radius:50%; overflow:hidden; box-shadow:0 0 0 4px #ffffff60; transform:rotate(0deg); }
 .dwh-wheel-disc::after { content:''; position:absolute; inset:42%; border-radius:50%; background:#fff; border:4px solid #e0e7ff; box-shadow:0 1px 5px #0005; }
 .dwh-wheel-label { position:absolute; width:27%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:750; font-size:clamp(.55rem,2vw,.72rem); transform:translate(-50%,-50%); }
 .dwh-wheel form { display:grid; gap:.55rem; margin:.75rem auto 0; max-width:21rem; }
@@ -78,16 +78,16 @@ const styles = `
 .dwh-wheel-code { display:flex; flex-wrap:wrap; justify-content:center; gap:.5rem; margin-top:.65rem; }
 .dwh-wheel-code input { width:min(11rem,100%); text-align:center; font-family:monospace; }
 .dwh-wheel-status:empty { display:none; }
-@media (prefers-reduced-motion:reduce) { .dwh-wheel-disc { transition:none; } }
 `;
 
-export function renderSpinningWheel(settings: WheelSettings, preview = false) {
+export function renderSpinningWheel(settings: WheelSettings, mode: 'embed' | 'preview' | 'animated-preview' = 'embed') {
+  const preview = mode !== 'embed';
   const background = hex(settings.bgColor, '#1e1b4b');
   const textColor = hex(settings.textColor, '#e0e7ff');
   const accent = hex(settings.accentColor, '#6366f1');
   const weights = settings.prizes.map(({ probability }) => wheelWeight(probability));
   const endpoint = preview ? '' : newsletterEndpoint(settings.submissionUrl);
-  const config = JSON.stringify({ weights, endpoint, prizes: settings.prizes.map(({ name, heading, description, promoCode }) =>
+  const config = JSON.stringify({ weights, endpoint, animatePreview: mode === 'animated-preview', prizes: settings.prizes.map(({ name, heading, description, promoCode }) =>
     ({ name, heading, description, promoCode })) }).replace(/</g, '\\u003c');
   const angle = 360 / settings.prizes.length;
   const colors = settings.prizes.map((prize) => hex(prize.color, accent));
@@ -167,20 +167,27 @@ export function renderSpinningWheel(settings: WheelSettings, preview = false) {
         }
       }
       status.textContent = 'Spinning…';
-      disc.style.transform = 'rotate(' + rotation(choice, config.prizes.length) + 'deg)';
-      const showPrize = function () {
-        const heading = result.querySelector('h2');
-        heading.textContent = prize.heading.trim() || prize.name.trim() || 'Your result';
-        result.querySelector('p').textContent = prize.description;
-        code.value = prize.promoCode.trim();
-        code.parentElement.hidden = !code.value;
-        form.hidden = true;
-        result.hidden = false;
-        status.textContent = '';
-        heading.focus({ preventScroll: true });
-      };
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) showPrize();
-      else setTimeout(showPrize, 2800);
+      const stop = 'rotate(' + rotation(choice, config.prizes.length) + 'deg)';
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if ((config.animatePreview || !reducedMotion) && typeof disc.animate === 'function') {
+        const animation = disc.animate([{ transform: 'rotate(0deg)' }, { transform: stop }], {
+          duration: 2800, easing: 'cubic-bezier(.12,.62,.14,1)',
+        });
+        // Set the resting angle underneath the animation so it stays there when playback ends.
+        disc.style.transform = stop;
+        await animation.finished.catch(function () {});
+      } else {
+        disc.style.transform = stop;
+      }
+      const heading = result.querySelector('h2');
+      heading.textContent = prize.heading.trim() || prize.name.trim() || 'Your result';
+      result.querySelector('p').textContent = prize.description;
+      code.value = prize.promoCode.trim();
+      code.parentElement.hidden = !code.value;
+      form.hidden = true;
+      result.hidden = false;
+      status.textContent = '';
+      heading.focus({ preventScroll: true });
     });
 
     code.addEventListener('focus', function () { code.select(); });

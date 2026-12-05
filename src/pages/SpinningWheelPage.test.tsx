@@ -26,6 +26,18 @@ test('exposes the real odds and pauses export when every prize has zero weight',
   expect(screen.getByTitle('Spinning Wheel preview').getAttribute('srcdoc')).toContain('type="submit" disabled');
 });
 
+test('enables full motion only in the preview when selected', () => {
+  render(<SpinningWheelPage />, { wrapper: MemoryRouter });
+  const preview = screen.getByTitle('Spinning Wheel preview');
+  const embed = screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' });
+  expect(preview.getAttribute('srcdoc')).toContain('"animatePreview":false');
+  fireEvent.click(screen.getByLabelText('Play full spin animation in preview'));
+  expect(preview.getAttribute('srcdoc')).toContain('"animatePreview":true');
+  expect(embed.value).toContain('"animatePreview":false');
+  fireEvent.click(screen.getByRole('button', { name: 'Reset preview' }));
+  expect(screen.getByTitle('Spinning Wheel preview').getAttribute('srcdoc')).toContain('"animatePreview":true');
+});
+
 test('builds a self-contained embed, validates the signup URL, and keeps preview submissions local', () => {
   render(<SpinningWheelPage />, { wrapper: MemoryRouter });
   const embed = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
