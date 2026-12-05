@@ -10,9 +10,10 @@ test('shows the FAQ demo, widget previews, and the existing catalog links', () =
   expect(screen.getByText('How do I add a widget to my site?').closest('details')).not.toHaveAttribute('open');
 
   const library = within(screen.getByRole('region', { name: 'Widget library' }));
-  expect(library.getAllByRole('listitem')).toHaveLength(12);
+  expect(library.getAllByRole('listitem')).toHaveLength(13);
   expect(library.getByRole('link', { name: 'Customize Pricing Table' })).toHaveAttribute('href', '/pricing-table');
   expect(library.getByRole('link', { name: 'Customize Google Reviews' })).toHaveAttribute('href', '/google-reviews');
+  expect(library.getByRole('link', { name: 'Customize Before & After Slider' })).toHaveAttribute('href', '/before-after-slider');
   expect(library.getByRole('link', { name: 'Browse email templates' })).toHaveAttribute('href', '/email-templates');
   expect(library.queryByRole('link', { name: /Instagram Feed/ })).not.toBeInTheDocument();
   expect(library.getAllByText('Coming soon')).toHaveLength(1);
@@ -40,5 +41,5 @@ test('combines category filters and search, and resets empty results', () => {
   expect(search).toHaveValue('');
   expect(search).toHaveFocus();
   expect(library.getByRole('button', { name: 'All', pressed: true })).toBeInTheDocument();
-  expect(library.getByRole('status')).toHaveTextContent('12 results');
+  expect(library.getByRole('status')).toHaveTextContent('13 results');
 });

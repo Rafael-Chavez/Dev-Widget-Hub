@@ -20,6 +20,7 @@ import ProductionWorksheetTemplate from './pages/ProductionWorksheetTemplate';
 import SpinningWheelPage from './pages/SpinningWheelPage';
 import ColumnPlusPlusWidgetPage from './pages/ColumnPlusPlusWidgetPage';
 import ImageHotspotPage from './pages/ImageHotspotPage';
+import BeforeAfterSliderPage from './pages/BeforeAfterSliderPage';
 
 function App() {
   return (
@@ -45,6 +46,7 @@ function App() {
         <Route path="/spinning-wheel" element={<SpinningWheelPage />} />
         <Route path="/column-plus-plus" element={<ColumnPlusPlusWidgetPage />} />
         <Route path="/image-hotspot" element={<ImageHotspotPage />} />
+        <Route path="/before-after-slider" element={<BeforeAfterSliderPage />} />
       </Routes>
     </Router>
   );

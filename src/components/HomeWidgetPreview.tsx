@@ -65,6 +65,14 @@ const previews = {
   'image-hotspot': (
     <div className="deco-mini-hotspot"><i /><span>+</span><span>+</span></div>
   ),
+  'before-after-slider': (
+    <div className="relative grid h-20 w-4/5 max-w-60 grid-cols-2 overflow-hidden rounded-lg text-center text-xs font-semibold">
+      <div className="grid place-items-end justify-items-center bg-slate-200 pb-2 text-slate-800">Before</div>
+      <div className="grid place-items-end justify-items-center bg-blue-800 pb-2 text-white">After</div>
+      <span className="absolute inset-y-0 left-1/2 w-px bg-white" />
+      <span className="absolute left-1/2 top-1/2 grid h-6 w-6 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-white text-slate-900 shadow">&harr;</span>
+    </div>
+  ),
 };
 
 export const homeWidgets = [
@@ -107,6 +115,10 @@ export const homeWidgets = [
   {
     id: 'image-hotspot', route: '/image-hotspot', category: 'website', available: true,
     title: 'Image Hotspot', description: 'Add clickable details to an image or video.',
+  },
+  {
+    id: 'before-after-slider', route: '/before-after-slider', category: 'website', available: true,
+    title: 'Before & After Slider', description: 'Compare two images with a draggable divider.',
   },
   {
     id: 'instagram-feed', route: '/instagram-feed', category: 'website', available: false,
