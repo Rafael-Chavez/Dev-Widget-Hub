@@ -121,7 +121,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const matches = new Set(searchActive ? searchIndex.filter(({ text }) => terms.every((term) => text.includes(term))).map(({ id }) => id) : []);
   const hasBulkTargets = searchActive ? matches.size > 0 : activeQuestions.length > 0 || (settings.useCategories && settings.categories.length > 0);
   const [drag, setDrag] = useState<{ list: string; sourceId: string; categoryId?: string; targetId?: string } | null>(null);
-  const [reorderStatus, setReorderStatus] = useState('');
+  const [previewStatus, setPreviewStatus] = useState('');
   const reorderFocus = useRef<HTMLButtonElement | null>(null);
   const movedQuestionFocus = useRef<string | null>(null);
   const configuredOpen = useMemo(() => getFAQOpeningDefaults(settings), [settings]);
@@ -173,7 +173,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
     movedQuestionFocus.current = focus ? questionId : null;
     setSettings({ ...settings, categories });
     setOpenCategories((current) => new Set(current).add(destinationId));
-    setReorderStatus(`${question.question.trim() || 'Question'} moved to ${destination.name.trim() || 'Category'}, position ${index + 1} of ${ordered.length}.`);
+    setPreviewStatus(`${question.question.trim() || 'Question'} moved to ${destination.name.trim() || 'Category'}, position ${index + 1} of ${ordered.length}.`);
   }
 
   function crossCategoryDrop(destinationId: string, beforeId?: string) {
@@ -219,7 +219,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
       ordered.splice(to, 0, item);
       reorderFocus.current = button ?? null;
       commit(ordered);
-      setReorderStatus(`${label(item)} moved to position ${to + 1} of ${items.length}.`);
+      setPreviewStatus(`${label(item)} moved to position ${to + 1} of ${items.length}.`);
     }
 
     const crossDrop = categoryId ? crossCategoryDrop(categoryId, id) : undefined;
@@ -423,12 +423,21 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
     setShowLinkModal(true);
   };
 
-  function applyOpeningSettings(next: FAQSettings) {
-    const { questionIds, categoryIds } = getFAQOpeningDefaults(next);
-    setSettings(next);
+  function restorePreviewOpening({ questionIds, categoryIds } = configuredOpen) {
     setOpenFAQs(questionIds);
     setOpenCategories(categoryIds);
     setClosedSearchCategories(new Set());
+  }
+
+  function applyOpeningSettings(next: FAQSettings) {
+    setSettings(next);
+    restorePreviewOpening(getFAQOpeningDefaults(next));
+  }
+
+  function resetPreview() {
+    setSearchQuery('');
+    restorePreviewOpening();
+    setPreviewStatus('Preview reset.');
   }
 
   function setOpeningDefault(kind: 'question' | 'category', id: string, opened: boolean) {
@@ -911,7 +920,10 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
 
       <div className="main-content">
         <div className="preview-area" id="faq-preview">
-          <h2 className="faq-preview-label">Live preview</h2>
+          <div className="mx-auto flex w-full max-w-[800px] flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-bold text-slate-700">Live preview</h2>
+            <button type="button" className="faq-draft-button" onClick={resetPreview}>Reset preview</button>
+          </div>
           {!searchActive && (settings.useCategories
             ? settings.categories.length > 1 || settings.categories.some((category) => category.faqs.length > 1)
             : settings.faqs.length > 1) &&
@@ -920,7 +932,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
               {settings.useCategories && settings.categories.length > 1 &&
                 ' Drop a question on another category’s heading to add it at the end, or on a question to insert it before that question.'}
             </p>}
-          <p className="sr-only" role="status">{reorderStatus}</p>
+          <p className="sr-only" role="status">{previewStatus}</p>
           <div className="faq-widget-preview">
             {settings.title && React.createElement(
               settings.titleTag,
