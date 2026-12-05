@@ -20,6 +20,8 @@ export interface ComparisonFraming {
   imageFit: 'cover' | 'contain';
   beforePosition: ComparisonImagePosition;
   afterPosition: ComparisonImagePosition;
+  beforeZoom: number;
+  afterZoom: number;
 }
 
 export interface ComparisonImagePosition {
@@ -28,9 +30,11 @@ export interface ComparisonImagePosition {
 }
 
 export const comparisonOffsetLimit = 50;
+export const comparisonZoom = { min: 50, max: 300, initial: 100 };
 const center: ComparisonImagePosition = { x: 0, y: 0 };
 export const defaultComparisonFraming: ComparisonFraming = {
   aspectRatio: 'auto', imageFit: 'cover', beforePosition: center, afterPosition: center,
+  beforeZoom: comparisonZoom.initial, afterZoom: comparisonZoom.initial,
 };
 
 export function isComparisonAspectRatio(value: unknown): value is ComparisonFraming['aspectRatio'] {
@@ -45,6 +49,10 @@ export function isComparisonOffset(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && Math.abs(value) <= comparisonOffsetLimit;
 }
 
+export function isComparisonZoom(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= comparisonZoom.min && value <= comparisonZoom.max;
+}
+
 export function comparisonRatio({ width, height }: ComparisonImage, ratio = defaultComparisonFraming.aspectRatio): number {
   return comparisonAspectRatios[ratio] ?? Math.min(2, Math.max(0.75, width / height));
 }
@@ -54,11 +62,15 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
-function renderImage(image: ComparisonImage, label: string, side: 'before' | 'after', position: ComparisonImagePosition): string {
+function renderImage(
+  image: ComparisonImage, label: string, side: 'before' | 'after', position: ComparisonImagePosition, zoom: number,
+): string {
   const x = isComparisonOffset(position.x) ? position.x : 0;
   const y = isComparisonOffset(position.y) ? position.y : 0;
+  const scale = isComparisonZoom(zoom) ? zoom / 100 : 1;
+  // Scale around the image center before translating, so zooming does not change the chosen offset.
   return `<div class="dwh-comparison-image dwh-comparison-${side}">
-    <img src="${escapeHtml(image.src)}" alt="${label}" style="transform:translate(${x}%,${y}%)">
+    <img src="${escapeHtml(image.src)}" alt="${label}" style="transform:translate(${x}%,${y}%) scale(${scale})">
   </div>`;
 }
 
@@ -70,7 +82,7 @@ const styles = `
 .dwh-image-comparison .dwh-comparison-image { position: absolute; inset: 0; }
 .dwh-image-comparison img {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none;
-  margin: 0; object-fit: var(--dwh-comparison-fit, cover); object-position: center;
+  margin: 0; object-fit: var(--dwh-comparison-fit, cover); object-position: center; transform-origin: center;
 }
 .dwh-image-comparison .dwh-comparison-before {
   clip-path: inset(0 calc(100% - var(--dwh-comparison-position)) 0 0);
@@ -142,6 +154,7 @@ export function renderBeforeAfter(
   orientation: ComparisonOrientation = 'horizontal',
   {
     aspectRatio, imageFit, beforePosition = defaultComparisonFraming.beforePosition, afterPosition = defaultComparisonFraming.afterPosition,
+    beforeZoom, afterZoom,
   }: ComparisonFraming = defaultComparisonFraming,
 ): string {
   const beforeText = escapeHtml(beforeLabel.trim());
@@ -152,8 +165,8 @@ export function renderBeforeAfter(
   return `<!-- Dev Widget Hub Before & After Slider -->
 <style>${styles}</style>
 <section class="dwh-image-comparison" data-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-label="Before and after comparison" style="aspect-ratio:${comparisonRatio(before, aspectRatio)};--dwh-comparison-fit:${imageFit};--dwh-comparison-position:${position}%">
-  ${renderImage(before, beforeText || 'Before image', 'before', beforePosition)}
-  ${renderImage(after, afterText || 'After image', 'after', afterPosition)}
+  ${renderImage(before, beforeText || 'Before image', 'before', beforePosition, beforeZoom)}
+  ${renderImage(after, afterText || 'After image', 'after', afterPosition, afterZoom)}
   <input class="dwh-comparison-range" type="range" min="0" max="100" value="${position}" aria-label="Before image visibility" aria-orientation="${vertical ? 'vertical' : 'horizontal'}" aria-valuetext="${position}% before">
   ${beforeText ? `<span class="dwh-comparison-label dwh-comparison-before-label" aria-hidden="true">${beforeText}</span>` : ''}
   ${afterText ? `<span class="dwh-comparison-label dwh-comparison-after-label" aria-hidden="true">${afterText}</span>` : ''}

@@ -1,6 +1,8 @@
 import { comparisonImageSizeLimit, comparisonImageTypes, comparisonLabelLimit } from './beforeAfterDrafts';
 import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
-import { defaultComparisonFraming, isComparisonAspectRatio, isComparisonImageFit, isComparisonOffset } from './beforeAfterEmbed';
+import {
+  defaultComparisonFraming, isComparisonAspectRatio, isComparisonImageFit, isComparisonOffset, isComparisonZoom,
+} from './beforeAfterEmbed';
 import type { ComparisonImagePosition } from './beforeAfterEmbed';
 import { imageDraftNameLimit } from './imageDraftStore';
 
@@ -47,6 +49,7 @@ function parseDraft(value: unknown): BeforeAfterDraft | null {
     before, after, labels, startPosition, orientation = 'horizontal',
     aspectRatio = defaultComparisonFraming.aspectRatio, imageFit = defaultComparisonFraming.imageFit,
     beforePosition = defaultComparisonFraming.beforePosition, afterPosition = defaultComparisonFraming.afterPosition,
+    beforeZoom = defaultComparisonFraming.beforeZoom, afterZoom = defaultComparisonFraming.afterZoom,
   } = value.content;
   if (typeof id !== 'string' || !/^[\w.-]+$/.test(id) ||
       typeof name !== 'string' || !name.trim() || name.length > imageDraftNameLimit ||
@@ -54,6 +57,7 @@ function parseDraft(value: unknown): BeforeAfterDraft | null {
       typeof startPosition !== 'number' || !Number.isInteger(startPosition) || startPosition < 0 || startPosition > 100 ||
       (orientation !== 'horizontal' && orientation !== 'vertical') ||
       !isComparisonAspectRatio(aspectRatio) || !isComparisonImageFit(imageFit) ||
+      !isComparisonZoom(beforeZoom) || !isComparisonZoom(afterZoom) ||
       !record(labels) || typeof labels.before !== 'string' || typeof labels.after !== 'string' ||
       labels.before.length > comparisonLabelLimit || labels.after.length > comparisonLabelLimit) return null;
 
@@ -68,6 +72,7 @@ function parseDraft(value: unknown): BeforeAfterDraft | null {
     content: {
       before: beforeImage, after: afterImage, labels: { before: labels.before, after: labels.after },
       startPosition, orientation, aspectRatio, imageFit, beforePosition: beforeAlignment, afterPosition: afterAlignment,
+      beforeZoom, afterZoom,
     },
   };
 }

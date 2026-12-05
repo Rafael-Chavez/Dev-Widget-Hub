@@ -5,7 +5,7 @@ import { createBeforeAfterBackup, parseBeforeAfterBackup } from './beforeAfterBa
 import { beforeAfterDrafts, comparisonImageSizeLimit, comparisonImageTypes, comparisonLabelLimit } from './beforeAfterDrafts';
 import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
 import {
-  comparisonAspectRatios, comparisonOffsetLimit, comparisonRatio, defaultComparisonFraming,
+  comparisonAspectRatios, comparisonOffsetLimit, comparisonRatio, comparisonZoom, defaultComparisonFraming,
   isComparisonAspectRatio, isComparisonImageFit, renderBeforeAfter,
 } from './beforeAfterEmbed';
 import type { ComparisonImage, ComparisonOrientation } from './beforeAfterEmbed';
@@ -25,8 +25,8 @@ const draftButtonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm f
 const defaultLabels = { before: 'Before', after: 'After' };
 const defaultPosition = 50;
 const sides = [
-  { id: 'before', label: 'Before', positionKey: 'beforePosition' },
-  { id: 'after', label: 'After', positionKey: 'afterPosition' },
+  { id: 'before', label: 'Before', positionKey: 'beforePosition', zoomKey: 'beforeZoom' },
+  { id: 'after', label: 'After', positionKey: 'afterPosition', zoomKey: 'afterZoom' },
 ] as const;
 const positionAxes = [
   { axis: 'x', label: 'horizontal', negative: 'left', positive: 'right' },
@@ -95,9 +95,10 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
     orientation !== (savedContent?.orientation ?? 'horizontal') ||
     framing.aspectRatio !== (savedContent?.aspectRatio ?? defaultComparisonFraming.aspectRatio) ||
     framing.imageFit !== (savedContent?.imageFit ?? defaultComparisonFraming.imageFit) ||
-    sides.some(({ positionKey }) => {
+    sides.some(({ positionKey, zoomKey }) => {
       const savedPosition = savedContent?.[positionKey] ?? defaultComparisonFraming[positionKey];
-      return framing[positionKey].x !== savedPosition.x || framing[positionKey].y !== savedPosition.y;
+      return framing[positionKey].x !== savedPosition.x || framing[positionKey].y !== savedPosition.y ||
+        framing[zoomKey] !== (savedContent?.[zoomKey] ?? defaultComparisonFraming[zoomKey]);
     }) ||
     draftName.trim() !== (savedDraft?.info.name ?? '');
   const embed = useMemo(() => before && after
@@ -132,6 +133,8 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
           imageFit: draft.content.imageFit ?? defaultComparisonFraming.imageFit,
           beforePosition: draft.content.beforePosition ?? defaultComparisonFraming.beforePosition,
           afterPosition: draft.content.afterPosition ?? defaultComparisonFraming.afterPosition,
+          beforeZoom: draft.content.beforeZoom ?? defaultComparisonFraming.beforeZoom,
+          afterZoom: draft.content.afterZoom ?? defaultComparisonFraming.afterZoom,
         });
       }).catch(() => {
         if (current) setDraftStatus('Could not open the draft. Check that browser storage is available.');
@@ -365,11 +368,12 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
               </p>
 
               <p className="mt-2 text-sm text-slate-600">
-                Shift each image to line up details. Moving an image can expose the background or crop its edges.
+                Position and zoom each image to line up details. Adjustments can expose the background or crop the image.
               </p>
 
-              {sides.map(({ id, label, positionKey }) => {
+              {sides.map(({ id, label, positionKey, zoomKey }) => {
                 const { image, error, pending } = uploads[id];
+                const zoom = framing[zoomKey];
                 return (
                   <div key={id} className="mt-5 space-y-2">
                     <label htmlFor={`comparison-${id}-image`} className="block text-sm font-semibold">{label} image</label>
@@ -390,7 +394,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                       placeholder="Leave blank to hide"
                       onChange={(event) => setLabels({ ...labels, [id]: event.target.value })} />
                     <fieldset className="grid grid-cols-2 gap-3 pt-1">
-                      <legend className="text-sm font-semibold">{label} image position</legend>
+                      <legend className="text-sm font-semibold">{label} image alignment</legend>
                       {positionAxes.map(({ axis, label: axisLabel, negative, positive }) => {
                         const value = framing[positionKey][axis];
                         const valueText = value === 0 ? 'Centered' : `${Math.abs(value)}% ${value < 0 ? negative : positive}`;
@@ -413,6 +417,20 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                           </div>
                         );
                       })}
+                      <div className="col-span-2">
+                        <div className="flex justify-between gap-3 text-sm">
+                          <label htmlFor={`comparison-${id}-zoom`} className="capitalize">
+                            <span className="sr-only">{label} image </span>zoom
+                          </label>
+                          <span aria-hidden="true" className="text-slate-600">{zoom}%</span>
+                        </div>
+                        <input id={`comparison-${id}-zoom`} className="block w-full accent-blue-700" type="range"
+                          min={comparisonZoom.min} max={comparisonZoom.max} step={1} value={zoom} aria-valuetext={`${zoom}%`}
+                          onChange={(event) => {
+                            const value = Number(event.target.value);
+                            setFraming((current) => ({ ...current, [zoomKey]: value }));
+                          }} />
+                      </div>
                     </fieldset>
                   </div>
                 );
