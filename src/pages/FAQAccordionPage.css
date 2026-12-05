@@ -244,6 +244,18 @@
 }
 
 .faq-field-hint { color: #475569; font-size: .85rem; }
+.faq-draft-button {
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: #1e293b;
+  background: #fff;
+  font-size: .875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.faq-draft-button:hover:not(:disabled) { background: #f8fafc; }
+.faq-draft-button:disabled { opacity: .5; cursor: default; }
 .faq-preview-jump { display: none; }
 .faq-preview-label { width: 100%; max-width: 800px; margin: 0 auto; color: #334155; font-size: .9rem; font-weight: 700; }
 .faq-accordion-page .segmented-control { display: flex; flex-wrap: wrap; gap: 12px; }
