@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { ChangeEvent, FormEvent } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { beforeAfterDrafts } from './beforeAfterDrafts';
-import type { ComparisonUpload } from './beforeAfterDrafts';
+import { createBeforeAfterBackup, parseBeforeAfterBackup } from './beforeAfterBackup';
+import { beforeAfterDrafts, comparisonImageSizeLimit, comparisonImageTypes, comparisonLabelLimit } from './beforeAfterDrafts';
+import type { BeforeAfterDraft, ComparisonUpload } from './beforeAfterDrafts';
 import { comparisonRatio, renderBeforeAfter } from './beforeAfterEmbed';
 import type { ComparisonImage } from './beforeAfterEmbed';
 import { copyImageDraftName, imageDraftNameLimit } from './imageDraftStore';
@@ -16,8 +17,6 @@ interface UploadField {
   error?: string;
 }
 
-const imageTypes = ['image/jpeg', 'image/png', 'image/webp'];
-const imageSizeLimit = 5 * 1024 * 1024;
 const fieldClass = 'w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm text-slate-900';
 const draftButtonClass = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50 disabled:opacity-50';
 const defaultLabels = { before: 'Before', after: 'After' };
@@ -62,17 +61,20 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
   const [startPosition, setStartPosition] = useState(defaultPosition);
   const [copyStatus, setCopyStatus] = useState('');
   const [drafts, setDrafts] = useState<ImageDraftInfo[]>([]);
-  const [savedDraft, setSavedDraft] = useState<Awaited<ReturnType<typeof beforeAfterDrafts.read>>>(null);
+  const [savedDraft, setSavedDraft] = useState<BeforeAfterDraft | null>(null);
   const [selectedId, setSelectedId] = useState(draftId ?? '');
   const [draftName, setDraftName] = useState('');
   const [draftStatus, setDraftStatus] = useState<string>(location.state?.draftNotice ?? '');
   const [loadingDraft, setLoadingDraft] = useState(Boolean(draftId));
   const [writingDraft, setWritingDraft] = useState(false);
+  const [backupAction, setBackupAction] = useState<'import' | 'export' | null>(null);
+  const [backupStatus, setBackupStatus] = useState('');
+  const backupInput = useRef<HTMLInputElement>(null);
   const uploadVersion = useRef({ before: 0, after: 0 });
   const before = uploads.before.image;
   const after = uploads.after.image;
   const isUploading = Boolean(uploads.before.pending || uploads.after.pending);
-  const draftBusy = isUploading || loadingDraft || writingDraft;
+  const draftBusy = isUploading || loadingDraft || writingDraft || backupAction !== null;
   const savedContent = savedDraft?.content;
   const savedLabels = savedContent?.labels ?? defaultLabels;
   const dirty = before !== savedContent?.before || after !== savedContent?.after ||
@@ -166,13 +168,71 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
     void writeDraft('save');
   }
 
+  async function exportBackup() {
+    if (draftBusy) return;
+    setBackupAction('export');
+    setBackupStatus('');
+    try {
+      const saved = await beforeAfterDrafts.readAll();
+      if (!saved.length) {
+        setBackupStatus('There are no saved drafts to export.');
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([createBeforeAfterBackup(saved)], { type: 'application/json' }));
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = 'before-after-slider-drafts-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(download);
+      try {
+        download.click();
+        setBackupStatus('Backup downloaded.');
+      } finally {
+        download.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      setBackupStatus('Could not export the saved drafts. Try reopening the builder.');
+    } finally {
+      setBackupAction(null);
+    }
+  }
+
+  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file || draftBusy) return;
+    setBackupAction('import');
+    setBackupStatus('');
+    try {
+      const contents = await file.text().catch(() => { throw new Error('Could not read the backup file.'); });
+      const saved = parseBeforeAfterBackup(contents);
+      if (!saved.length) {
+        setBackupStatus('This backup contains no drafts.');
+        return;
+      }
+      const { imported, skipped } = await beforeAfterDrafts.restore(saved).catch(() => {
+        throw new Error('Could not import the backup. Check browser storage and available space. No drafts were imported.');
+      });
+      const summary = `Imported ${imported} ${imported === 1 ? 'draft' : 'drafts'}.` +
+        (skipped ? ` Skipped ${skipped} already saved in this browser.` : '');
+      setBackupStatus(summary);
+      await beforeAfterDrafts.list().then(setDrafts, () => {
+        setBackupStatus(summary + ' Reload the builder to refresh the list.');
+      });
+    } catch (error) {
+      setBackupStatus(error instanceof Error ? error.message : 'Could not import the backup.');
+    } finally {
+      setBackupAction(null);
+    }
+  }
+
   async function uploadImage(side: ImageSide, file: File) {
     const version = ++uploadVersion.current[side];
     const update = (fields: UploadField) => {
       setUploads((current) => ({ ...current, [side]: { ...current[side], ...fields } }));
     };
-    const error = !imageTypes.includes(file.type) ? 'Choose a JPG, PNG, or WebP image.'
-      : file.size > imageSizeLimit ? 'Choose an image that is 5 MB or smaller.' : '';
+    const error = !comparisonImageTypes.includes(file.type) ? 'Choose a JPG, PNG, or WebP image.'
+      : file.size > comparisonImageSizeLimit ? 'Choose an image that is 5 MB or smaller.' : '';
     if (error) {
       update({ pending: false, error });
       return;
@@ -257,6 +317,17 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                 {loadingDraft ? 'Opening draft…' : draftStatus}
                 {savedDraft && dirty && <p>Unsaved changes</p>}
               </div>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={draftButtonClass} disabled={draftBusy || !drafts.length}
+                  onClick={() => void exportBackup()}>Export JSON</button>
+                <button type="button" className={draftButtonClass} disabled={draftBusy}
+                  onClick={() => backupInput.current?.click()}>Import JSON</button>
+                <input ref={backupInput} type="file" accept=".json,application/json" aria-label="Before and After Slider backup file"
+                  hidden onChange={(event) => void importBackup(event)} />
+              </div>
+              <p role="status" className="text-sm text-slate-600 empty:hidden">
+                {backupAction === 'export' ? 'Preparing backup…' : backupAction === 'import' ? 'Importing backup…' : backupStatus}
+              </p>
             </section>
             <h2 id="comparison-settings" className="text-lg font-bold">Slider settings</h2>
             <fieldset className="min-w-0" disabled={loadingDraft || writingDraft} onChange={() => {
@@ -273,7 +344,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                   <div key={id} className="mt-5 space-y-2">
                     <label htmlFor={`comparison-${id}-image`} className="block text-sm font-semibold">{label} image</label>
                     <input id={`comparison-${id}-image`} className="block w-full min-w-0 text-sm text-slate-700"
-                      type="file" accept={imageTypes.join(',')} aria-invalid={Boolean(error)}
+                      type="file" accept={comparisonImageTypes.join(',')} aria-invalid={Boolean(error)}
                       aria-describedby={`comparison-upload-help comparison-${id}-status`}
                       onChange={(event) => {
                         const file = event.currentTarget.files?.[0];
@@ -285,7 +356,7 @@ function BeforeAfterSliderEditor({ draftId }: { draftId: string | null }) {
                     </p>
                     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
                     <label htmlFor={`comparison-${id}-label`} className="block text-sm font-semibold">{label} label</label>
-                    <input id={`comparison-${id}-label`} className={fieldClass} value={labels[id]} maxLength={60}
+                    <input id={`comparison-${id}-label`} className={fieldClass} value={labels[id]} maxLength={comparisonLabelLimit}
                       placeholder="Leave blank to hide"
                       onChange={(event) => setLabels({ ...labels, [id]: event.target.value })} />
                   </div>

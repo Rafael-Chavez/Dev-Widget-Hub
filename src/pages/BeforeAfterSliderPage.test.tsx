@@ -5,6 +5,7 @@ import { beforeAfterDrafts } from './beforeAfterDrafts';
 import type { BeforeAfterDraftContent } from './beforeAfterDrafts';
 
 jest.mock('./beforeAfterDrafts', () => ({
+  ...jest.requireActual('./beforeAfterDrafts'),
   beforeAfterDrafts: { list: jest.fn(), read: jest.fn(), save: jest.fn(), rename: jest.fn() },
 }));
 
