@@ -1,4 +1,7 @@
 {
+  "rewrites": [
+    { "source": "/faq-accordion/:path*", "destination": "/index.html" }
+  ],
   "git": {
     "deploymentEnabled": {
       "main": true

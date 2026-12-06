@@ -28,6 +28,8 @@ export interface FAQSettings {
   defaultOpenCategoryIds?: string[];
   showSearch?: boolean;
   showBulkControls?: boolean;
+  rowStyle?: 'cards' | 'dividers' | 'accent';
+  columns?: 1 | 2;
 }
 
 export interface FAQDraft {
@@ -38,6 +40,7 @@ export interface FAQDraft {
 }
 
 const prefix = 'decostudio:faq-accordion-draft:v1:';
+const testPrefix = 'decostudio:faq-accordion-test:v1:';
 const backupFormat = 'decostudio.faq-accordion-drafts';
 const backupVersion = 1;
 export const faqDraftNameLimit = 80;
@@ -48,6 +51,25 @@ export function createFAQId() {
 
 export function faqDraftUrl(id: string) {
   return '/faq-accordion?draft=' + encodeURIComponent(id);
+}
+
+export function faqEmbedTestUrl(id: string) {
+  return '/faq-accordion/test?widget=' + encodeURIComponent(id);
+}
+
+export function saveFAQEmbedTest(id: string, settings: FAQSettings, draftId?: string) {
+  localStorage.setItem(testPrefix + id, JSON.stringify({ settings, draftId }));
+}
+
+export function readFAQEmbedTest(id: string) {
+  try {
+    if (!isId(id)) return null;
+    const snapshot: unknown = JSON.parse(localStorage.getItem(testPrefix + id) ?? 'null');
+    if (!isRecord(snapshot) || !isSettings(snapshot.settings)) return null;
+    return { settings: snapshot.settings, draftId: isId(snapshot.draftId) ? snapshot.draftId : undefined };
+  } catch {
+    return null;
+  }
 }
 
 export function getFAQOpeningDefaults(settings: FAQSettings, useCategories = settings.useCategories) {
@@ -121,6 +143,8 @@ function isSettings(value: unknown): value is FAQSettings {
     switches.every((setting) => typeof setting === 'boolean') && new Set(ids).size === ids.length &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
     (value.showBulkControls === undefined || typeof value.showBulkControls === 'boolean') &&
+    (value.rowStyle === undefined || value.rowStyle === 'cards' || value.rowStyle === 'dividers' || value.rowStyle === 'accent') &&
+    (value.columns === undefined || value.columns === 1 || value.columns === 2) &&
     isOptionalIdList(value.defaultOpenQuestionIds) && isOptionalIdList(value.defaultOpenCategoryIds);
 }
 

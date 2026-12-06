@@ -6,6 +6,7 @@ import EmailTemplatesPage from './pages/EmailTemplatesPage';
 import InstagramFeedPage from './pages/InstagramFeedPage';
 import PricingTablePage from './pages/PricingTablePage';
 import FAQAccordionPage from './pages/FAQAccordionPage';
+import FAQEmbedTestPage from './pages/FAQEmbedTestPage';
 import AnnouncementBarPage from './pages/AnnouncementBarPage';
 import CountdownTimerPage from './pages/CountdownTimerPage';
 import GoogleReviewsPage from './pages/GoogleReviewsPage';
@@ -35,6 +36,7 @@ function App() {
         <Route path="/instagram-feed" element={<InstagramFeedPage />} />
         <Route path="/pricing-table" element={<PricingTablePage />} />
         <Route path="/faq-accordion" element={<FAQAccordionPage />} />
+        <Route path="/faq-accordion/test" element={<FAQEmbedTestPage />} />
         <Route path="/announcement-bar" element={<AnnouncementBarPage />} />
         <Route path="/countdown-timer" element={<CountdownTimerPage />} />
         <Route path="/google-reviews" element={<GoogleReviewsPage />} />
