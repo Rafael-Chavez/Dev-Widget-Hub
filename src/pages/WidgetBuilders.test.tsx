@@ -21,7 +21,7 @@ test('FAQ styles preserve the content and export the active category with its fi
   expect(embedCode()).toContain('Support &amp; help');
   expect(embedCode()).toContain('--faq-bg:#ecfeff');
   expect(embedCode()).toContain('<details class="dwh-faq-group" open>');
-  expect(embedCode()).toContain('<details class="dwh-faq-item" open>');
+  expect(embedCode()).toMatch(/<details class="dwh-faq-item" id="faq-[^"]+" open>/);
   expect(embedCode()).toContain('New Question');
   expect(embedCode()).not.toContain('What is your return policy?');
 });

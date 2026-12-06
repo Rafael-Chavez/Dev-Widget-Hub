@@ -98,6 +98,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const navigate = useNavigate();
   const { state } = useLocation();
   const [savedDraft, setSavedDraft] = useState(() => draftId ? readFAQDraft(draftId) : null);
+  const [widgetId] = useState(() => savedDraft?.id ?? createFAQId());
   const [savedList, setSavedList] = useState(listFAQDrafts);
   const [selectedDraftId, setSelectedDraftId] = useState(savedDraft?.id ?? '');
   const [draftName, setDraftName] = useState(savedDraft?.name ?? '');
@@ -267,7 +268,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
       return;
     }
     try {
-      const draft = saveFAQDraft(savedDraft?.id ?? createFAQId(), draftName, settings);
+      const draft = saveFAQDraft(widgetId, draftName, settings);
       if (!savedDraft) {
         navigate(faqDraftUrl(draft.id), { replace: true, state: { draftTab: true, draftNotice: 'Draft saved.' } });
         return;
@@ -591,7 +592,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
     }
   }
 
-  const embed = useMemo(() => faqAccordionEmbed(settings), [settings]);
+  const embed = useMemo(() => faqAccordionEmbed(settings, widgetId), [settings, widgetId]);
   const copyEmbedCode = async () => {
     try {
       await navigator.clipboard.writeText(embed);
@@ -1267,6 +1268,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
 
           <div className="export-section">
             <h2>Embed Code</h2>
+            <p>On your site, visitors can open an answer and choose <strong>Copy link</strong> to share that question.</p>
             <p>Copy and paste this code into your website to display your FAQ accordion.</p>
             <textarea className="code-box" aria-label="Generated embed code" rows={5} ref={embedField} readOnly value={embed} onFocus={(event) => event.currentTarget.select()} />
             <button className="copy-btn" onClick={copyEmbedCode}>Copy embed code</button>

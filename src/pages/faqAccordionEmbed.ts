@@ -51,7 +51,7 @@ export function faqSearchText(question: string, safeAnswer: string) {
   return ((question.trim() || 'Question') + ' ' + (template.content.textContent ?? '')).normalize('NFKC').toLowerCase();
 }
 
-export function faqAccordionEmbed(settings: FAQSettings) {
+export function faqAccordionEmbed(settings: FAQSettings, widgetId: string) {
   const title = settings.title.trim();
   const stacks = settings.useCategories ? settings.categories : [{ id: '', name: '', faqs: settings.faqs }];
   const hasBulkTargets = settings.useCategories ? stacks.length > 0 : settings.faqs.length > 0;
@@ -60,11 +60,17 @@ export function faqAccordionEmbed(settings: FAQSettings) {
     const openGroup = openingDefaults.categoryIds.has(categoryId);
     const items = faqs.map(({ id, question, answer }) => {
       const open = openingDefaults.questionIds.has(id);
+      const questionTitle = escapeHtml(question.trim() || 'Question');
+      const anchor = escapeHtml(`faq-${widgetId}:${id}`);
       const safeAnswer = safeFAQAnswer(answer);
       const searchText = settings.showSearch ? ` data-faq-search="${escapeHtml(faqSearchText(question, safeAnswer))}"` : '';
-      return `<details class="dwh-faq-item"${open ? ' open' : ''}${searchText}>
-    <summary>${escapeHtml(question.trim() || 'Question')}${settings.showIcon ? '<span class="dwh-faq-icon" aria-hidden="true"></span>' : ''}</summary>
+      return `<details class="dwh-faq-item" id="${anchor}"${open ? ' open' : ''}${searchText}>
+    <summary>${questionTitle}${settings.showIcon ? '<span class="dwh-faq-icon" aria-hidden="true"></span>' : ''}</summary>
     <div class="dwh-faq-answer">${safeAnswer}</div>
+    <div class="dwh-faq-share">
+      <a href="#${anchor}" aria-label="Copy link to ${questionTitle}">Copy link</a>
+      <span role="status"></span>
+    </div>
   </details>`;
     }).join('\n  ');
     return settings.useCategories ? `<details class="dwh-faq-group"${openGroup ? ' open' : ''}>
@@ -89,6 +95,10 @@ export function faqAccordionEmbed(settings: FAQSettings) {
 .dwh-faq-group > .dwh-faq-list { padding:0 12px 12px; }
 .dwh-faq-answer { padding:0 16px 16px; color:var(--faq-text); white-space:pre-wrap; }
 .dwh-faq-answer a { color:inherit; text-decoration:underline; }
+.dwh-faq-item { scroll-margin-top:1rem; }
+.dwh-faq-share { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; margin:0 16px; padding:10px 0 12px; border-top:1px solid #64748b55; color:var(--faq-text); font-size:.875rem; }
+.dwh-faq-share a { color:inherit; font-weight:650; text-decoration:underline; text-underline-offset:2px; }
+.dwh-faq-share a:focus-visible { outline:2px solid var(--faq-accent); outline-offset:3px; }
 ${settings.showSearch ? `.dwh-faq-item[hidden],.dwh-faq-group[hidden] { display:none; }
 .dwh-faq-search { margin:0 0 16px; padding:12px 16px; border:1px solid #64748b66; border-radius:var(--faq-radius); background:var(--faq-bg); color:var(--faq-question); font-size:.9rem; }
 .dwh-faq-search label { display:grid; gap:6px; font-weight:650; }
@@ -111,17 +121,20 @@ ${settings.showBulkControls ? `.dwh-faq-controls { display:flex; flex-wrap:wrap;
     <button type="button" data-faq-bulk="collapse"${hasBulkTargets ? '' : ' disabled'}>Collapse All</button>
   </div>` : ''}
   <div class="dwh-faq-list">${content}</div>
-</section>${settings.allowMultipleOpen && !settings.showSearch && !settings.showBulkControls ? '' : `
+</section>
 <script>
 (function () {
   const root = document.currentScript.previousElementSibling;
-  ${!settings.allowMultipleOpen || settings.showSearch ? "const questions = root.querySelectorAll('.dwh-faq-item');" : ''}
+  const questions = root.querySelectorAll('.dwh-faq-item');
+  function prepareToOpen(question) {
+    if (${settings.allowMultipleOpen} || question.open) return;
+    questions.forEach(function (other) {
+      if (other !== question) other.open = false;
+    });
+  }
   ${settings.allowMultipleOpen ? '' : `questions.forEach(function (question) {
     question.querySelector('summary').addEventListener('click', function (event) {
-      if (event.defaultPrevented || question.open) return;
-      questions.forEach(function (other) {
-        if (other !== question) other.open = false;
-      });
+      if (!event.defaultPrevented) prepareToOpen(question);
     });
   });`}
   ${settings.showBulkControls ? `const bulkButtons = root.querySelectorAll('[data-faq-bulk]');
@@ -163,6 +176,50 @@ ${settings.showBulkControls ? `.dwh-faq-controls { display:flex; flex-wrap:wrap;
   }
   search.addEventListener('input', updateSearch);
   updateSearch();` : ''}
+
+  function openLinkedQuestion() {
+    const question = document.getElementById(window.location.hash.slice(1));
+    if (!question || !root.contains(question) || !question.classList.contains('dwh-faq-item')) return;
+    ${settings.showSearch ? `if (question.hidden) {
+      search.value = '';
+      updateSearch();
+    }` : ''}
+    const category = question.closest('.dwh-faq-group');
+    if (category) category.open = true;
+    prepareToOpen(question);
+    question.open = true;
+    requestAnimationFrame(function () {
+      if (window.location.hash !== '#' + question.id) return;
+      question.querySelector('summary').focus({ preventScroll: true });
+      question.scrollIntoView({ block: 'start', behavior: 'instant' });
+    });
+  }
+
+  questions.forEach(function (question) {
+    const link = question.querySelector('.dwh-faq-share a');
+    const feedback = question.querySelector('.dwh-faq-share [role="status"]');
+    function questionUrl() {
+      const url = new URL(window.location.href);
+      url.hash = question.id;
+      return url;
+    }
+    link.href = questionUrl().href;
+    link.addEventListener('click', async function (event) {
+      if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      const url = questionUrl();
+      try {
+        await navigator.clipboard.writeText(url.href);
+        feedback.textContent = 'Link copied.';
+      } catch {
+        if (window.location.hash === url.hash) openLinkedQuestion();
+        else window.location.hash = url.hash;
+        feedback.textContent = 'Copy the link from your address bar.';
+      }
+    });
+  });
+  window.addEventListener('hashchange', openLinkedQuestion);
+  openLinkedQuestion();
 })();
-</script>`}`;
+</script>`;
 }
