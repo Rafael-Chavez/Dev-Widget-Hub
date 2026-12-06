@@ -854,11 +854,11 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                 <h3 className="section-title">Templates</h3>
                 <div className="control-group">
                   <p className="faq-field-hint">Apply a layout and color preset to your current questions and categories.</p>
-                  <div className="template-grid" role="group" aria-label="Style templates">
+                  <div className="faq-template-grid" role="group" aria-label="Style templates">
                     {templates.map((template) => (
                       <button
                         key={template.name}
-                        className="template-btn"
+                        className="faq-template-card"
                         type="button"
                         onClick={() => applyTemplate(template)}
                         aria-pressed={settings.accentColor === template.accentColor && settings.bgColor === template.bgColor &&
@@ -867,14 +867,20 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                           (settings.rowStyle ?? 'cards') === (template.rowStyle ?? 'cards') &&
                           (settings.columns ?? 1) === (template.columns ?? 1)}
                       >
-                        <div className="template-preview" aria-hidden="true" data-row-style={template.rowStyle}
+                        <span className="faq-template-thumbnail" aria-hidden="true" data-row-style={template.rowStyle}
                           data-columns={template.columns} style={{
                             '--sample-bg': template.bgColor, '--sample-ink': template.questionColor,
-                            '--sample-accent': template.accentColor, '--sample-radius': Math.min(6, template.borderRadius),
+                            '--sample-accent': template.accentColor, '--sample-radius': Math.min(5, template.borderRadius) + 'px',
                           } as CSSProperties}>
-                          <span /><span /><span /><span />
-                        </div>
-                        <span className="template-name">{template.name}</span>
+                          <span className="faq-template-thumbnail-title" />
+                          <span className="faq-template-thumbnail-rows">
+                            <span className="faq-template-thumbnail-row is-open"><span /></span>
+                            <span className="faq-template-thumbnail-row" />
+                            <span className="faq-template-thumbnail-row" />
+                            {template.columns === 2 && <span className="faq-template-thumbnail-row" />}
+                          </span>
+                        </span>
+                        <span className="faq-template-name">{template.name}</span>
                       </button>
                     ))}
                   </div>
