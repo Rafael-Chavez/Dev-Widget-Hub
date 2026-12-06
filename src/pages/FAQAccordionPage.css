@@ -221,29 +221,33 @@
 .faq-accordion-page .control-group label:has(input[type="checkbox"]) { justify-content: flex-start; gap: 8px; }
 
 /* Template Grid */
-.faq-accordion-page .template-grid {
+.faq-template-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
+  max-inline-size: 20rem;
   margin-top: 8px;
 }
 
-.faq-accordion-page .template-btn {
+.faq-template-card {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-inline-size: 0;
   background: #fff;
-  border: 2px solid #e2e8f0;
-  border-radius: 10px;
-  padding: 5px;
+  border: 1px solid #cbd5e1;
+  border-radius: 12px;
+  padding: 6px;
   cursor: pointer;
-  transition: all 0.2s;
-  overflow: hidden;
+  text-align: start;
 }
 
-.faq-accordion-page .template-btn:hover,
-.faq-accordion-page .template-btn[aria-pressed="true"] {
+.faq-template-card:hover,
+.faq-template-card[aria-pressed="true"] {
   border-color: #4f46e5;
 }
 
-.faq-accordion-page .template-btn[aria-pressed="true"] {
+.faq-template-card[aria-pressed="true"] {
   background: #eef2ff;
 }
 
@@ -267,49 +271,79 @@
 .faq-accordion-page .faq-link-error { color: #b91c1c; font-size: .875rem; }
 .faq-accordion-page :is(button, input, textarea, [contenteditable]):focus-visible { outline: 2px solid #4f46e5; outline-offset: 2px; }
 
-.faq-accordion-page .template-preview {
+.faq-template-thumbnail {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 6px;
+  aspect-ratio: 4 / 3;
+  border-radius: 7px;
+  background: var(--sample-bg);
+  box-shadow: inset 0 0 0 1px #64748b33;
+}
+.faq-template-thumbnail-title {
+  inline-size: 34%;
+  block-size: 3px;
+  border-radius: 4px;
+  background: var(--sample-ink);
+}
+.faq-template-thumbnail-rows {
   display: grid;
   gap: 3px;
-  padding: 6px;
-  min-height: 64px;
-  border: 1px solid #64748b55;
-  border-radius: 5px;
-  background: var(--sample-bg);
+  inline-size: 76%;
 }
-.faq-accordion-page .template-preview[data-columns="2"] {
+.faq-template-thumbnail[data-columns="2"] .faq-template-thumbnail-rows {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.faq-accordion-page .template-preview > span {
+.faq-template-thumbnail-row {
   position: relative;
-  min-height: 9px;
+  min-block-size: 11px;
   border: 1px solid #64748b88;
-  border-radius: calc(var(--sample-radius) * 1px);
+  border-radius: var(--sample-radius);
 }
-.faq-accordion-page .template-preview > span::before {
+.faq-template-thumbnail-row::before,
+.faq-template-thumbnail-row::after,
+.faq-template-thumbnail-row > span {
   content: '';
   position: absolute;
-  inset: 3px auto auto 4px;
-  width: 45%;
-  height: 2px;
-  background: var(--sample-ink);
-  opacity: .65;
+  inset-block-start: 4px;
+  block-size: 2px;
+  border-radius: 2px;
 }
-.faq-accordion-page .template-preview > span:first-child {
+.faq-template-thumbnail-row::before {
+  inset-inline-start: 4px;
+  inline-size: 45%;
+  background: var(--sample-ink);
+}
+.faq-template-thumbnail-row::after {
+  inset-inline-end: 4px;
+  inline-size: 4px;
+  background: var(--sample-accent);
+}
+.faq-template-thumbnail-row.is-open {
+  min-block-size: 19px;
   border-color: var(--sample-accent);
 }
-.faq-accordion-page .template-preview[data-row-style="dividers"] > span {
+.faq-template-thumbnail-row > span {
+  inset-block-start: 11px;
+  inset-inline-start: 4px;
+  inline-size: 65%;
+  background: var(--sample-ink);
+  opacity: .42;
+}
+.faq-template-thumbnail[data-row-style="dividers"] .faq-template-thumbnail-row {
   border-width: 0 0 1px;
   border-radius: 0;
 }
-.faq-accordion-page .template-preview[data-row-style="accent"] > span {
-  border-inline-start: 3px solid var(--sample-accent);
+.faq-template-thumbnail[data-row-style="accent"] .faq-template-thumbnail-row {
+  border-inline-start: 2px solid var(--sample-accent);
 }
-.faq-accordion-page .template-name {
-  display: block;
-  margin: 5px 1px 1px;
+.faq-template-name {
+  padding: 0 3px 3px;
   color: #1e293b;
-  font-size: .76rem;
+  font-size: .8rem;
   font-weight: 650;
+  line-height: 1.3;
 }
 
 /* FAQ Item Cards */
