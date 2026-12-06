@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import FAQAccordionPage from './FAQAccordionPage';
 import FAQEmbedTestPage from './FAQEmbedTestPage';
 import { createFAQDraftBackup, importFAQDraftBackup, listFAQDrafts, readFAQDraft, saveFAQDraft } from './faqAccordionDrafts';
+import { createFAQPreviewPayload, readFAQPreviewPayload } from './faqEmbedShare';
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -30,37 +31,50 @@ function dragTo(handle: string, target: Element) {
 beforeEach(() => localStorage.clear());
 afterEach(() => jest.restoreAllMocks());
 
-test('opens a test snapshot of unsaved edits and keeps template layout in saved backups', () => {
+test('opens an unsaved test snapshot without local storage and keeps template layout in saved backups', () => {
   const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
-  fill('Title', 'My unsaved FAQ');
+  fill('Title', 'My unsaved FAQ — 日本語');
   click('Style');
   click('Night Desk');
   expect(screen.getByLabelText('Question style')).toHaveValue('accent');
   expect(screen.getByLabelText('Layout')).toHaveValue('2');
   expect(screen.getByText('What is your return policy?', { exact: true })).toBeVisible();
   const launch = screen.getByRole('link', { name: 'Test embed' });
-  const testUrl = launch.getAttribute('href')!;
+  const testUrl = new URL(launch.getAttribute('href')!, 'http://localhost');
   const anchor = questionLink('What is your return policy?');
+  const fragment = new URLSearchParams(testUrl.hash.slice(1));
+  expect(fragment.get('preview')).toMatch(/^1\./);
+  fragment.set('question', anchor!.slice(1));
+  testUrl.hash = fragment.toString();
   fireEvent.click(launch);
   expect(listFAQDrafts()).toEqual([]);
 
   click('Drafts');
   fill('Draft name', 'My FAQ');
   click('Save draft');
-  const backup = createFAQDraftBackup(listFAQDrafts());
+  const drafts = listFAQDrafts();
+  const backup = createFAQDraftBackup(drafts);
+  const settings = drafts[0].settings;
 
   view.unmount();
-  const testView = render(<MemoryRouter initialEntries={[testUrl + anchor]}><FAQEmbedTestPage /></MemoryRouter>);
-  const widget = screen.getByRole('region', { name: 'My unsaved FAQ' });
+  localStorage.clear();
+  const testView = render(<MemoryRouter initialEntries={[testUrl.pathname + testUrl.search + testUrl.hash]}><FAQEmbedTestPage /></MemoryRouter>);
+  const widget = screen.getByRole('region', { name: 'My unsaved FAQ — 日本語' });
   expect(widget).toHaveAttribute('data-row-style', 'accent');
   expect(widget).toHaveAttribute('data-columns', '2');
   expect(widget.querySelector('.dwh-faq-item')?.id).toBe(anchor?.slice(1));
+  expect(screen.getByRole('button', { name: 'Copy preview link' })).toBeVisible();
   testView.unmount();
   localStorage.clear();
   expect(importFAQDraftBackup(backup).imported).toBe(1);
   expect(listFAQDrafts()[0].settings).toMatchObject({ rowStyle: 'accent', columns: 2 });
-  render(<MemoryRouter initialEntries={[testUrl]}><FAQEmbedTestPage /></MemoryRouter>);
-  expect(screen.getByText(/This test embed is unavailable/)).toBeVisible();
+  render(<MemoryRouter initialEntries={[testUrl.pathname + testUrl.search + '#preview=1.invalid']}><FAQEmbedTestPage /></MemoryRouter>);
+  expect(screen.getByText(/This preview link is invalid or incomplete/)).toBeVisible();
+
+  const missing = createFAQPreviewPayload({ ...settings, title: 'a'.repeat(32_000) });
+  expect(missing).toBeNull();
+  const categorized = createFAQPreviewPayload({ ...settings, useCategories: true })!;
+  expect(readFAQPreviewPayload(categorized)?.faqs).toEqual([]);
 });
 
 test('round trips both sets of questions, categorized answer links, styling, and opening behavior', () => {

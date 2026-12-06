@@ -53,8 +53,9 @@ export function faqDraftUrl(id: string) {
   return '/faq-accordion?draft=' + encodeURIComponent(id);
 }
 
-export function faqEmbedTestUrl(id: string) {
-  return '/faq-accordion/test?widget=' + encodeURIComponent(id);
+export function faqEmbedTestUrl(id: string, payload?: string | null) {
+  const path = '/faq-accordion/test?widget=' + encodeURIComponent(id);
+  return payload ? path + '#' + new URLSearchParams({ preview: payload }) : path;
 }
 
 export function saveFAQEmbedTest(id: string, settings: FAQSettings, draftId?: string) {
@@ -63,10 +64,10 @@ export function saveFAQEmbedTest(id: string, settings: FAQSettings, draftId?: st
 
 export function readFAQEmbedTest(id: string) {
   try {
-    if (!isId(id)) return null;
+    if (!isFAQId(id)) return null;
     const snapshot: unknown = JSON.parse(localStorage.getItem(testPrefix + id) ?? 'null');
-    if (!isRecord(snapshot) || !isSettings(snapshot.settings)) return null;
-    return { settings: snapshot.settings, draftId: isId(snapshot.draftId) ? snapshot.draftId : undefined };
+    if (!isRecord(snapshot) || !isFAQSettings(snapshot.settings)) return null;
+    return { settings: snapshot.settings, draftId: isFAQId(snapshot.draftId) ? snapshot.draftId : undefined };
   } catch {
     return null;
   }
@@ -107,24 +108,24 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
 
-function isId(value: unknown): value is string {
+export function isFAQId(value: unknown): value is string {
   return typeof value === 'string' && /^[a-z\d_-]+$/i.test(value);
 }
 
 function isOptionalIdList(value: unknown) {
-  return value === undefined || (Array.isArray(value) && value.every(isId) && new Set(value).size === value.length);
+  return value === undefined || (Array.isArray(value) && value.every(isFAQId) && new Set(value).size === value.length);
 }
 
 function isItem(value: unknown): value is FAQItem {
-  return isRecord(value) && isId(value.id) && typeof value.question === 'string' && typeof value.answer === 'string';
+  return isRecord(value) && isFAQId(value.id) && typeof value.question === 'string' && typeof value.answer === 'string';
 }
 
 function isCategory(value: unknown): value is FAQCategory {
-  return isRecord(value) && isId(value.id) && typeof value.name === 'string' &&
+  return isRecord(value) && isFAQId(value.id) && typeof value.name === 'string' &&
     Array.isArray(value.faqs) && value.faqs.every(isItem);
 }
 
-function isSettings(value: unknown): value is FAQSettings {
+export function isFAQSettings(value: unknown): value is FAQSettings {
   if (!isRecord(value) || typeof value.title !== 'string' ||
       (value.titleTag !== 'h1' && value.titleTag !== 'h2' && value.titleTag !== 'h3' && value.titleTag !== 'p') ||
       typeof value.borderRadius !== 'number' || !Number.isInteger(value.borderRadius) ||
@@ -149,15 +150,15 @@ function isSettings(value: unknown): value is FAQSettings {
 }
 
 function normalizeDraft(draft: unknown): FAQDraft | null {
-  if (!isRecord(draft) || !isId(draft.id) || typeof draft.name !== 'string' || !draft.name.trim() ||
+  if (!isRecord(draft) || !isFAQId(draft.id) || typeof draft.name !== 'string' || !draft.name.trim() ||
       draft.name.length > faqDraftNameLimit || typeof draft.updatedAt !== 'number' ||
-      !Number.isFinite(draft.updatedAt) || !isSettings(draft.settings)) return null;
+      !Number.isFinite(draft.updatedAt) || !isFAQSettings(draft.settings)) return null;
   return { id: draft.id, name: draft.name, updatedAt: draft.updatedAt, settings: draft.settings };
 }
 
 export function readFAQDraft(id: string): FAQDraft | null {
   try {
-    if (!isId(id)) return null;
+    if (!isFAQId(id)) return null;
     const raw = localStorage.getItem(prefix + id);
     if (raw === null) return null;
     const draft = normalizeDraft(JSON.parse(raw));
@@ -184,7 +185,7 @@ export function listFAQDrafts(): FAQDraft[] {
 
 export function saveFAQDraft(id: string, name: string, settings: FAQSettings): FAQDraft {
   const trimmedName = name.trim();
-  if (!isId(id) || !trimmedName || trimmedName.length > faqDraftNameLimit || !isSettings(settings)) {
+  if (!isFAQId(id) || !trimmedName || trimmedName.length > faqDraftNameLimit || !isFAQSettings(settings)) {
     throw new Error('Invalid FAQ draft');
   }
   const draft = { id, name: trimmedName, updatedAt: Date.now(), settings };

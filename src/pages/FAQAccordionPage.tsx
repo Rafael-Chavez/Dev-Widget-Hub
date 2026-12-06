@@ -3,6 +3,7 @@ import type { ChangeEvent, CSSProperties, DragEvent, FormEvent, MouseEvent } fro
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './FAQAccordionPage.css';
 import { faqAccordionEmbed, faqAnswerLink, faqSearchStatus, faqSearchTerms, faqSearchText, safeFAQAnswer } from './faqAccordionEmbed';
+import { createFAQPreviewPayload } from './faqEmbedShare';
 import {
   createFAQDraftBackup, createFAQId, faqDraftNameLimit, faqDraftUrl, faqEmbedTestUrl, findFAQCopyName, getFAQOpeningDefaults, importFAQDraftBackup,
   listFAQDrafts, readFAQDraft, saveFAQDraft, saveFAQEmbedTest,
@@ -114,6 +115,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const [importingBackup, setImportingBackup] = useState(false);
   const backupInput = useRef<HTMLInputElement>(null);
   const [settings, setSettings] = useState(savedDraft?.settings ?? defaults);
+  const testPayload = useMemo(() => createFAQPreviewPayload(settings), [settings]);
   const [searchQuery, setSearchQuery] = useState('');
   const [closedSearchCategories, setClosedSearchCategories] = useState(() => new Set<string>());
   const terms = settings.showSearch ? faqSearchTerms(searchQuery) : [];
@@ -379,7 +381,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
 
   const openEmbedTest = (event: MouseEvent<HTMLAnchorElement>) => {
     try {
-      saveFAQEmbedTest(widgetId, settings, savedDraft?.id);
+      if (!testPayload) saveFAQEmbedTest(widgetId, settings, savedDraft?.id);
       setTestEmbedError('');
     } catch {
       event.preventDefault();
@@ -1317,7 +1319,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
             <textarea className="code-box" aria-label="Generated embed code" rows={5} ref={embedField} readOnly value={embed} onFocus={(event) => event.currentTarget.select()} />
             <div className="faq-export-actions">
               <button className="copy-btn" onClick={copyEmbedCode}>Copy embed code</button>
-              <a className="faq-draft-button" href={faqEmbedTestUrl(widgetId)} target="_blank" rel="noreferrer" onClick={openEmbedTest}>
+              <a className="faq-draft-button" href={faqEmbedTestUrl(widgetId, testPayload)} target="_blank" rel="noreferrer" onClick={openEmbedTest}>
                 Test embed
               </a>
             </div>
