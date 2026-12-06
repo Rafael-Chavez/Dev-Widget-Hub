@@ -262,6 +262,10 @@ test('dragging a flat question updates the preview and embed, and saving and imp
   expect(embed().indexOf(second)).toBeLessThan(embed().indexOf(first));
   expect(screen.getByRole('button', { name: 'Toggle answer for ' + first })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('button', { name: 'Toggle answer for ' + second })).toHaveAttribute('aria-expanded', 'true');
+  click('Toggle answer for ' + first);
+  click('Reset preview');
+  expect(screen.getByRole('button', { name: 'Toggle answer for ' + first })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Toggle answer for ' + second })).toHaveAttribute('aria-expanded', 'true');
 
   click('Drafts');
   fill('Draft name', 'Reordered FAQ');
@@ -327,6 +331,45 @@ test('restores independent category and question defaults from drafts and JSON, 
   expect(screen.getByRole('button', { name: 'Toggle category Billing' })).toHaveAttribute('aria-expanded', 'true');
   expect(screen.getByRole('button', { name: 'Toggle answer for Delivery times' })).toHaveAttribute('aria-expanded', 'false');
   expect(screen.getByRole('button', { name: 'Toggle answer for Tracking' })).toHaveAttribute('aria-expanded', 'true');
+});
+
+test('resetting the preview clears the search and restores defaults while preserving edits and the saved draft', () => {
+  const newEditor = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  click('Drafts');
+  fill('Draft name', 'Shipping FAQs');
+  click('Save draft');
+  const [draft] = listFAQDrafts();
+  const saved = saveFAQDraft(draft.id, draft.name, {
+    ...draft.settings, useCategories: true, showSearch: true, showBulkControls: true,
+    defaultOpenQuestionIds: ['tracking'], defaultOpenCategoryIds: ['billing'],
+    categories: [
+      { id: 'shipping', name: 'Shipping', faqs: [
+        { id: 'tracking', question: 'Track my order', answer: 'Find your tracking number.' },
+        { id: 'delivery', question: 'Delivery timing', answer: 'Usually ships in two days.' },
+      ] },
+      { id: 'billing', name: 'Billing', faqs: [{ id: 'payment', question: 'Pay by card?', answer: 'Yes.' }] },
+      { id: 'returns', name: 'Returns', faqs: [{ id: 'refund', question: 'Refund timing', answer: 'Allow one week.' }] },
+    ],
+  });
+  newEditor.unmount();
+  render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + saved.id]}><FAQAccordionPage /></MemoryRouter>);
+  fill('Title', 'Unsaved heading');
+  const before = embed();
+  click('Expand All');
+  fill('Search FAQs', 'refund');
+  click('Collapse All');
+  expect(screen.queryByRole('button', { name: 'Toggle category Shipping' })).not.toBeInTheDocument();
+  click('Reset preview');
+  expect(screen.getByRole('searchbox', { name: 'Search FAQs' })).toHaveValue('');
+  expect(screen.getByRole('button', { name: 'Toggle category Shipping' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Toggle category Billing' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Toggle category Returns' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Track my order' })).toHaveAttribute('aria-expanded', 'true');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Delivery timing' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByRole('button', { name: 'Toggle answer for Pay by card?' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.getByLabelText('Title')).toHaveValue('Unsaved heading');
+  expect(embed()).toBe(before);
+  expect(readFAQDraft(saved.id)).toEqual(saved);
 });
 
 test('moves questions across categories and preserves the destination order in a draft and JSON backup', () => {
