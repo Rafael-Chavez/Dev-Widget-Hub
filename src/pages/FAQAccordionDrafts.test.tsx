@@ -6,6 +6,12 @@ import { createFAQDraftBackup, importFAQDraftBackup, listFAQDrafts, readFAQDraft
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const fill = (label: string | RegExp, value: string) => fireEvent.change(screen.getByLabelText(label), { target: { value } });
 const embed = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Generated embed code' }).value;
+function questionLink(question: string) {
+  const template = document.createElement('template');
+  template.innerHTML = embed();
+  const links = Array.from(template.content.querySelectorAll('.dwh-faq-share a'));
+  return links.find((link) => link.getAttribute('aria-label') === 'Copy link to ' + question)?.getAttribute('href');
+}
 const draftStatus = () => screen.getByRole('status', { name: 'Draft status' });
 const openDefaultPicker = () => fireEvent.click(screen.getByText('Choose items to open by default'));
 const chooseDefault = (kind: string, label: string) =>
@@ -91,10 +97,13 @@ test('renames only the saved copy and duplicates the working FAQ under a new nam
   jest.spyOn(window, 'confirm').mockReturnValue(false);
   render(<FAQAccordionPage />, { wrapper: MemoryRouter });
   fill('Title', 'Original content');
+  const originalQuestionLink = questionLink('What is your return policy?');
+  expect(originalQuestionLink).toMatch(/^#faq-.*:1$/);
   click('Drafts');
   fill('Draft name', 'Main FAQ');
   click('Save draft');
   const [original] = listFAQDrafts();
+  expect(questionLink('What is your return policy?')).toBe(originalQuestionLink);
   click('Content');
   fill('Title', 'Draft working copy');
   click('Drafts');
@@ -110,6 +119,7 @@ test('renames only the saved copy and duplicates the working FAQ under a new nam
   click('Duplicate');
   expect(draftStatus()).toHaveTextContent('Draft duplicated.');
   expect(screen.getByLabelText('Draft name')).toHaveValue('Renamed FAQ (copy)');
+  expect(questionLink('What is your return policy?')).not.toBe(originalQuestionLink);
   const duplicate = listFAQDrafts().find(({ id }) => id !== original.id);
   expect(duplicate?.settings.title).toBe('Draft working copy');
   click('New draft');
@@ -117,6 +127,7 @@ test('renames only the saved copy and duplicates the working FAQ under a new nam
   click('Open draft');
   expect(screen.getByLabelText('Draft name')).toHaveValue('Renamed FAQ');
   expect(screen.getByRole('heading', { name: 'Original content' })).toBeInTheDocument();
+  expect(questionLink('What is your return policy?')).toBe(originalQuestionLink);
 });
 
 test('keeps the working FAQ and reports storage failure', () => {
@@ -392,6 +403,8 @@ test('moves questions across categories and preserves the destination order in a
   const shipping = addCategory('Shipping');
   addQuestion(shipping, 'Delivery window');
   addQuestion(shipping, 'Tracking link');
+  const sharedLink = questionLink('Tracking link');
+  expect(sharedLink).toMatch(/^#faq-/);
   const returns = addCategory('Returns');
   addQuestion(returns, 'Return window');
   const billing = addCategory('Billing');
@@ -410,6 +423,7 @@ test('moves questions across categories and preserves the destination order in a
   click('Insert Link');
   const otherQuestion = within(returns as HTMLElement).getByRole('button', { name: 'Toggle answer for Return window' }).closest('.faq-card')!;
   dragTo('Drag to reorder question Tracking link', otherQuestion);
+  expect(questionLink('Tracking link')).toBe(sharedLink);
   expect(within(shipping as HTMLElement).queryByRole('button', { name: 'Toggle answer for Tracking link' })).not.toBeInTheDocument();
   expect(within(returns as HTMLElement).getByRole('link', { name: 'Track parcel' })).toHaveAttribute('href', 'https://example.com/tracking');
 
@@ -438,6 +452,7 @@ test('moves questions across categories and preserves the destination order in a
   importFAQDraftBackup(backup);
   render(<MemoryRouter initialEntries={['/faq-accordion?draft=' + draft.id]}><FAQAccordionPage /></MemoryRouter>);
   expect(embed()).toBe(expectedCode);
+  expect(questionLink('Tracking link')).toBe(sharedLink);
   expect(readFAQDraft(draft.id)?.settings.categories.map(({ name, faqs }) => [name, ...faqs.map(({ question }) => question)]))
     .toEqual([['Returns', 'Tracking link', 'Return window', 'Delivery window'], ['Shipping'], ['Billing']]);
 });
