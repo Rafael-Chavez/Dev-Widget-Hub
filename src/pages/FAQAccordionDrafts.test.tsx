@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
+import { deflateSync } from 'fflate';
 import { MemoryRouter } from 'react-router-dom';
 import FAQAccordionPage from './FAQAccordionPage';
 import FAQEmbedTestPage from './FAQEmbedTestPage';
@@ -71,10 +72,54 @@ test('opens an unsaved test snapshot without local storage and keeps template la
   render(<MemoryRouter initialEntries={[testUrl.pathname + testUrl.search + '#preview=1.invalid']}><FAQEmbedTestPage /></MemoryRouter>);
   expect(screen.getByText(/This preview link is invalid or incomplete/)).toBeVisible();
 
-  const missing = createFAQPreviewPayload({ ...settings, title: 'a'.repeat(32_000) });
+  const missing = createFAQPreviewPayload({ ...settings, title: 'a'.repeat(256 * 1024) });
   expect(missing).toBeNull();
   const categorized = createFAQPreviewPayload({ ...settings, useCategories: true })!;
   expect(readFAQPreviewPayload(categorized)?.faqs).toEqual([]);
+});
+
+test('shares a larger categorized FAQ and rejects oversized expanded snapshots', () => {
+  const editor = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  click('Drafts');
+  fill('Draft name', 'Support library');
+  click('Save draft');
+  editor.unmount();
+
+  const [draft] = listFAQDrafts();
+  const categories = Array.from({ length: 6 }, (_, group) => ({
+    id: 'group-' + group,
+    name: 'Support topic ' + group,
+    faqs: Array.from({ length: 16 }, (_, item) => ({
+      id: 'item-' + group + '-' + item,
+      question: 'Question ' + group + '-' + item,
+      answer: ('<p>Open your account to review the request and contact support for next steps. Ref '
+        + group + '-' + item + ' \u2014 \u65e5\u672c\u8a9e.</p>').repeat(8),
+    })),
+  }));
+  const settings = { ...draft.settings, title: 'Support library', useCategories: true, faqs: [], categories };
+  expect(new TextEncoder().encode(JSON.stringify(settings)).length).toBeGreaterThan(60_000);
+  const payload = createFAQPreviewPayload(settings)!;
+  expect(payload).toMatch(/^2\./);
+  expect(payload.length).toBeLessThan(32_000);
+  expect(readFAQPreviewPayload(payload)).toEqual(settings);
+
+  localStorage.clear();
+  const question = 'faq-' + draft.id + ':item-5-15';
+  const hash = new URLSearchParams({ preview: payload, question });
+  render(<MemoryRouter initialEntries={['/faq-accordion/test?widget=' + draft.id + '#' + hash]}>
+    <FAQEmbedTestPage />
+  </MemoryRouter>);
+  const widget = screen.getByRole('region', { name: 'Support library' });
+  const last = Array.from(widget.querySelectorAll('.dwh-faq-item')).pop();
+  expect(last).toHaveAttribute('id', question);
+  expect(last?.closest('.dwh-faq-group')?.querySelector('summary')).toHaveTextContent('Support topic 5');
+  expect(readFAQPreviewPayload(payload.slice(0, Math.floor(payload.length / 2)))).toBeNull();
+
+  const oversized = JSON.stringify({ ...settings, title: 'a'.repeat(256 * 1024) });
+  const compressed: Uint8Array = deflateSync(new TextEncoder().encode(oversized));
+  const encoded = btoa(Array.from(compressed, (byte) => String.fromCharCode(byte)).join(''))
+    .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  expect(readFAQPreviewPayload('2.' + encoded)).toBeNull();
 });
 
 test('round trips both sets of questions, categorized answer links, styling, and opening behavior', () => {
