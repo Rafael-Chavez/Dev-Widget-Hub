@@ -1,11 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import type { ChangeEvent, DragEvent, FormEvent } from 'react';
+import type { ChangeEvent, CSSProperties, DragEvent, FormEvent, MouseEvent } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import './FAQAccordionPage.css';
 import { faqAccordionEmbed, faqAnswerLink, faqSearchStatus, faqSearchTerms, faqSearchText, safeFAQAnswer } from './faqAccordionEmbed';
 import {
-  createFAQDraftBackup, createFAQId, faqDraftNameLimit, faqDraftUrl, findFAQCopyName, getFAQOpeningDefaults, importFAQDraftBackup,
-  listFAQDrafts, readFAQDraft, saveFAQDraft,
+  createFAQDraftBackup, createFAQId, faqDraftNameLimit, faqDraftUrl, faqEmbedTestUrl, findFAQCopyName, getFAQOpeningDefaults, importFAQDraftBackup,
+  listFAQDrafts, readFAQDraft, saveFAQDraft, saveFAQEmbedTest,
 } from './faqAccordionDrafts';
 import type { FAQCategory, FAQItem, FAQSettings } from './faqAccordionDrafts';
 
@@ -16,9 +16,15 @@ interface Template {
   textColor: string;
   questionColor: string;
   borderRadius: number;
+  rowStyle?: FAQSettings['rowStyle'];
+  columns?: FAQSettings['columns'];
 }
 
 const templates: Template[] = [
+  { name: 'Clean List', accentColor: '#1d4ed8', bgColor: '#ffffff', textColor: '#334155', questionColor: '#0f172a', borderRadius: 6, rowStyle: 'dividers' },
+  { name: 'Knowledge Base', accentColor: '#4338ca', bgColor: '#eef2ff', textColor: '#373069', questionColor: '#252053', borderRadius: 10, columns: 2 },
+  { name: 'Support Topics', accentColor: '#0f766e', bgColor: '#f0fdfa', textColor: '#134e4a', questionColor: '#102f30', borderRadius: 12, rowStyle: 'accent' },
+  { name: 'Night Desk', accentColor: '#a5b4fc', bgColor: '#182236', textColor: '#dbe5f5', questionColor: '#f8faff', borderRadius: 12, rowStyle: 'accent', columns: 2 },
   {
     name: 'Modern',
     accentColor: '#3498db',
@@ -128,6 +134,7 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
   const configuredOpen = useMemo(() => getFAQOpeningDefaults(settings), [settings]);
   const embedField = useRef<HTMLTextAreaElement>(null);
   const [copyFeedback, setCopyFeedback] = useState<{ embed: string; message: string }>();
+  const [testEmbedError, setTestEmbedError] = useState('');
   const [activeTab, setActiveTab] = useState<'content' | 'style' | 'drafts'>(state?.draftTab || (draftId && !savedDraft) ? 'drafts' : 'content');
   const [openFAQs, setOpenFAQs] = useState(configuredOpen.questionIds);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -364,8 +371,20 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
       bgColor: template.bgColor,
       textColor: template.textColor,
       questionColor: template.questionColor,
-      borderRadius: template.borderRadius
+      borderRadius: template.borderRadius,
+      rowStyle: template.rowStyle,
+      columns: template.columns,
     });
+  };
+
+  const openEmbedTest = (event: MouseEvent<HTMLAnchorElement>) => {
+    try {
+      saveFAQEmbedTest(widgetId, settings, savedDraft?.id);
+      setTestEmbedError('');
+    } catch {
+      event.preventDefault();
+      setTestEmbedError('The test page could not be saved. Check browser storage and try again.');
+    }
   };
 
   const addFAQ = () => {
@@ -832,22 +851,28 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
               <div className="content-section">
                 <h3 className="section-title">Templates</h3>
                 <div className="control-group">
-                  <p className="faq-field-hint">Apply a preset, then fine-tune its colors and corners.</p>
+                  <p className="faq-field-hint">Apply a layout and color preset to your current questions and categories.</p>
                   <div className="template-grid" role="group" aria-label="Style templates">
                     {templates.map((template) => (
                       <button
                         key={template.name}
                         className="template-btn"
+                        type="button"
                         onClick={() => applyTemplate(template)}
                         aria-pressed={settings.accentColor === template.accentColor && settings.bgColor === template.bgColor &&
                           settings.textColor === template.textColor && settings.questionColor === template.questionColor &&
-                          settings.borderRadius === template.borderRadius}
+                          settings.borderRadius === template.borderRadius &&
+                          (settings.rowStyle ?? 'cards') === (template.rowStyle ?? 'cards') &&
+                          (settings.columns ?? 1) === (template.columns ?? 1)}
                       >
-                        <div className="template-preview" style={{ background: template.bgColor, border: `2px solid ${template.accentColor}`, borderRadius: template.borderRadius }}>
-                          <span style={{ color: template.questionColor, fontSize: '11px', fontWeight: '600' }}>
-                            {template.name}
-                          </span>
+                        <div className="template-preview" aria-hidden="true" data-row-style={template.rowStyle}
+                          data-columns={template.columns} style={{
+                            '--sample-bg': template.bgColor, '--sample-ink': template.questionColor,
+                            '--sample-accent': template.accentColor, '--sample-radius': Math.min(6, template.borderRadius),
+                          } as CSSProperties}>
+                          <span /><span /><span /><span />
                         </div>
+                        <span className="template-name">{template.name}</span>
                       </button>
                     ))}
                   </div>
@@ -856,6 +881,23 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
 
               <div className="content-section">
                 <h3 className="section-title">Appearance</h3>
+                <div className="control-group">
+                  <label htmlFor="faq-row-style">Question style</label>
+                  <select id="faq-row-style" value={settings.rowStyle ?? 'cards'}
+                    onChange={(event) => setSettings({ ...settings, rowStyle: event.target.value as FAQSettings['rowStyle'] })}>
+                    <option value="cards">Cards</option>
+                    <option value="dividers">Dividers</option>
+                    <option value="accent">Accent stripe</option>
+                  </select>
+                </div>
+                <div className="control-group">
+                  <label htmlFor="faq-columns">Layout</label>
+                  <select id="faq-columns" value={settings.columns ?? 1}
+                    onChange={(event) => setSettings({ ...settings, columns: event.target.value === '2' ? 2 : 1 })}>
+                    <option value="1">One column</option>
+                    <option value="2">Two columns when space allows</option>
+                  </select>
+                </div>
                 <div className="control-group">
                   <label htmlFor="borderRadius">
                     <span className="control-label-text">Border Radius</span>
@@ -934,7 +976,11 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                 ' Drop a question on another category’s heading to add it at the end, or on a question to insert it before that question.'}
             </p>}
           <p className="sr-only" role="status">{previewStatus}</p>
-          <div className="faq-widget-preview">
+          <div className="faq-widget-preview" data-row-style={settings.rowStyle ?? 'cards'} data-columns={settings.columns ?? 1}
+            style={{
+              '--preview-accent': settings.accentColor, '--preview-bg': settings.bgColor,
+              '--preview-radius': settings.borderRadius + 'px',
+            } as CSSProperties}>
             {settings.title && React.createElement(
               settings.titleTag,
               { className: 'faq-widget-heading', style: { color: settings.questionColor, background: settings.bgColor, borderRadius: settings.borderRadius } },
@@ -1024,7 +1070,6 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                                   {...order.dropProps}
                                   style={{
                                     background: settings.bgColor,
-                                    borderRadius: `${settings.borderRadius}px`,
                                     borderColor: isOpen ? settings.accentColor : '#e0e0e0'
                                   }}
                                 >
@@ -1163,7 +1208,6 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
                     {...order.dropProps}
                     style={{
                       background: settings.bgColor,
-                      borderRadius: `${settings.borderRadius}px`,
                       borderColor: isOpen ? settings.accentColor : '#e0e0e0'
                     }}
                   >
@@ -1271,7 +1315,13 @@ function FAQAccordionEditor({ draftId }: { draftId: string | null }) {
             <p>On your site, visitors can open an answer and choose <strong>Copy link</strong> to share that question.</p>
             <p>Copy and paste this code into your website to display your FAQ accordion.</p>
             <textarea className="code-box" aria-label="Generated embed code" rows={5} ref={embedField} readOnly value={embed} onFocus={(event) => event.currentTarget.select()} />
-            <button className="copy-btn" onClick={copyEmbedCode}>Copy embed code</button>
+            <div className="faq-export-actions">
+              <button className="copy-btn" onClick={copyEmbedCode}>Copy embed code</button>
+              <a className="faq-draft-button" href={faqEmbedTestUrl(widgetId)} target="_blank" rel="noreferrer" onClick={openEmbedTest}>
+                Test embed
+              </a>
+            </div>
+            {testEmbedError && <p role="alert">{testEmbedError}</p>}
             <p role="status">{copyFeedback?.embed === embed ? copyFeedback.message : ''}</p>
           </div>
         </div>

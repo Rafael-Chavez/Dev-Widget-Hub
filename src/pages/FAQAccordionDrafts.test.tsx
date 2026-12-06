@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import FAQAccordionPage from './FAQAccordionPage';
+import FAQEmbedTestPage from './FAQEmbedTestPage';
 import { createFAQDraftBackup, importFAQDraftBackup, listFAQDrafts, readFAQDraft, saveFAQDraft } from './faqAccordionDrafts';
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
@@ -28,6 +29,39 @@ function dragTo(handle: string, target: Element) {
 
 beforeEach(() => localStorage.clear());
 afterEach(() => jest.restoreAllMocks());
+
+test('opens a test snapshot of unsaved edits and keeps template layout in saved backups', () => {
+  const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });
+  fill('Title', 'My unsaved FAQ');
+  click('Style');
+  click('Night Desk');
+  expect(screen.getByLabelText('Question style')).toHaveValue('accent');
+  expect(screen.getByLabelText('Layout')).toHaveValue('2');
+  expect(screen.getByText('What is your return policy?', { exact: true })).toBeVisible();
+  const launch = screen.getByRole('link', { name: 'Test embed' });
+  const testUrl = launch.getAttribute('href')!;
+  const anchor = questionLink('What is your return policy?');
+  fireEvent.click(launch);
+  expect(listFAQDrafts()).toEqual([]);
+
+  click('Drafts');
+  fill('Draft name', 'My FAQ');
+  click('Save draft');
+  const backup = createFAQDraftBackup(listFAQDrafts());
+
+  view.unmount();
+  const testView = render(<MemoryRouter initialEntries={[testUrl + anchor]}><FAQEmbedTestPage /></MemoryRouter>);
+  const widget = screen.getByRole('region', { name: 'My unsaved FAQ' });
+  expect(widget).toHaveAttribute('data-row-style', 'accent');
+  expect(widget).toHaveAttribute('data-columns', '2');
+  expect(widget.querySelector('.dwh-faq-item')?.id).toBe(anchor?.slice(1));
+  testView.unmount();
+  localStorage.clear();
+  expect(importFAQDraftBackup(backup).imported).toBe(1);
+  expect(listFAQDrafts()[0].settings).toMatchObject({ rowStyle: 'accent', columns: 2 });
+  render(<MemoryRouter initialEntries={[testUrl]}><FAQEmbedTestPage /></MemoryRouter>);
+  expect(screen.getByText(/This test embed is unavailable/)).toBeVisible();
+});
 
 test('round trips both sets of questions, categorized answer links, styling, and opening behavior', () => {
   const view = render(<FAQAccordionPage />, { wrapper: MemoryRouter });

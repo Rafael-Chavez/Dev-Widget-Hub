@@ -81,10 +81,14 @@ export function faqAccordionEmbed(settings: FAQSettings, widgetId: string) {
   return `<!-- Dev Widget Hub FAQ Accordion -->
 <style>
 .dwh-faq { box-sizing:border-box; width:100%; max-width:52rem; margin:0 auto; padding:clamp(12px,4vw,24px); font:1rem/1.55 system-ui,sans-serif; overflow-wrap:anywhere; }
+.dwh-faq[data-columns="2"] > .dwh-faq-list { grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr)); align-items:start; }
 .dwh-faq-title { margin:0 0 20px; text-align:center; background:var(--faq-bg); color:var(--faq-question); border-radius:var(--faq-radius); padding:8px; font-size:clamp(1.45rem,5vw,2rem); font-weight:700; }
 .dwh-faq-list { display:grid; gap:10px; }
 .dwh-faq-item,.dwh-faq-group { border:1px solid #64748b66; border-radius:var(--faq-radius); background:var(--faq-bg); color:var(--faq-question); }
 .dwh-faq-item[open] { border-color:var(--faq-accent); }
+.dwh-faq[data-row-style="dividers"] .dwh-faq-list { gap:0; }
+.dwh-faq[data-row-style="dividers"] :is(.dwh-faq-item,.dwh-faq-group) { border-width:0 0 1px; border-radius:0; }
+.dwh-faq[data-row-style="accent"] :is(.dwh-faq-item,.dwh-faq-group) { border-inline-start:4px solid var(--faq-accent); }
 .dwh-faq-item > summary,.dwh-faq-group > summary { padding:14px 16px; font-weight:650; cursor:pointer; }
 .dwh-faq-item > summary { display:flex; align-items:center; justify-content:space-between; gap:12px; list-style:none; }
 .dwh-faq-item > summary::-webkit-details-marker { display:none; }
@@ -111,7 +115,7 @@ ${settings.showBulkControls ? `.dwh-faq-controls { display:flex; flex-wrap:wrap;
 .dwh-faq-controls button:focus-visible { outline:2px solid var(--faq-accent); outline-offset:2px; }
 .dwh-faq-controls button:disabled { opacity:.55; cursor:default; }` : ''}
 </style>
-<section class="dwh-faq" aria-label="${escapeHtml(title || 'Frequently asked questions')}" style="--faq-accent:${settings.accentColor};--faq-bg:${settings.bgColor};--faq-question:${settings.questionColor};--faq-text:${settings.textColor};--faq-radius:${settings.borderRadius}px">
+<section class="dwh-faq" aria-label="${escapeHtml(title || 'Frequently asked questions')}" data-row-style="${settings.rowStyle ?? 'cards'}" data-columns="${settings.columns ?? 1}" style="--faq-accent:${settings.accentColor};--faq-bg:${settings.bgColor};--faq-question:${settings.questionColor};--faq-text:${settings.textColor};--faq-radius:${settings.borderRadius}px">
   ${title ? `<${settings.titleTag} class="dwh-faq-title">${escapeHtml(title)}</${settings.titleTag}>` : ''}
   ${settings.showSearch ? `<div class="dwh-faq-search"><label>Search FAQs
     <input type="search" placeholder="Search questions and answers"></label>
@@ -189,7 +193,7 @@ ${settings.showBulkControls ? `.dwh-faq-controls { display:flex; flex-wrap:wrap;
     prepareToOpen(question);
     question.open = true;
     requestAnimationFrame(function () {
-      if (window.location.hash !== '#' + question.id) return;
+      if (!root.isConnected || window.location.hash !== '#' + question.id) return;
       question.querySelector('summary').focus({ preventScroll: true });
       question.scrollIntoView({ block: 'start', behavior: 'instant' });
     });
@@ -219,6 +223,9 @@ ${settings.showBulkControls ? `.dwh-faq-controls { display:flex; flex-wrap:wrap;
     });
   });
   window.addEventListener('hashchange', openLinkedQuestion);
+  root.addEventListener('dwh-faq-dispose', function () {
+    window.removeEventListener('hashchange', openLinkedQuestion);
+  }, { once: true });
   openLinkedQuestion();
 })();
 </script>`;
