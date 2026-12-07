@@ -1,10 +1,10 @@
 import { createImageDraftStore, imageDraftNameLimit } from './imageDraftStore';
 
 export const blogTemplates = {
-  field: { name: 'Field Notes', description: 'Featured story and list', ink: '#14251e', muted: '#465b50' },
-  studio: { name: 'Studio Journal', description: 'Photo-first grid', ink: '#30243e', muted: '#605268' },
-  night: { name: 'Night Edition', description: 'Dark image-overlay cards', ink: '#f4f5ff', muted: '#bac5dc' },
-  brief: { name: 'Business Brief', description: 'Clean, date-led grid', ink: '#182841', muted: '#455771' },
+  field: { name: 'Field Notes', description: 'Featured story and list', ink: '#14251e', muted: '#465b50', accent: '#285d49' },
+  studio: { name: 'Studio Journal', description: 'Photo-first grid', ink: '#30243e', muted: '#605268', accent: '#703c68' },
+  night: { name: 'Night Edition', description: 'Dark image-overlay cards', ink: '#f4f5ff', muted: '#bac5dc', accent: '#bed1fb' },
+  brief: { name: 'Business Brief', description: 'Clean, date-led grid', ink: '#182841', muted: '#455771', accent: '#224d94' },
 } as const;
 
 export const blockTypes = {
@@ -102,6 +102,8 @@ export type Blog = {
   introductionTextShadow?: BlogHeaderTextShadow;
   titleTextOutline?: number;
   introductionTextOutline?: number;
+  titleOutlineColor?: string;
+  introductionOutlineColor?: string;
   titleColor?: string;
   introductionColor?: string;
   postOrder?: 'manual';
@@ -207,6 +209,8 @@ export function isBlog(value: unknown): value is Blog {
       Object.prototype.hasOwnProperty.call(blogHeaderTextShadows, value.introductionTextShadow))) &&
     (value.titleTextOutline === undefined || blogHeaderTextOutlines.some((option) => option.value === value.titleTextOutline)) &&
     (value.introductionTextOutline === undefined || blogHeaderTextOutlines.some((option) => option.value === value.introductionTextOutline)) &&
+    (value.titleOutlineColor === undefined || isBlogTextColor(value.titleOutlineColor)) &&
+    (value.introductionOutlineColor === undefined || isBlogTextColor(value.introductionOutlineColor)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
