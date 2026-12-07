@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
-import type { Blog, BlogBlock, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
-import { defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
+import type { Blog, BlogBlock, BlogHeaderAlignment, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
+import { blogHeaderAlignments, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
@@ -507,6 +507,15 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                 <input type="checkbox" checked={blog.showIntroduction ?? true}
                   onChange={(e) => setBlog({ ...blog, showIntroduction: e.target.checked })} />
                 Show blog introduction
+              </label>
+              <label>
+                Header alignment
+                <select value={blog.headerAlignment ?? 'left'}
+                  onChange={(e) => setBlog({ ...blog, headerAlignment: e.target.value as BlogHeaderAlignment })}>
+                  {blogHeaderAlignments.map((alignment) => (
+                    <option key={alignment} value={alignment}>{alignment[0].toUpperCase() + alignment.slice(1)}</option>
+                  ))}
+                </select>
               </label>
               <label className="blog-toggle">
                 <input type="checkbox" checked={blog.showSearch ?? false}

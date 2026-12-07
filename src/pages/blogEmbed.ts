@@ -121,7 +121,7 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   return `<!-- Dev Widget Hub Blog -->
 <style>${blogEmbedStyles}</style>
 <section class="dwh-blog" data-theme="${escapeHtml(blog.template)}" aria-label="${title}" tabindex="-1">
-  ${headerContent ? `<header class="dwh-blog-header">${headerContent}</header>` : ''}
+  ${headerContent ? `<header class="dwh-blog-header" data-alignment="${escapeHtml(blog.headerAlignment ?? 'left')}">${headerContent}</header>` : ''}
   ${blog.showSearch ? `<div class="dwh-blog-search">
     <label>Search posts <input data-post-search type="search" placeholder="Search titles and articles"></label>
     <p data-search-status role="status"></p>
