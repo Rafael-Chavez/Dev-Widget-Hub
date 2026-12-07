@@ -122,7 +122,7 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
   }
 
   if (sort) {
-    const datedCards = cards.map((card) => ({ card, date: card.querySelector('time')?.dateTime || '' }));
+    const datedCards = cards.map((card) => ({ card, date: card.dataset.postDate || '' }));
     sort.addEventListener('change', () => {
       if (sort.value === 'default') {
         orderedCards = cards;

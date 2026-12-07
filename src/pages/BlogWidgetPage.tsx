@@ -514,6 +514,16 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                 Show reading time
               </label>
               <label className="blog-toggle">
+                <input type="checkbox" checked={blog.showAuthor ?? true}
+                  onChange={(e) => setBlog({ ...blog, showAuthor: e.target.checked })} />
+                Show author
+              </label>
+              <label className="blog-toggle">
+                <input type="checkbox" checked={blog.showDate ?? true}
+                  onChange={(e) => setBlog({ ...blog, showDate: e.target.checked })} />
+                Show date
+              </label>
+              <label className="blog-toggle">
                 <input type="checkbox" checked={blog.showLoadMore ?? false}
                   onChange={(e) => setBlog({ ...blog, showLoadMore: e.target.checked })} />
                 Show Load more button

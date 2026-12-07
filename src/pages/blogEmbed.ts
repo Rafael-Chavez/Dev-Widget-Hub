@@ -54,11 +54,16 @@ function readingMinutes(text: string) {
   return Math.ceil(words / readingWordsPerMinute);
 }
 
-function postMetadata(post: BlogPost, minutes: number) {
-  const date = new Date(post.date + 'T00:00:00Z');
-  const dateText = !Number.isNaN(date.valueOf()) && /^\d{4}-\d{2}-\d{2}$/.test(post.date)
+function parsePostDate(value: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isNaN(date.valueOf()) ? undefined : date;
+}
+
+function postMetadata(post: BlogPost, blog: Blog, date: Date | undefined, minutes: number) {
+  const dateText = blog.showDate !== false && date
     ? `<time datetime="${escapeHtml(post.date)}">${date.toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'medium' })}</time>` : '';
-  const author = post.author.trim() ? '<span>' + escapeHtml(post.author.trim()) + '</span>' : '';
+  const author = blog.showAuthor !== false && post.author.trim() ? '<span>' + escapeHtml(post.author.trim()) + '</span>' : '';
   const estimate = minutes ? '<span>' + minutes + ' min read</span>' : '';
   return dateText || author || estimate ? '<div class="dwh-blog-meta">' + dateText + author + estimate + '</div>' : '';
 }
@@ -83,8 +88,10 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     const minutes = blog.showReadingTime
       ? readingMinutes(blocks.filter(({ markup, type }) => markup && type !== 'image').map(({ text }) => text).join(' '))
       : 0;
-    const meta = postMetadata(post, minutes);
-    return `<article class="dwh-blog-post${post === featured ? ' is-featured' : ''}" id="${id}" data-post data-category="${escapeHtml(post.categoryId)}">
+    const date = parsePostDate(post.date);
+    const sortDate = blog.showSort && date ? ` data-post-date="${escapeHtml(post.date)}"` : '';
+    const meta = postMetadata(post, blog, date, minutes);
+    return `<article class="dwh-blog-post${post === featured ? ' is-featured' : ''}" id="${id}" data-post data-category="${escapeHtml(post.categoryId)}"${sortDate}>
       <a class="dwh-blog-card${image ? ' has-photo' : ''}" href="#${id}">
         ${image}
         <div class="dwh-blog-copy">
