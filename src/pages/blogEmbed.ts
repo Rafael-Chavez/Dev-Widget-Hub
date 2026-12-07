@@ -83,7 +83,9 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     const name = escapeHtml(post.title.trim() || 'Untitled post');
     const category = escapeHtml(categories.find(({ id: categoryId }) => categoryId === post.categoryId)?.name.trim() ?? '');
     const headingLabel = [post === featured ? 'Featured' : '', category, !post.published ? 'Draft' : ''].filter(Boolean).join(' · ');
-    const image = photo(post.cover, post.alt, 'dwh-blog-media');
+    const showCardCover = blog.showCardCoverImages !== false;
+    const cover = photo(post.cover, post.alt, showCardCover ? 'dwh-blog-media' : '');
+    const cardImage = showCardCover ? cover : '';
     const blocks = post.blocks.map((block) => ({ type: block.type, text: block.text, markup: articleBlock(block) }));
     const minutes = blog.showReadingTime
       ? readingMinutes(blocks.filter(({ markup, type }) => markup && type !== 'image').map(({ text }) => text).join(' '))
@@ -92,19 +94,19 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     const sortDate = blog.showSort && date ? ` data-post-date="${escapeHtml(post.date)}"` : '';
     const meta = postMetadata(post, blog, date, minutes);
     return `<article class="dwh-blog-post${post === featured ? ' is-featured' : ''}" id="${id}" data-post data-category="${escapeHtml(post.categoryId)}"${sortDate}>
-      <a class="dwh-blog-card${image ? ' has-photo' : ''}" href="#${id}">
-        ${image}
+      <a class="dwh-blog-card${cardImage ? ' has-photo' : ''}" href="#${id}">
+        ${cardImage}
         <div class="dwh-blog-copy">
           ${headingLabel ? `<span class="dwh-blog-kicker">${headingLabel}</span>` : ''}
           <h3>${name}</h3>
-          ${post.excerpt.trim() ? `<p>${escapeHtml(post.excerpt.trim())}</p>` : ''}
+          ${blog.showCardExcerpts !== false && post.excerpt.trim() ? `<p>${escapeHtml(post.excerpt.trim())}</p>` : ''}
           ${meta}
         </div>
       </a>
       <template>
         <h2 tabindex="-1">${name}</h2>
         ${meta}
-        ${image ? '<span data-article-cover></span>' : ''}
+        ${cover ? `<template data-article-cover>${cardImage ? '' : cover}</template>` : ''}
         ${blocks.map(({ markup }) => markup).join('')}
       </template>
     </article>`;

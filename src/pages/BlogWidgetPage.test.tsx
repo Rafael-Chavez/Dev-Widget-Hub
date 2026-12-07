@@ -12,6 +12,53 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('controls card images and excerpts independently and keeps article covers after a backup restore', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const covers = () => screen.getByRole('checkbox', { name: 'Show cover images on cards' });
+  const excerpts = () => screen.getByRole('checkbox', { name: 'Show excerpts on cards' });
+  expect(covers()).toBeChecked();
+  expect(excerpts()).toBeChecked();
+
+  function checkCards(showCover: boolean, showExcerpt: boolean) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const post = html.querySelector('[data-post]')!;
+      const cover = post.querySelector('a img');
+      const readerCover = post.querySelector('template')!.content
+        .querySelector<HTMLTemplateElement>('[data-article-cover]')!.content.querySelector('img');
+      expect(Boolean(cover)).toBe(showCover);
+      expect(Boolean(post.querySelector('.has-photo'))).toBe(showCover);
+      expect(Boolean(post.querySelector('.dwh-blog-copy > p'))).toBe(showExcerpt);
+      expect(Boolean(readerCover)).toBe(!showCover);
+      expect((cover ?? readerCover)?.getAttribute('alt')).toBe('Evergreens reflected in a mountain lake');
+    }
+  }
+
+  checkCards(true, true);
+  fireEvent.click(covers());
+  checkCards(false, true);
+  fireEvent.click(covers());
+  fireEvent.click(excerpts());
+  checkCards(true, false);
+  fireEvent.click(covers());
+  checkCards(false, false);
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ showCardCoverImages: false, showCardExcerpts: false });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(covers()).not.toBeChecked();
+  expect(excerpts()).not.toBeChecked();
+  checkCards(false, false);
+});
+
 test('controls author and date independently in both views and restores the toggles from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
