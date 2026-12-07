@@ -27,6 +27,7 @@ export type Blog = {
   postOrder?: 'manual';
   showSearch?: boolean;
   showSort?: boolean;
+  showReadingTime?: boolean;
   showLoadMore?: boolean;
   postsPerPage?: number;
 };
@@ -89,6 +90,7 @@ export function isBlog(value: unknown): value is Blog {
     (value.postOrder === undefined || value.postOrder === 'manual') &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
     (value.showSort === undefined || typeof value.showSort === 'boolean') &&
+    (value.showReadingTime === undefined || typeof value.showReadingTime === 'boolean') &&
     (value.showLoadMore === undefined || typeof value.showLoadMore === 'boolean') &&
     (value.postsPerPage === undefined || (typeof value.postsPerPage === 'number' &&
       Number.isInteger(value.postsPerPage) && value.postsPerPage >= 1 && value.postsPerPage <= maxBlogPageSize)) &&
