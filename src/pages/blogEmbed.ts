@@ -92,6 +92,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     blog.introductionTextDecoration && `--dwh-blog-introduction-decoration:${blog.introductionTextDecoration}`,
     blog.titleTextShadow && `--dwh-blog-title-shadow:${blogHeaderTextShadows[blog.titleTextShadow].shadow}`,
     blog.introductionTextShadow && `--dwh-blog-introduction-shadow:${blogHeaderTextShadows[blog.introductionTextShadow].shadow}`,
+    blog.titleTextOutline !== undefined && `--dwh-blog-title-outline:${blog.titleTextOutline}px`,
+    blog.introductionTextOutline !== undefined && `--dwh-blog-introduction-outline:${blog.introductionTextOutline}px`,
     isBlogTextColor(blog.titleColor) && `--dwh-blog-title-color:${blog.titleColor}`,
     isBlogTextColor(blog.introductionColor) && `--dwh-blog-introduction-color:${blog.introductionColor}`,
   ].filter(Boolean).join(';');

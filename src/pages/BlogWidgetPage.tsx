@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogHeaderFontStyle, BlogHeaderTextDecoration, BlogHeaderTextShadow, BlogHeaderTextTransform, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
-import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontStyles, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextDecorations, blogHeaderTextShadows, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
+import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontStyles, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextDecorations, blogHeaderTextOutlines, blogHeaderTextShadows, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
@@ -585,6 +585,13 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {Object.entries(blogHeaderTextShadows).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
+              <label>
+                Title text outline
+                <select value={blog.titleTextOutline ?? 0}
+                  onChange={(e) => setBlog({ ...blog, titleTextOutline: Number(e.target.value) })}>
+                  {blogHeaderTextOutlines.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
               <BlogTextColor label="Title text color" color={blog.titleColor} defaultColor={blogTemplates[blog.template].ink}
                 onChange={(titleColor) => setBlog({ ...blog, titleColor })} />
               <label>Blog introduction<textarea rows={2} value={blog.description} onChange={(e) => setBlog({ ...blog, description: e.target.value })} /></label>
@@ -660,6 +667,13 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                 <select value={blog.introductionTextShadow ?? 'none'}
                   onChange={(e) => setBlog({ ...blog, introductionTextShadow: e.target.value as BlogHeaderTextShadow })}>
                   {Object.entries(blogHeaderTextShadows).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label>
+                Introduction text outline
+                <select value={blog.introductionTextOutline ?? 0}
+                  onChange={(e) => setBlog({ ...blog, introductionTextOutline: Number(e.target.value) })}>
+                  {blogHeaderTextOutlines.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <BlogTextColor label="Introduction text color" color={blog.introductionColor} defaultColor={blogTemplates[blog.template].muted}
