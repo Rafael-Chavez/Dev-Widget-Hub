@@ -12,6 +12,44 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets title and introduction decorations independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title text decoration', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction text decoration', { exact: true });
+  expect(title()).toHaveValue('none');
+  expect(intro()).toHaveValue('none');
+
+  function checkDecorations(titleLine: string, introLine: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-decoration')).toBe(titleLine);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-decoration')).toBe(introLine);
+    }
+  }
+  edit('Title text decoration', 'underline');
+  checkDecorations('underline', '');
+  edit('Introduction text decoration', 'line-through');
+  checkDecorations('underline', 'line-through');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleTextDecoration: 'underline', introductionTextDecoration: 'line-through' });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('underline');
+  expect(intro()).toHaveValue('line-through');
+  checkDecorations('underline', 'line-through');
+  edit('Title text decoration', 'none');
+  checkDecorations('none', 'line-through');
+});
+
 test('sets header case independently without altering the text saved in a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
