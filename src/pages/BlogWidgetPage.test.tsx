@@ -12,6 +12,51 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets header colors independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title text color', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction text color', { exact: true });
+  expect(title()).toHaveValue('#14251e');
+  expect(intro()).toHaveValue('#465b50');
+
+  function checkColors(titleColor: string, introColor: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-color')).toBe(titleColor);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-color')).toBe(introColor);
+    }
+  }
+  checkColors('', '');
+  edit('Title text color', '#803040');
+  checkColors('#803040', '');
+  edit('Introduction text color', '#234567');
+  checkColors('#803040', '#234567');
+  click('Night Edition');
+  checkColors('#803040', '#234567');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleColor: '#803040', introductionColor: '#234567' });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('#803040');
+  expect(intro()).toHaveValue('#234567');
+  checkColors('#803040', '#234567');
+  click('Template default for title text color');
+  expect(title()).toHaveValue('#f4f5ff');
+  checkColors('', '#234567');
+  click('Template default for introduction text color');
+  expect(intro()).toHaveValue('#bac5dc');
+  checkColors('', '');
+});
+
 test('sets header font sizes independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');

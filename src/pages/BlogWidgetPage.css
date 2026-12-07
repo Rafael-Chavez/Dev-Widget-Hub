@@ -52,6 +52,8 @@
   background: #fff; color: var(--blog-ink); font: inherit; font-size: .85rem; font-weight: 400;
 }
 .blog-builder .blog-actions select { width: auto; max-width: min(100%, 15rem); }
+.blog-color-field { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.blog-builder .blog-color-field input[type="color"] { width: 3.5rem; height: 34px; padding: 3px; cursor: pointer; }
 .blog-builder textarea { resize: vertical; }
 .blog-builder .blog-hint { color: var(--blog-muted); font-size: .8rem; font-weight: 400; }
 .blog-builder .blog-error { color: #a62525; font-size: .85rem; }
