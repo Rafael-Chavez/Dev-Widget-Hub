@@ -66,6 +66,18 @@
 .blog-post-list span { min-width: 0; overflow-wrap: anywhere; }
 .blog-post-list small { flex: none; color: var(--blog-muted); font-size: .7rem; }
 .blog-block { display: grid; min-width: 0; gap: 8px; border: 1px solid var(--blog-border); border-radius: 10px; padding: 9px; }
+.blog-block-row { position: relative; min-width: 0; }
+.blog-block-row[data-drop-edge]::after {
+  content: ''; position: absolute; inset-inline: 0; height: 3px;
+  border-radius: 3px; background: var(--blog-accent); pointer-events: none;
+}
+.blog-block-row[data-drop-edge="before"]::after { top: -6px; }
+.blog-block-row[data-drop-edge="after"]::after { bottom: -6px; }
+.blog-block-grip {
+  margin-inline-end: auto; padding: 0 7px; border-radius: 5px; color: var(--blog-accent);
+  background: #eef2f9; cursor: grab; user-select: none;
+}
+.blog-block-grip:active { cursor: grabbing; }
 .blog-block legend { padding: 0 4px; font-size: .78rem; font-weight: 700; }
 .blog-block-tools { justify-content: end; }
 .blog-block-tools .blog-button { padding: 3px 7px; font-size: .72rem; }

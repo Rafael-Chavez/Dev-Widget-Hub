@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import BlogWidgetPage from './BlogWidgetPage';
+import { createBlogBackup, parseBlogBackup } from './blogBackup';
+import { readBlogDrafts, restoreBlogDrafts } from './blogDrafts';
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const edit = (label: string, value: string) =>
@@ -8,6 +10,50 @@ const edit = (label: string, value: string) =>
 const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blog embed code' }).value;
 
 beforeEach(() => localStorage.clear());
+
+test('drags blocks in either direction and restores the new order from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  edit('Text', 'Opening paragraph');
+  edit('Block type', 'heading');
+  click('Add block');
+  edit('Heading text', 'Section heading');
+  edit('Block type', 'quote');
+  click('Add block');
+  edit('Quote', 'Closing quote');
+
+  function drag(from: number, to: number, edge: string) {
+    const source = screen.getByTitle('Drag to reorder block ' + from);
+    const target = screen.getByTitle('Drag to reorder block ' + to).closest('.blog-block-row')!;
+    const dataTransfer = { setData: jest.fn() };
+    fireEvent.dragStart(source, { dataTransfer });
+    fireEvent.dragOver(target, { dataTransfer });
+    expect(target).toHaveAttribute('data-drop-edge', edge);
+    fireEvent.drop(target, { dataTransfer });
+    fireEvent.dragEnd(source, { dataTransfer });
+    expect(target).not.toHaveAttribute('data-drop-edge');
+  }
+
+  drag(3, 1, 'before');
+  drag(2, 3, 'after');
+  const order = ['Closing quote', 'Section heading', 'Opening paragraph'];
+  for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+    const html = document.createElement('template');
+    html.innerHTML = markup;
+    const article = html.content.querySelector<HTMLTemplateElement>('[data-post] template')!;
+    expect(Array.from(article.content.querySelectorAll('blockquote,h3,p'), (node) => node.textContent)).toEqual(order);
+  }
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const backup = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(backup[0].posts[0].blocks.map(({ text }) => text)).toEqual(order);
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(backup);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  expect(screen.getAllByRole('group').filter((group) => group.classList.contains('blog-block'))
+    .map((group) => group.querySelector('legend')?.textContent)).toEqual(['Quote', 'Heading', 'Text']);
+});
 
 test('reopens an unpublished article and exports it only after publishing', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
