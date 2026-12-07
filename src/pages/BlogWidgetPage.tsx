@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
-import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
-import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
+import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogHeaderTextTransform, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
+import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
@@ -556,6 +556,14 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {blogHeaderLetterSpacings.map((spacing) => <option key={spacing} value={spacing}>{spacing.toFixed(2)} em</option>)}
                 </select>
               </label>
+              <label>
+                Title text transform
+                <select value={blog.titleTextTransform ?? ''}
+                  onChange={(e) => setBlog({ ...blog, titleTextTransform: (e.target.value || undefined) as BlogHeaderTextTransform | undefined })}>
+                  <option value="">Template default</option>
+                  {blogHeaderTextTransforms.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
               <BlogTextColor label="Title text color" color={blog.titleColor} defaultColor={blogTemplates[blog.template].ink}
                 onChange={(titleColor) => setBlog({ ...blog, titleColor })} />
               <label>Blog introduction<textarea rows={2} value={blog.description} onChange={(e) => setBlog({ ...blog, description: e.target.value })} /></label>
@@ -602,6 +610,14 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   onChange={(e) => setBlog({ ...blog, introductionLetterSpacing: e.target.value === '' ? undefined : Number(e.target.value) })}>
                   <option value="">Template default</option>
                   {blogHeaderLetterSpacings.map((spacing) => <option key={spacing} value={spacing}>{spacing.toFixed(2)} em</option>)}
+                </select>
+              </label>
+              <label>
+                Introduction text transform
+                <select value={blog.introductionTextTransform ?? ''}
+                  onChange={(e) => setBlog({ ...blog, introductionTextTransform: (e.target.value || undefined) as BlogHeaderTextTransform | undefined })}>
+                  <option value="">Template default</option>
+                  {blogHeaderTextTransforms.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <BlogTextColor label="Introduction text color" color={blog.introductionColor} defaultColor={blogTemplates[blog.template].muted}
