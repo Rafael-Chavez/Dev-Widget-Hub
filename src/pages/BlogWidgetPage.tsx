@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
-import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogHeaderTextDecoration, BlogHeaderTextTransform, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
-import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextDecorations, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
+import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogHeaderFontStyle, BlogHeaderTextDecoration, BlogHeaderTextTransform, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
+import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontStyles, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextDecorations, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
@@ -533,6 +533,13 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                 </select>
               </label>
               <label>
+                Title font style
+                <select value={blog.titleFontStyle ?? 'normal'}
+                  onChange={(e) => setBlog({ ...blog, titleFontStyle: e.target.value as BlogHeaderFontStyle })}>
+                  {blogHeaderFontStyles.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label>
                 Title font family
                 <select value={blog.titleFontFamily ?? ''}
                   onChange={(e) => setBlog({ ...blog, titleFontFamily: (e.target.value || undefined) as BlogHeaderFontFamily | undefined })}>
@@ -593,6 +600,13 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   onChange={(e) => setBlog({ ...blog, introductionFontWeight: Number(e.target.value) || undefined })}>
                   <option value="">Template default</option>
                   {blogHeaderFontWeights.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label>
+                Introduction font style
+                <select value={blog.introductionFontStyle ?? 'normal'}
+                  onChange={(e) => setBlog({ ...blog, introductionFontStyle: e.target.value as BlogHeaderFontStyle })}>
+                  {blogHeaderFontStyles.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
               <label>

@@ -12,6 +12,43 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets title and introduction font styles independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title font style', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction font style', { exact: true });
+  expect(title()).toHaveValue('normal');
+  expect(intro()).toHaveValue('normal');
+
+  function checkStyles(titleStyle: string, introStyle: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-font-style')).toBe(titleStyle);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-font-style')).toBe(introStyle);
+    }
+  }
+  edit('Title font style', 'italic');
+  checkStyles('italic', '');
+  edit('Introduction font style', 'italic');
+  edit('Title font style', 'normal');
+  checkStyles('normal', 'italic');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleFontStyle: 'normal', introductionFontStyle: 'italic' });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('normal');
+  expect(intro()).toHaveValue('italic');
+  checkStyles('normal', 'italic');
+});
+
 test('sets title and introduction decorations independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
