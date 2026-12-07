@@ -14,6 +14,8 @@ export const blockTypes = {
 export type BlogTemplate = keyof typeof blogTemplates;
 export const defaultBlogPageSize = 6;
 export const maxBlogPageSize = 24;
+export const blogHeaderAlignments = ['left', 'center', 'right'] as const;
+export type BlogHeaderAlignment = typeof blogHeaderAlignments[number];
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -26,6 +28,7 @@ export type Blog = {
   featuredId: string; categories: BlogCategory[]; posts: BlogPost[];
   showTitle?: boolean;
   showIntroduction?: boolean;
+  headerAlignment?: BlogHeaderAlignment;
   postOrder?: 'manual';
   showSearch?: boolean;
   showSort?: boolean;
@@ -98,6 +101,7 @@ export function isBlog(value: unknown): value is Blog {
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
     (value.showTitle === undefined || typeof value.showTitle === 'boolean') &&
     (value.showIntroduction === undefined || typeof value.showIntroduction === 'boolean') &&
+    (value.headerAlignment === undefined || blogHeaderAlignments.some((alignment) => alignment === value.headerAlignment)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
     (value.showSort === undefined || typeof value.showSort === 'boolean') &&

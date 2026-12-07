@@ -12,6 +12,43 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('aligns the header in both outputs and restores the alignment from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const alignment = () => screen.getByLabelText('Header alignment', { exact: true });
+  expect(alignment()).toHaveValue('left');
+
+  function checkAlignment(value: string, showTitle = true) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector('.dwh-blog-header');
+      expect(header).toHaveAttribute('data-alignment', value);
+      expect(Boolean(header?.querySelector('h2'))).toBe(showTitle);
+      expect(header?.querySelector('p')).toBeTruthy();
+    }
+  }
+  checkAlignment('left');
+  edit('Header alignment', 'center');
+  checkAlignment('center');
+  edit('Header alignment', 'right');
+  checkAlignment('right');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show blog title' }));
+  checkAlignment('right', false);
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0].headerAlignment).toBe('right');
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(alignment()).toHaveValue('right');
+  checkAlignment('right', false);
+});
+
 test('controls header text independently and preserves it when restoring a backup with the header hidden', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
