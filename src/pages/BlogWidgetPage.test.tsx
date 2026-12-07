@@ -12,6 +12,43 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('hides card category labels while keeping filters and restores the setting from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const labels = () => screen.getByRole('checkbox', { name: 'Show category labels on cards' });
+  expect(labels()).toBeChecked();
+  expect(code()).toMatch(/class="dwh-blog-kicker"[^>]*>[^<]*Journal/);
+  fireEvent.click(labels());
+
+  for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+    const html = document.createElement('div');
+    html.innerHTML = markup;
+    const root = html.querySelector<HTMLElement>('.dwh-blog')!;
+    const kickers = Array.from(root.querySelectorAll('.dwh-blog-kicker'), (label) => label.textContent);
+    expect(kickers).toEqual(['Featured']);
+    const filters = Array.from(root.querySelectorAll('[data-category-filter]'));
+    expect(filters.map((filter) => filter.textContent)).toEqual(['All posts', 'Journal', 'Guides']);
+    initBlogReader(root, true);
+    fireEvent.click(filters[2]);
+    const visible = () => Array.from(root.querySelectorAll('[data-post]:not([hidden]) h3'), (title) => title.textContent);
+    expect(visible()).toEqual(['What to pack for a day outside']);
+    fireEvent.click(filters[0]);
+    expect(visible()).toHaveLength(3);
+  }
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0].showCardCategoryLabels).toBe(false);
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(labels()).not.toBeChecked();
+  expect(code()).not.toMatch(/class="dwh-blog-kicker"[^>]*>[^<]*Journal/);
+});
+
 test('controls card images and excerpts independently and keeps article covers after a backup restore', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');

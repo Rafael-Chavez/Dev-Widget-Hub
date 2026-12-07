@@ -81,7 +81,9 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   const cards = posts.map((post) => {
     const id = escapeHtml('blog-' + blog.id + '-' + post.id);
     const name = escapeHtml(post.title.trim() || 'Untitled post');
-    const category = escapeHtml(categories.find(({ id: categoryId }) => categoryId === post.categoryId)?.name.trim() ?? '');
+    const category = blog.showCardCategoryLabels !== false
+      ? escapeHtml(categories.find(({ id: categoryId }) => categoryId === post.categoryId)?.name.trim() ?? '')
+      : '';
     const headingLabel = [post === featured ? 'Featured' : '', category, !post.published ? 'Draft' : ''].filter(Boolean).join(' · ');
     const showCardCover = blog.showCardCoverImages !== false;
     const cover = photo(post.cover, post.alt, showCardCover ? 'dwh-blog-media' : '');
