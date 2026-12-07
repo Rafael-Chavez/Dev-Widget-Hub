@@ -63,6 +63,12 @@ export const blogHeaderTextShadows = {
   strong: { label: 'Strong', shadow: '0 3px 6px rgba(0, 0, 0, 0.55)' },
 } as const;
 export type BlogHeaderTextShadow = keyof typeof blogHeaderTextShadows;
+export const blogHeaderTextOutlines = [
+  { value: 0, label: 'None' },
+  { value: 0.5, label: 'Thin' },
+  { value: 1, label: 'Medium' },
+  { value: 1.5, label: 'Thick' },
+] as const;
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -94,6 +100,8 @@ export type Blog = {
   introductionFontStyle?: BlogHeaderFontStyle;
   titleTextShadow?: BlogHeaderTextShadow;
   introductionTextShadow?: BlogHeaderTextShadow;
+  titleTextOutline?: number;
+  introductionTextOutline?: number;
   titleColor?: string;
   introductionColor?: string;
   postOrder?: 'manual';
@@ -197,6 +205,8 @@ export function isBlog(value: unknown): value is Blog {
       Object.prototype.hasOwnProperty.call(blogHeaderTextShadows, value.titleTextShadow))) &&
     (value.introductionTextShadow === undefined || (typeof value.introductionTextShadow === 'string' &&
       Object.prototype.hasOwnProperty.call(blogHeaderTextShadows, value.introductionTextShadow))) &&
+    (value.titleTextOutline === undefined || blogHeaderTextOutlines.some((option) => option.value === value.titleTextOutline)) &&
+    (value.introductionTextOutline === undefined || blogHeaderTextOutlines.some((option) => option.value === value.introductionTextOutline)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&

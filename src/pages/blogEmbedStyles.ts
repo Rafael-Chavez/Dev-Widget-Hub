@@ -16,6 +16,9 @@ export const blogEmbedStyles = `
 .dwh-blog .dwh-blog-header h2 + p { margin-top:.65rem; }
 .dwh-blog .dwh-blog-header h2 { text-shadow:var(--dwh-blog-title-shadow,none); }
 .dwh-blog .dwh-blog-header p { text-shadow:var(--dwh-blog-introduction-shadow,none); }
+.dwh-blog .dwh-blog-header :is(h2,p) { paint-order:stroke fill; }
+.dwh-blog .dwh-blog-header h2 { -webkit-text-stroke:var(--dwh-blog-title-outline,0) var(--accent); }
+.dwh-blog .dwh-blog-header p { -webkit-text-stroke:var(--dwh-blog-introduction-outline,0) var(--accent); }
 .dwh-blog .dwh-blog-header h2 { font-style:var(--dwh-blog-title-font-style,normal); }
 .dwh-blog .dwh-blog-header p { font-style:var(--dwh-blog-introduction-font-style,normal); }
 .dwh-blog .dwh-blog-header h2 { text-transform:var(--dwh-blog-title-transform,inherit); text-decoration-line:var(--dwh-blog-title-decoration,none); }

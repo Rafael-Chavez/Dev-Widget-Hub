@@ -12,6 +12,45 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets header outlines independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title text outline', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction text outline', { exact: true });
+  expect(title()).toHaveValue('0');
+  expect(intro()).toHaveValue('0');
+
+  function checkOutlines(titleOutline: string, introOutline: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-outline')).toBe(titleOutline);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-outline')).toBe(introOutline);
+    }
+  }
+  edit('Title text outline', '1.5');
+  checkOutlines('1.5px', '');
+  edit('Introduction text outline', '0.5');
+  checkOutlines('1.5px', '0.5px');
+  edit('Title text outline', '0');
+  checkOutlines('0px', '0.5px');
+  edit('Title text outline', '1');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleTextOutline: 1, introductionTextOutline: 0.5 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('1');
+  expect(intro()).toHaveValue('0.5');
+  checkOutlines('1px', '0.5px');
+});
+
 test('sets title and introduction shadows independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
