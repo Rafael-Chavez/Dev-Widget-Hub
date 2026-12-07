@@ -1,0 +1,126 @@
+export const blogTemplates = {
+  field: { name: 'Field Notes', description: 'Featured story and list' },
+  studio: { name: 'Studio Journal', description: 'Photo-first grid' },
+  night: { name: 'Night Edition', description: 'Dark image-overlay cards' },
+  brief: { name: 'Business Brief', description: 'Clean, date-led grid' },
+} as const;
+
+export const blockTypes = {
+  paragraph: 'Text', heading: 'Heading', list: 'Bulleted list', quote: 'Quote', image: 'Image', link: 'Link',
+} as const;
+
+export type BlogTemplate = keyof typeof blogTemplates;
+export type BlockType = keyof typeof blockTypes;
+export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
+export type BlogCategory = { id: string; name: string };
+export type BlogPost = {
+  id: string; title: string; excerpt: string; author: string; date: string;
+  cover: string; alt: string; categoryId: string; published: boolean; blocks: BlogBlock[];
+};
+export type Blog = {
+  id: string; title: string; description: string; template: BlogTemplate;
+  featuredId: string; categories: BlogCategory[]; posts: BlogPost[];
+};
+
+const draftKey = 'decostudio:blog-drafts:v1';
+
+export function blogId() {
+  return globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
+}
+
+export function newBlock(type: BlockType): BlogBlock {
+  return { id: blogId(), type, text: '', url: '' };
+}
+
+export function newPost(): BlogPost {
+  return {
+    id: blogId(), title: '', excerpt: '', author: '', date: '', cover: '', alt: '',
+    categoryId: '', published: false, blocks: [newBlock('paragraph')],
+  };
+}
+
+export function newBlog(): Blog {
+  return { id: blogId(), title: 'New blog', description: '', template: 'field', featuredId: '', categories: [], posts: [] };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isId(value: unknown) {
+  return typeof value === 'string' && /^[\w-]{1,80}$/.test(value);
+}
+
+function hasStrings(record: Record<string, unknown>, keys: string[]) {
+  return keys.every((key) => typeof record[key] === 'string');
+}
+
+function isBlock(value: unknown) {
+  return isRecord(value) && isId(value.id) && typeof value.type === 'string' &&
+    Object.prototype.hasOwnProperty.call(blockTypes, value.type) && hasStrings(value, ['text', 'url']);
+}
+
+function isPost(value: unknown) {
+  return isRecord(value) && isId(value.id) && typeof value.published === 'boolean' &&
+    hasStrings(value, ['title', 'excerpt', 'author', 'date', 'cover', 'alt', 'categoryId']) &&
+    Array.isArray(value.blocks) && value.blocks.every(isBlock);
+}
+
+function isBlog(value: unknown): value is Blog {
+  return isRecord(value) && isId(value.id) && hasStrings(value, ['title', 'description', 'featuredId']) &&
+    typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
+    Array.isArray(value.categories) && value.categories.every((category) =>
+      isRecord(category) && isId(category.id) && typeof category.name === 'string') &&
+    Array.isArray(value.posts) && value.posts.every(isPost);
+}
+
+export function readBlogDrafts(): Blog[] {
+  try {
+    const archive: unknown = JSON.parse(localStorage.getItem(draftKey) ?? '[]');
+    return Array.isArray(archive) ? archive.filter(isBlog) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveBlogDraft(blog: Blog) {
+  const drafts = [blog, ...readBlogDrafts().filter(({ id }) => id !== blog.id)];
+  localStorage.setItem(draftKey, JSON.stringify(drafts));
+  return drafts;
+}
+
+export function demoBlog(): Blog {
+  const journal = blogId();
+  const guides = blogId();
+  const stories = [
+    {
+      title: 'A quieter way to spend a weekend', categoryId: journal, date: '2026-10-18',
+      excerpt: 'A field guide to leaving space in your itinerary and making room for the things you didn’t plan.',
+      photo: 'photo-1570060362230-62bc5605eca2', alt: 'Evergreens reflected in a mountain lake',
+      body: 'The best part of a weekend away is often the hour you didn’t schedule. Pick one place you would like to see, then leave the rest of the day open. Take the longer road if it looks interesting.',
+    },
+    {
+      title: 'The case for an afternoon at the library', categoryId: journal, date: '2026-10-10',
+      excerpt: 'What a good public space can teach us about attention and getting unstuck.',
+      photo: 'photo-1704098623946-2f273eeeead2', alt: 'A light-filled library with green plants',
+      body: 'Walk past the shelves you normally visit. Open a book on a subject you know nothing about, and read three pages. You might leave with a question worth carrying for the rest of the week.',
+    },
+    {
+      title: 'What to pack for a day outside', categoryId: guides, date: '2026-10-02',
+      excerpt: 'A small, practical packing list for a day on the trail.',
+      photo: 'photo-1632568157697-43efc82e4928', alt: 'A lake below a snow-covered mountain',
+      body: 'Start with water, a layer you can take off, and a snack you will actually want to eat. Make room for a paper map or download one before you leave.',
+    },
+  ];
+  const posts = stories.map(({ photo, body, ...story }) => ({
+    ...newPost(), ...story, author: 'Alex Morgan', published: true,
+    cover: 'https://images.unsplash.com/' + photo + '?auto=format&fit=crop&w=960&q=78',
+    blocks: [{ ...newBlock('paragraph'), text: body }],
+  }));
+  return {
+    ...newBlog(), title: 'The Weekend Edit',
+    description: 'Small trips, good reads, and practical ideas for unhurried days.',
+    categories: [{ id: journal, name: 'Journal' }, { id: guides, name: 'Guides' }],
+    posts, featuredId: posts[0].id,
+  };
+}

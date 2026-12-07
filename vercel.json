@@ -1,6 +1,7 @@
 {
   "rewrites": [
-    { "source": "/faq-accordion/:path*", "destination": "/index.html" }
+    { "source": "/faq-accordion/:path*", "destination": "/index.html" },
+    { "source": "/blog-widget", "destination": "/index.html" }
   ],
   "git": {
     "deploymentEnabled": {
