@@ -4,6 +4,11 @@ import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
 import { isBlogImageUpload } from './blogImages';
 
+const readingWordsPerMinute = 200;
+const wordSegmenter = typeof Intl.Segmenter === 'function'
+  ? new Intl.Segmenter(undefined, { granularity: 'word' })
+  : undefined;
+
 function escapeHtml(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -42,12 +47,20 @@ function articleBlock({ type, text, url }: BlogBlock) {
   }
 }
 
-function postMetadata(post: BlogPost) {
+function readingMinutes(text: string) {
+  const words = wordSegmenter
+    ? Array.from(wordSegmenter.segment(text)).filter(({ isWordLike }) => isWordLike).length
+    : (text.match(/\S+/g)?.length ?? 0);
+  return Math.ceil(words / readingWordsPerMinute);
+}
+
+function postMetadata(post: BlogPost, minutes: number) {
   const date = new Date(post.date + 'T00:00:00Z');
   const dateText = !Number.isNaN(date.valueOf()) && /^\d{4}-\d{2}-\d{2}$/.test(post.date)
     ? `<time datetime="${escapeHtml(post.date)}">${date.toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'medium' })}</time>` : '';
   const author = post.author.trim() ? '<span>' + escapeHtml(post.author.trim()) + '</span>' : '';
-  return dateText || author ? '<div class="dwh-blog-meta">' + dateText + author + '</div>' : '';
+  const estimate = minutes ? '<span>' + minutes + ' min read</span>' : '';
+  return dateText || author || estimate ? '<div class="dwh-blog-meta">' + dateText + author + estimate + '</div>' : '';
 }
 
 export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false } = {}) {
@@ -66,7 +79,11 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     const category = escapeHtml(categories.find(({ id: categoryId }) => categoryId === post.categoryId)?.name.trim() ?? '');
     const headingLabel = [post === featured ? 'Featured' : '', category, !post.published ? 'Draft' : ''].filter(Boolean).join(' · ');
     const image = photo(post.cover, post.alt, 'dwh-blog-media');
-    const meta = postMetadata(post);
+    const blocks = post.blocks.map((block) => ({ type: block.type, text: block.text, markup: articleBlock(block) }));
+    const minutes = blog.showReadingTime
+      ? readingMinutes(blocks.filter(({ markup, type }) => markup && type !== 'image').map(({ text }) => text).join(' '))
+      : 0;
+    const meta = postMetadata(post, minutes);
     return `<article class="dwh-blog-post${post === featured ? ' is-featured' : ''}" id="${id}" data-post data-category="${escapeHtml(post.categoryId)}">
       <a class="dwh-blog-card${image ? ' has-photo' : ''}" href="#${id}">
         ${image}
@@ -81,7 +98,7 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
         <h2 tabindex="-1">${name}</h2>
         ${meta}
         ${image ? '<span data-article-cover></span>' : ''}
-        ${post.blocks.map(articleBlock).join('')}
+        ${blocks.map(({ markup }) => markup).join('')}
       </template>
     </article>`;
   }).join('\n');

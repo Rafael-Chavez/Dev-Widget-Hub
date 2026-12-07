@@ -12,6 +12,44 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('shows the article reading estimate in cards and articles and restores its setting from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  expect(code()).not.toContain('min read');
+  const longText = 'word '.repeat(200).trim();
+  edit('Text', longText);
+  edit('Excerpt', longText);
+  edit('Cover alt text', longText);
+  click('Design');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show reading time' }));
+  expect(code().match(/1 min read/g)).toHaveLength(6);
+
+  click('Posts');
+  edit('Block type', 'heading');
+  click('Add block');
+  edit('Heading text', 'Conclusion');
+  for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+    const html = document.createElement('div');
+    html.innerHTML = markup;
+    const post = html.querySelector('[data-post]')!;
+    expect(post.querySelector('.dwh-blog-meta')).toHaveTextContent('2 min read');
+    expect(post.querySelector('template')!.content.querySelector('.dwh-blog-meta')?.textContent).toContain('2 min read');
+  }
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0].showReadingTime).toBe(true);
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const toggle = screen.getByRole('checkbox', { name: 'Show reading time' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  expect(code()).not.toContain('min read');
+});
+
 test('sorts matching posts before pagination and restores the sort menu from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   expect(code()).not.toContain('<select data-post-sort');
