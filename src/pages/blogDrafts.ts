@@ -22,7 +22,15 @@ export type BlogPost = {
 export type Blog = {
   id: string; title: string; description: string; template: BlogTemplate;
   featuredId: string; categories: BlogCategory[]; posts: BlogPost[];
+  postOrder?: 'manual';
 };
+
+export function orderedBlogPosts(blog: Blog) {
+  if (blog.postOrder === 'manual') return blog.posts;
+  const featured = blog.posts.find(({ id }) => id === blog.featuredId);
+  const rest = blog.posts.filter((post) => post !== featured).sort((first, second) => second.date.localeCompare(first.date));
+  return featured ? [featured, ...rest] : rest;
+}
 
 const draftKey = 'decostudio:blog-drafts:v1';
 const blogDraftStore = createImageDraftStore<Blog>('decostudio-blog-drafts');
@@ -72,6 +80,7 @@ function isPost(value: unknown) {
 export function isBlog(value: unknown): value is Blog {
   return isRecord(value) && isId(value.id) && hasStrings(value, ['title', 'description', 'featuredId']) &&
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
+    (value.postOrder === undefined || value.postOrder === 'manual') &&
     Array.isArray(value.categories) && value.categories.every((category) =>
       isRecord(category) && isId(category.id) && typeof category.name === 'string') &&
     Array.isArray(value.posts) && value.posts.every(isPost);

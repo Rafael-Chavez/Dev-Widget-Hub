@@ -1,4 +1,5 @@
 import type { Blog, BlogBlock, BlogPost } from './blogDrafts';
+import { orderedBlogPosts } from './blogDrafts';
 import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
 import { isBlogImageUpload } from './blogImages';
@@ -51,10 +52,8 @@ function postMetadata(post: BlogPost) {
 
 export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false } = {}) {
   const title = escapeHtml(blog.title.trim() || 'Blog');
-  const visiblePosts = blog.posts.filter((post) => post.published || (preview && includeDrafts));
-  const featured = visiblePosts.find((post) => post.id === blog.featuredId);
-  const rest = visiblePosts.filter((post) => post !== featured).sort((first, second) => second.date.localeCompare(first.date));
-  const posts = featured ? [featured, ...rest] : rest;
+  const posts = orderedBlogPosts(blog).filter((post) => post.published || (preview && includeDrafts));
+  const featured = posts.find((post) => post.id === blog.featuredId);
   const usedCategories = new Set(posts.map(({ categoryId }) => categoryId));
   const categories = blog.categories.filter(({ id, name }) => name.trim() && usedCategories.has(id));
   const filters = categories.length ? `<div class="dwh-blog-filters" role="group" aria-label="Filter articles">
