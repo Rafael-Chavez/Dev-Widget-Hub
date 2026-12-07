@@ -69,7 +69,7 @@ function isPost(value: unknown) {
     Array.isArray(value.blocks) && value.blocks.every(isBlock);
 }
 
-function isBlog(value: unknown): value is Blog {
+export function isBlog(value: unknown): value is Blog {
   return isRecord(value) && isId(value.id) && hasStrings(value, ['title', 'description', 'featuredId']) &&
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
     Array.isArray(value.categories) && value.categories.every((category) =>
@@ -89,14 +89,14 @@ export function readLegacyBlogDrafts(): Blog[] {
 export async function readBlogDrafts() {
   const legacy = readLegacyBlogDrafts();
   if (typeof indexedDB === 'undefined') return legacy;
-  try {
-    const stored = (await blogDraftStore.readAll()).sort((a, b) => b.info.updatedAt - a.info.updatedAt)
-      .map(({ content }) => content).filter(isBlog);
-    const ids = new Set(stored.map(({ id }) => id));
-    return [...stored, ...legacy.filter(({ id }) => !ids.has(id))];
-  } catch {
-    return legacy;
-  }
+  const stored = (await blogDraftStore.readAll()).sort((a, b) => b.info.updatedAt - a.info.updatedAt)
+    .map(({ content }) => content).filter(isBlog);
+  const ids = new Set(stored.map(({ id }) => id));
+  return [...stored, ...legacy.filter(({ id }) => !ids.has(id))];
+}
+
+function blogDraftName(blog: Blog) {
+  return blog.title.trim().slice(0, imageDraftNameLimit) || 'Untitled blog';
 }
 
 export async function saveBlogDraft(blog: Blog) {
@@ -105,8 +105,26 @@ export async function saveBlogDraft(blog: Blog) {
     localStorage.setItem(draftKey, JSON.stringify(drafts));
     return;
   }
-  const name = blog.title.trim().slice(0, imageDraftNameLimit) || 'Untitled blog';
-  await blogDraftStore.save(name, blog, blog.id);
+  await blogDraftStore.save(blogDraftName(blog), blog, blog.id);
+}
+
+export async function restoreBlogDrafts(drafts: Blog[]) {
+  const legacy = readLegacyBlogDrafts();
+  const legacyIds = new Set(legacy.map(({ id }) => id));
+  const candidates = drafts.filter(({ id }) => !legacyIds.has(id));
+  const skippedLegacy = drafts.length - candidates.length;
+
+  if (typeof indexedDB === 'undefined') {
+    if (candidates.length) localStorage.setItem(draftKey, JSON.stringify([...candidates, ...legacy]));
+    return { imported: candidates.length, skipped: skippedLegacy };
+  }
+
+  const updatedAt = Date.now();
+  const { imported, skipped } = await blogDraftStore.restore(candidates.map((blog) => ({
+    info: { id: blog.id, name: blogDraftName(blog), updatedAt },
+    content: blog,
+  })));
+  return { imported, skipped: skipped + skippedLegacy };
 }
 
 export function demoBlog(): Blog {

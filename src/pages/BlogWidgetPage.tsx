@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, readBlogDrafts, readLegacyBlogDrafts, saveBlogDraft } from './blogDrafts';
+import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
+import { createBlogBackup, parseBlogBackup } from './blogBackup';
 import './BlogWidgetPage.css';
 
 const tabs = ['Posts', 'Categories', 'Design'] as const;
@@ -127,7 +128,7 @@ function BlogWidgetPage() {
   useEffect(() => {
     if (typeof indexedDB === 'undefined') return;
     let active = true;
-    void readBlogDrafts().then((stored) => { if (active) setDrafts(stored); });
+    void readBlogDrafts().catch(readLegacyBlogDrafts).then((stored) => { if (active) setDrafts(stored); });
     return () => { active = false; };
   }, []);
 
@@ -144,6 +145,9 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
   const [narrow, setNarrow] = useState(false);
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  const [backupAction, setBackupAction] = useState<'import' | 'export' | null>(null);
+  const [backupStatus, setBackupStatus] = useState('');
+  const backupInput = useRef<HTMLInputElement>(null);
   const [uploads, setUploads] = useState(0);
   const trackUpload = useCallback<TrackUpload>((change) => setUploads((count) => count + change), []);
   const [postError, setPostError] = useState('');
@@ -154,6 +158,7 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
   const preview = useMemo(() => blogPreviewDocument(blog, includeDrafts), [blog, includeDrafts]);
   const draft = saved.find(({ id }) => id === blog.id);
   const dirty = draft ? draft !== blog : true;
+  const storageBusy = saving || backupAction !== null;
   const liveCount = blog.posts.filter(({ published }) => published).length;
 
   async function save() {
@@ -166,6 +171,61 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
       setNotice('Could not save this blog. Check your browser storage and try again.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function exportBackup() {
+    setBackupAction('export');
+    setBackupStatus('');
+    try {
+      const drafts = await readBlogDrafts();
+      if (!drafts.length) {
+        setBackupStatus('Save a blog before exporting a backup.');
+        return;
+      }
+      const url = URL.createObjectURL(new Blob([createBlogBackup(drafts)], { type: 'application/json' }));
+      const download = document.createElement('a');
+      download.href = url;
+      download.download = 'blog-drafts-' + new Date().toISOString().slice(0, 10) + '.json';
+      document.body.appendChild(download);
+      try {
+        download.click();
+        setBackupStatus('Backup downloaded.');
+      } finally {
+        download.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+    } catch {
+      setBackupStatus('Could not export the saved blogs. Try reopening the builder.');
+    } finally {
+      setBackupAction(null);
+    }
+  }
+
+  async function importBackup(file: File) {
+    setBackupAction('import');
+    setBackupStatus('');
+    try {
+      const text = await file.text().catch(() => { throw new Error('Could not read the backup file.'); });
+      const drafts = parseBlogBackup(text);
+      if (!drafts.length) {
+        setBackupStatus('This backup contains no drafts.');
+        return;
+      }
+      const { imported, skipped } = await restoreBlogDrafts(drafts).catch(() => {
+        throw new Error('Could not import the backup. Check browser storage and available space.');
+      });
+      const summary = `Imported ${imported} ${imported === 1 ? 'draft' : 'drafts'}.` +
+        (skipped ? ` Skipped ${skipped} already saved in this browser.` : '');
+      await readBlogDrafts().then((stored) => {
+        // Keep the current saved revision for an open blog so dirty tracking is unchanged.
+        setSaved((current) => stored.map((item) => current.find(({ id }) => id === item.id && id === blog.id) ?? item));
+        setBackupStatus(summary);
+      }, () => setBackupStatus(summary + ' Reload the builder to refresh the list.'));
+    } catch (error) {
+      setBackupStatus(error instanceof Error ? error.message : 'Could not import the backup.');
+    } finally {
+      setBackupAction(null);
     }
   }
 
@@ -231,17 +291,27 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
         </div>
         <div className="blog-project">
           <div className="blog-actions">
-            <select aria-label="Open saved blog" disabled={saving} value={draft?.id ?? ''} onChange={(event) => {
+            <select aria-label="Open saved blog" disabled={storageBusy} value={draft?.id ?? ''} onChange={(event) => {
               const next = saved.find(({ id }) => id === event.target.value);
               if (next) openBlog(next);
             }}>
               <option value="" disabled>Open saved blog</option>
               {saved.map((item) => <option key={item.id} value={item.id}>{item.title.trim() || 'Untitled blog'}</option>)}
             </select>
-            <button className="blog-button" type="button" disabled={saving} onClick={() => openBlog(newBlog())}>New blog</button>
-            <button className="blog-button blog-primary" type="button" disabled={saving || uploads > 0} onClick={save}>{saving ? 'Saving…' : 'Save blog'}</button>
+            <button className="blog-button" type="button" disabled={storageBusy} onClick={() => openBlog(newBlog())}>New blog</button>
+            <button className="blog-button blog-primary" type="button" disabled={storageBusy || uploads > 0} onClick={save}>{saving ? 'Saving…' : 'Save blog'}</button>
           </div>
           <p className="blog-hint" role="status">{dirty && notice === 'Blog saved in this browser.' ? 'Unsaved changes.' : notice}</p>
+          <div className="blog-actions blog-backup" role="group" aria-label="Saved blog backups">
+            <button className="blog-button" type="button" disabled={storageBusy} onClick={exportBackup}>Export JSON</button>
+            <button className="blog-button" type="button" disabled={storageBusy} onClick={() => backupInput.current?.click()}>Import JSON</button>
+            <input ref={backupInput} type="file" accept=".json,application/json" aria-label="Blog backup file" hidden onChange={(event) => {
+              const file = event.currentTarget.files?.[0];
+              event.currentTarget.value = '';
+              if (file && !storageBusy) void importBackup(file);
+            }} />
+          </div>
+          <p className="blog-hint" role="status">{backupAction === 'export' ? 'Preparing backup…' : backupAction === 'import' ? 'Importing backup…' : backupStatus}</p>
         </div>
       </header>
 
