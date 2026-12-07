@@ -9,7 +9,7 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
-test('reopens an unpublished article and exports it only after publishing', () => {
+test('reopens an unpublished article and exports it only after publishing', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Categories');
   click('Add category');
@@ -31,6 +31,7 @@ test('reopens an unpublished article and exports it only after publishing', () =
   click('Design');
   click('Night Edition');
   click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
   builder.unmount();
 
   render(<BlogWidgetPage />, { wrapper: MemoryRouter });
@@ -44,6 +45,47 @@ test('reopens an unpublished article and exports it only after publishing', () =
   expect(code().indexOf('What changed')).toBeLessThan(code().indexOf('A private first draft'));
   click('Move to draft');
   expect(code()).not.toContain('A private first draft');
+});
+
+test('preserves uploaded images through the blog preview, save, and export', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  const image = new File(['example png'], 'cover.png', { type: 'image/png' });
+  const attachment = new File(['example webp'], 'article.webp', { type: 'image/webp' });
+  const ImageElement = window.Image;
+  const decode = jest.spyOn(window, 'Image').mockImplementation(() => {
+    const element = new ImageElement();
+    Promise.resolve().then(() => element.dispatchEvent(new Event('load')));
+    return element;
+  });
+
+  try {
+    fireEvent.change(screen.getByLabelText('Upload cover image'), { target: { files: [image] } });
+    edit('Block type', 'image');
+    click('Add block');
+    fireEvent.change(screen.getByLabelText('Upload image'), { target: { files: [attachment] } });
+    await screen.findByRole('button', { name: 'Remove uploaded cover image' });
+    await screen.findByRole('button', { name: 'Remove uploaded image' });
+    expect(screen.getByTitle('Blog live preview').getAttribute('srcdoc')).toContain('data:image/png;base64,');
+    expect(code()).toContain('data:image/webp;base64,');
+    expect(code().match(/data:image\/png;base64,/g)).toHaveLength(1);
+    click('Save blog');
+    await screen.findByText('Blog saved in this browser.');
+    builder.unmount();
+
+    render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+    expect(screen.getByRole('button', { name: 'Remove uploaded cover image' })).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Remove uploaded image' })).toBeVisible();
+    click('Remove uploaded cover image');
+    expect(code()).not.toContain('data:image/png;base64,');
+    expect(code()).toContain('data:image/webp;base64,');
+
+    fireEvent.change(screen.getByLabelText('Upload cover image'), {
+      target: { files: [new File(['<svg/>'], 'unsupported.svg', { type: 'image/svg+xml' })] },
+    });
+    expect(await screen.findByRole('alert')).toHaveTextContent('Choose a JPEG, PNG, WebP, or GIF image.');
+  } finally {
+    decode.mockRestore();
+  }
 });
 
 test('keeps an article target stable across templates and title edits', () => {

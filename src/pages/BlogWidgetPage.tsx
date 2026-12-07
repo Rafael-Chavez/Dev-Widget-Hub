@@ -1,16 +1,95 @@
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, readBlogDrafts, saveBlogDraft } from './blogDrafts';
+import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, readBlogDrafts, readLegacyBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
+import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import './BlogWidgetPage.css';
 
 const tabs = ['Posts', 'Categories', 'Design'] as const;
 const postName = (post: BlogPost) => post.title.trim() || 'Untitled post';
 
-function BlockEditor({ block, index, count, onChange, onMove, onRemove }: {
+type TrackUpload = (change: number) => void;
+
+function BlogImageField({ label, value, onChange, trackUpload }: {
+  label: string; value: string; onChange: (source: string) => void; trackUpload: TrackUpload;
+}) {
+  const [message, setMessage] = useState('');
+  const [pending, setPending] = useState(false);
+  const active = useRef(false);
+  const request = useRef(0);
+  const uploaded = useMemo(() => isBlogImageUpload(value), [value]);
+
+  const finish = useCallback(() => {
+    if (active.current) {
+      active.current = false;
+      trackUpload(-1);
+    }
+  }, [trackUpload]);
+
+  useEffect(() => () => {
+    request.current++;
+    finish();
+  }, [finish]);
+
+  function changeSource(source: string) {
+    request.current++;
+    finish();
+    setPending(false);
+    setMessage('');
+    onChange(source);
+  }
+
+  async function upload(file: File) {
+    const version = ++request.current;
+    if (!active.current) {
+      active.current = true;
+      trackUpload(1);
+    }
+    setMessage('');
+    setPending(true);
+    try {
+      const source = await readBlogImage(file);
+      if (version === request.current) onChange(source);
+    } catch (error) {
+      if (version === request.current) setMessage(error instanceof Error ? error.message : 'Could not open this image.');
+    } finally {
+      if (version === request.current) {
+        finish();
+        setPending(false);
+      }
+    }
+  }
+
+  return (
+    <div className="blog-image-field">
+      <label>{label} URL
+        <input type="url" value={uploaded ? '' : value} placeholder="https://example.com/image.jpg" onChange={(e) => changeSource(e.target.value)} />
+      </label>
+      {!uploaded && value.trim() && !blogHttpUrl(value) && <p className="blog-hint">Enter a full HTTP or HTTPS URL.</p>}
+      <label>Upload {label.toLowerCase()}
+        <input type="file" accept={blogImageAccept} onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (file) void upload(file);
+        }} />
+      </label>
+      {message && <p className="blog-error" role="alert">{message}</p>}
+      {pending && <p className="blog-hint" role="status">Loading image…</p>}
+      {uploaded && (
+        <div className="blog-uploaded-image">
+          <img src={value} alt="" />
+          <p className="blog-hint">Image uploaded</p>
+          <button className="blog-button" type="button" onClick={() => changeSource('')} aria-label={'Remove uploaded ' + label.toLowerCase()}>Remove</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function BlockEditor({ block, index, count, onChange, onMove, onRemove, trackUpload }: {
   block: BlogBlock; index: number; count: number; onChange: (update: Partial<BlogBlock>) => void;
-  onMove: (direction: number) => void; onRemove: () => void;
+  onMove: (direction: number) => void; onRemove: () => void; trackUpload: TrackUpload;
 }) {
   const label = blockTypes[block.type];
   const urlBlock = block.type === 'image' || block.type === 'link';
@@ -22,7 +101,8 @@ function BlockEditor({ block, index, count, onChange, onMove, onRemove }: {
         <button type="button" className="blog-button" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move block ${index + 1} down`}>Down</button>
         <button type="button" className="blog-button" onClick={onRemove} aria-label={`Remove block ${index + 1}`}>Remove</button>
       </div>
-      {urlBlock && (
+      {block.type === 'image' && <BlogImageField label="Image" value={block.url} onChange={(url) => onChange({ url })} trackUpload={trackUpload} />}
+      {block.type === 'link' && (
         <label>{label} URL
           <input type="url" value={block.url} placeholder="https://example.com/…" onChange={(event) => onChange({ url: event.target.value })} />
         </label>
@@ -36,13 +116,26 @@ function BlockEditor({ block, index, count, onChange, onMove, onRemove }: {
           <textarea rows={3} value={block.text} onChange={(event) => onChange({ text: event.target.value })} />
         </label>
       )}
-      {urlBlock && block.url.trim() && !blogHttpUrl(block.url) && <p className="blog-hint">Enter a full HTTP or HTTPS URL.</p>}
+      {block.type === 'link' && block.url.trim() && !blogHttpUrl(block.url) && <p className="blog-hint">Enter a full HTTP or HTTPS URL.</p>}
     </fieldset>
   );
 }
 
 function BlogWidgetPage() {
-  const [saved, setSaved] = useState(readBlogDrafts);
+  const [drafts, setDrafts] = useState<Blog[] | null>(() => typeof indexedDB === 'undefined' ? readLegacyBlogDrafts() : null);
+
+  useEffect(() => {
+    if (typeof indexedDB === 'undefined') return;
+    let active = true;
+    void readBlogDrafts().then((stored) => { if (active) setDrafts(stored); });
+    return () => { active = false; };
+  }, []);
+
+  return drafts ? <BlogEditor initialDrafts={drafts} /> : <main className="blog-builder"><p role="status">Loading saved blogs…</p></main>;
+}
+
+function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
+  const [saved, setSaved] = useState(initialDrafts);
   const [blog, setBlog] = useState(() => saved[0] ?? demoBlog());
   const [tab, setTab] = useState<(typeof tabs)[number]>('Posts');
   const [selected, setSelected] = useState(blog.posts[0]?.id ?? '');
@@ -50,6 +143,9 @@ function BlogWidgetPage() {
   const [includeDrafts, setIncludeDrafts] = useState(true);
   const [narrow, setNarrow] = useState(false);
   const [notice, setNotice] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [uploads, setUploads] = useState(0);
+  const trackUpload = useCallback<TrackUpload>((change) => setUploads((count) => count + change), []);
   const [postError, setPostError] = useState('');
   const [copyResult, setCopyResult] = useState({ code: '', message: '' });
   const codeRef = useRef<HTMLTextAreaElement>(null);
@@ -60,12 +156,16 @@ function BlogWidgetPage() {
   const dirty = draft ? draft !== blog : true;
   const liveCount = blog.posts.filter(({ published }) => published).length;
 
-  function save() {
+  async function save() {
+    setSaving(true);
     try {
-      setSaved(saveBlogDraft(blog));
+      await saveBlogDraft(blog);
+      setSaved((current) => [blog, ...current.filter(({ id }) => id !== blog.id)]);
       setNotice('Blog saved in this browser.');
     } catch {
       setNotice('Could not save this blog. Check your browser storage and try again.');
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -79,9 +179,11 @@ function BlogWidgetPage() {
     setPostError('');
   }
 
-  function updatePost(update: Partial<BlogPost>) {
+  function updatePost(update: Partial<BlogPost> | ((post: BlogPost) => Partial<BlogPost>)) {
     setBlog((current) => ({
-      ...current, posts: current.posts.map((item) => item.id === selected ? { ...item, ...update } : item),
+      ...current, posts: current.posts.map((item) => item.id === selected
+        ? { ...item, ...(typeof update === 'function' ? update(item) : update) }
+        : item),
     }));
     setPostError('');
   }
@@ -129,15 +231,15 @@ function BlogWidgetPage() {
         </div>
         <div className="blog-project">
           <div className="blog-actions">
-            <select aria-label="Open saved blog" value={draft?.id ?? ''} onChange={(event) => {
+            <select aria-label="Open saved blog" disabled={saving} value={draft?.id ?? ''} onChange={(event) => {
               const next = saved.find(({ id }) => id === event.target.value);
               if (next) openBlog(next);
             }}>
               <option value="" disabled>Open saved blog</option>
               {saved.map((item) => <option key={item.id} value={item.id}>{item.title.trim() || 'Untitled blog'}</option>)}
             </select>
-            <button className="blog-button" type="button" onClick={() => openBlog(newBlog())}>New blog</button>
-            <button className="blog-button blog-primary" type="button" onClick={save}>Save blog</button>
+            <button className="blog-button" type="button" disabled={saving} onClick={() => openBlog(newBlog())}>New blog</button>
+            <button className="blog-button blog-primary" type="button" disabled={saving || uploads > 0} onClick={save}>{saving ? 'Saving…' : 'Save blog'}</button>
           </div>
           <p className="blog-hint" role="status">{dirty && notice === 'Blog saved in this browser.' ? 'Unsaved changes.' : notice}</p>
         </div>
@@ -176,8 +278,7 @@ function BlogWidgetPage() {
                     <option value="">Uncategorized</option>
                     {blog.categories.map(({ id, name }) => <option value={id} key={id}>{name.trim() || 'Untitled category'}</option>)}
                   </select></label>
-                  <label>Cover image URL<input type="url" placeholder="https://example.com/cover.jpg" value={post.cover} onChange={(e) => updatePost({ cover: e.target.value })} /></label>
-                  {post.cover.trim() && !blogHttpUrl(post.cover) && <p className="blog-hint">Enter a full HTTP or HTTPS URL for the cover.</p>}
+                  <BlogImageField key={post.id} label="Cover image" value={post.cover} onChange={(cover) => updatePost({ cover })} trackUpload={trackUpload} />
                   <label>Cover alt text<input value={post.alt} onChange={(e) => updatePost({ alt: e.target.value })} /></label>
                   <label className="blog-toggle">
                     <input type="checkbox" checked={blog.featuredId === post.id}
@@ -187,9 +288,12 @@ function BlogWidgetPage() {
                   <div className="blog-section-header"><h2>Article blocks</h2></div>
                   {post.blocks.map((block, index) => (
                     <BlockEditor key={block.id} block={block} index={index} count={post.blocks.length}
-                      onChange={(update) => updatePost({ blocks: post.blocks.map((item) => item.id === block.id ? { ...item, ...update } : item) })}
+                      onChange={(update) => updatePost((current) => ({
+                        blocks: current.blocks.map((item) => item.id === block.id ? { ...item, ...update } : item),
+                      }))}
                       onMove={(direction) => moveBlock(post, index, direction)}
-                      onRemove={() => updatePost({ blocks: post.blocks.filter((item) => item.id !== block.id) })} />
+                      onRemove={() => updatePost({ blocks: post.blocks.filter((item) => item.id !== block.id) })}
+                      trackUpload={trackUpload} />
                   ))}
                   <div className="blog-actions">
                     <select aria-label="Block type" value={nextBlock} onChange={(e) => setNextBlock(e.target.value as BlockType)}>
@@ -265,7 +369,7 @@ function BlogWidgetPage() {
           </section>
           <section className="blog-export" aria-labelledby="blog-export-title">
             <div className="blog-section-header"><h2 id="blog-export-title">Embed code</h2>
-              <button type="button" className="blog-button blog-primary" onClick={copyCode} disabled={liveCount === 0}>Copy embed code</button>
+              <button type="button" className="blog-button blog-primary" onClick={copyCode} disabled={liveCount === 0 || uploads > 0}>Copy embed code</button>
             </div>
             <p className="blog-hint">{liveCount ? 'Paste into a custom HTML block on your site. Copy the new code after updating the blog.' : 'Publish a post to copy your embed code.'}</p>
             <textarea aria-label="Blog embed code" ref={codeRef} readOnly value={liveCount ? code : ''} rows={4} />

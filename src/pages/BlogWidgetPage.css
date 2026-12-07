@@ -68,6 +68,14 @@
 .blog-block legend { padding: 0 4px; font-size: .78rem; font-weight: 700; }
 .blog-block-tools { justify-content: end; }
 .blog-block-tools .blog-button { padding: 3px 7px; font-size: .72rem; }
+.blog-image-field { display: grid; gap: 7px; min-width: 0; }
+.blog-image-field input[type="file"]::file-selector-button {
+  margin-inline-end: 8px; padding: 3px 6px; border: 1px solid var(--blog-border);
+  border-radius: 5px; color: var(--blog-ink); background: #eef2f9; cursor: pointer;
+}
+.blog-uploaded-image { display: flex; align-items: center; gap: 8px; }
+.blog-uploaded-image img { width: 44px; height: 34px; object-fit: cover; border-radius: 4px; }
+.blog-uploaded-image button { margin-inline-start: auto; }
 .blog-post-actions { padding-top: 10px; border-top: 1px solid var(--blog-border); }
 .blog-category-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: end; }
 .blog-templates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

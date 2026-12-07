@@ -1,6 +1,7 @@
 import type { Blog, BlogBlock, BlogPost } from './blogDrafts';
 import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
+import { isBlogImageUpload } from './blogImages';
 
 function escapeHtml(value: string) {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -18,7 +19,7 @@ export function blogHttpUrl(value: string) {
 }
 
 function photo(url: string, alt: string, cssClass = '') {
-  const src = blogHttpUrl(url);
+  const src = isBlogImageUpload(url) ? url : blogHttpUrl(url);
   return src ? `<img class="${cssClass}" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
 }
 
@@ -80,7 +81,7 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
       <template>
         <h2 tabindex="-1">${name}</h2>
         ${meta}
-        ${photo(post.cover, post.alt)}
+        ${image ? '<span data-article-cover></span>' : ''}
         ${post.blocks.map(articleBlock).join('')}
       </template>
     </article>`;

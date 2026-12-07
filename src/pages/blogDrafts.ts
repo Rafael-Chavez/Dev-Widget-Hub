@@ -1,3 +1,5 @@
+import { createImageDraftStore, imageDraftNameLimit } from './imageDraftStore';
+
 export const blogTemplates = {
   field: { name: 'Field Notes', description: 'Featured story and list' },
   studio: { name: 'Studio Journal', description: 'Photo-first grid' },
@@ -23,6 +25,7 @@ export type Blog = {
 };
 
 const draftKey = 'decostudio:blog-drafts:v1';
+const blogDraftStore = createImageDraftStore<Blog>('decostudio-blog-drafts');
 
 export function blogId() {
   return globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2);
@@ -74,7 +77,7 @@ function isBlog(value: unknown): value is Blog {
     Array.isArray(value.posts) && value.posts.every(isPost);
 }
 
-export function readBlogDrafts(): Blog[] {
+export function readLegacyBlogDrafts(): Blog[] {
   try {
     const archive: unknown = JSON.parse(localStorage.getItem(draftKey) ?? '[]');
     return Array.isArray(archive) ? archive.filter(isBlog) : [];
@@ -83,10 +86,27 @@ export function readBlogDrafts(): Blog[] {
   }
 }
 
-export function saveBlogDraft(blog: Blog) {
-  const drafts = [blog, ...readBlogDrafts().filter(({ id }) => id !== blog.id)];
-  localStorage.setItem(draftKey, JSON.stringify(drafts));
-  return drafts;
+export async function readBlogDrafts() {
+  const legacy = readLegacyBlogDrafts();
+  if (typeof indexedDB === 'undefined') return legacy;
+  try {
+    const stored = (await blogDraftStore.readAll()).sort((a, b) => b.info.updatedAt - a.info.updatedAt)
+      .map(({ content }) => content).filter(isBlog);
+    const ids = new Set(stored.map(({ id }) => id));
+    return [...stored, ...legacy.filter(({ id }) => !ids.has(id))];
+  } catch {
+    return legacy;
+  }
+}
+
+export async function saveBlogDraft(blog: Blog) {
+  if (typeof indexedDB === 'undefined') {
+    const drafts = [blog, ...readLegacyBlogDrafts().filter(({ id }) => id !== blog.id)];
+    localStorage.setItem(draftKey, JSON.stringify(drafts));
+    return;
+  }
+  const name = blog.title.trim().slice(0, imageDraftNameLimit) || 'Untitled blog';
+  await blogDraftStore.save(name, blog, blog.id);
 }
 
 export function demoBlog(): Blog {
