@@ -592,6 +592,8 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {blogHeaderTextOutlines.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
+              <BlogTextColor label="Title outline color" color={blog.titleOutlineColor} defaultColor={blogTemplates[blog.template].accent}
+                onChange={(titleOutlineColor) => setBlog({ ...blog, titleOutlineColor })} />
               <BlogTextColor label="Title text color" color={blog.titleColor} defaultColor={blogTemplates[blog.template].ink}
                 onChange={(titleColor) => setBlog({ ...blog, titleColor })} />
               <label>Blog introduction<textarea rows={2} value={blog.description} onChange={(e) => setBlog({ ...blog, description: e.target.value })} /></label>
@@ -676,6 +678,8 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {blogHeaderTextOutlines.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
+              <BlogTextColor label="Introduction outline color" color={blog.introductionOutlineColor} defaultColor={blogTemplates[blog.template].accent}
+                onChange={(introductionOutlineColor) => setBlog({ ...blog, introductionOutlineColor })} />
               <BlogTextColor label="Introduction text color" color={blog.introductionColor} defaultColor={blogTemplates[blog.template].muted}
                 onChange={(introductionColor) => setBlog({ ...blog, introductionColor })} />
               <label>

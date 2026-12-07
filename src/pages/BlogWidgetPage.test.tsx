@@ -12,6 +12,46 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets outline colors independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title outline color', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction outline color', { exact: true });
+  expect(title()).toHaveValue('#285d49');
+  expect(intro()).toHaveValue('#285d49');
+
+  function checkColors(titleColor: string, introColor: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-outline-color')).toBe(titleColor);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-outline-color')).toBe(introColor);
+    }
+  }
+  edit('Title outline color', '#803040');
+  checkColors('#803040', '');
+  edit('Introduction outline color', '#234567');
+  click('Night Edition');
+  checkColors('#803040', '#234567');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleOutlineColor: '#803040', introductionOutlineColor: '#234567' });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('#803040');
+  expect(intro()).toHaveValue('#234567');
+  checkColors('#803040', '#234567');
+  click('Template default for title outline color');
+  expect(title()).toHaveValue('#bed1fb');
+  checkColors('', '#234567');
+});
+
 test('sets header outlines independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
