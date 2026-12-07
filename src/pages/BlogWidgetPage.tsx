@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogHeaderAlignment, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
-import { blogHeaderAlignments, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
+import { blogHeaderAlignments, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
@@ -502,11 +502,27 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   onChange={(e) => setBlog({ ...blog, showTitle: e.target.checked })} />
                 Show blog title
               </label>
+              <label>
+                Title font size
+                <select value={blog.titleFontSize ?? ''}
+                  onChange={(e) => setBlog({ ...blog, titleFontSize: Number(e.target.value) || undefined })}>
+                  <option value="">Template default</option>
+                  {blogTitleFontSizes.map((size) => <option key={size} value={size}>{size} px</option>)}
+                </select>
+              </label>
               <label>Blog introduction<textarea rows={2} value={blog.description} onChange={(e) => setBlog({ ...blog, description: e.target.value })} /></label>
               <label className="blog-toggle">
                 <input type="checkbox" checked={blog.showIntroduction ?? true}
                   onChange={(e) => setBlog({ ...blog, showIntroduction: e.target.checked })} />
                 Show blog introduction
+              </label>
+              <label>
+                Introduction font size
+                <select value={blog.introductionFontSize ?? ''}
+                  onChange={(e) => setBlog({ ...blog, introductionFontSize: Number(e.target.value) || undefined })}>
+                  <option value="">Template default</option>
+                  {blogIntroductionFontSizes.map((size) => <option key={size} value={size}>{size} px</option>)}
+                </select>
               </label>
               <label>
                 Header alignment

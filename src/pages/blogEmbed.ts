@@ -73,6 +73,10 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   const introduction = blog.showIntroduction !== false ? escapeHtml(blog.description.trim()) : '';
   const headerContent = (blog.showTitle !== false ? `<h2>${title}</h2>` : '') +
     (introduction ? `<p>${introduction}</p>` : '');
+  const headerStyles = [
+    blog.titleFontSize && `--dwh-blog-title-size:${blog.titleFontSize}px`,
+    blog.introductionFontSize && `--dwh-blog-introduction-size:${blog.introductionFontSize}px`,
+  ].filter(Boolean).join(';');
   const posts = orderedBlogPosts(blog).filter((post) => post.published || (preview && includeDrafts));
   const featured = posts.find((post) => post.id === blog.featuredId);
   const usedCategories = new Set(posts.map(({ categoryId }) => categoryId));
@@ -121,7 +125,7 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   return `<!-- Dev Widget Hub Blog -->
 <style>${blogEmbedStyles}</style>
 <section class="dwh-blog" data-theme="${escapeHtml(blog.template)}" aria-label="${title}" tabindex="-1">
-  ${headerContent ? `<header class="dwh-blog-header" data-alignment="${escapeHtml(blog.headerAlignment ?? 'left')}">${headerContent}</header>` : ''}
+  ${headerContent ? `<header class="dwh-blog-header" data-alignment="${escapeHtml(blog.headerAlignment ?? 'left')}"${headerStyles ? ` style="${headerStyles}"` : ''}>${headerContent}</header>` : ''}
   ${blog.showSearch ? `<div class="dwh-blog-search">
     <label>Search posts <input data-post-search type="search" placeholder="Search titles and articles"></label>
     <p data-search-status role="status"></p>
