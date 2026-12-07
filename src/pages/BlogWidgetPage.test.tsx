@@ -12,6 +12,46 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets header letter spacing independently and restores explicit zero from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title letter spacing', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction letter spacing', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+
+  function checkSpacing(titleSpacing: string, introSpacing: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-letter-spacing')).toBe(titleSpacing);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-letter-spacing')).toBe(introSpacing);
+    }
+  }
+  checkSpacing('', '');
+  edit('Title letter spacing', '-0.02');
+  checkSpacing('-0.02em', '');
+  edit('Title letter spacing', '0');
+  edit('Introduction letter spacing', '0.08');
+  checkSpacing('0em', '0.08em');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleLetterSpacing: 0, introductionLetterSpacing: 0.08 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('0');
+  expect(intro()).toHaveValue('0.08');
+  checkSpacing('0em', '0.08em');
+  edit('Title letter spacing', '');
+  checkSpacing('', '0.08em');
+});
+
 test('sets header line heights independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');

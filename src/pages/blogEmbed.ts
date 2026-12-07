@@ -82,6 +82,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     blog.introductionFontFamily && `--dwh-blog-introduction-family:${blogHeaderFontFamilies[blog.introductionFontFamily].stack}`,
     blog.titleLineHeight && `--dwh-blog-title-line-height:${blog.titleLineHeight}`,
     blog.introductionLineHeight && `--dwh-blog-introduction-line-height:${blog.introductionLineHeight}`,
+    blog.titleLetterSpacing !== undefined && `--dwh-blog-title-letter-spacing:${blog.titleLetterSpacing}em`,
+    blog.introductionLetterSpacing !== undefined && `--dwh-blog-introduction-letter-spacing:${blog.introductionLetterSpacing}em`,
     isBlogTextColor(blog.titleColor) && `--dwh-blog-title-color:${blog.titleColor}`,
     isBlogTextColor(blog.introductionColor) && `--dwh-blog-introduction-color:${blog.introductionColor}`,
   ].filter(Boolean).join(';');

@@ -36,6 +36,7 @@ export const blogHeaderFontFamilies = {
 } as const;
 export type BlogHeaderFontFamily = keyof typeof blogHeaderFontFamilies;
 export const blogHeaderLineHeights = Array.from({ length: 11 }, (_, index) => (index + 10) / 10);
+export const blogHeaderLetterSpacings = Array.from({ length: 16 }, (_, index) => (index - 5) / 100);
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -57,6 +58,8 @@ export type Blog = {
   introductionFontFamily?: BlogHeaderFontFamily;
   titleLineHeight?: number;
   introductionLineHeight?: number;
+  titleLetterSpacing?: number;
+  introductionLetterSpacing?: number;
   titleColor?: string;
   introductionColor?: string;
   postOrder?: 'manual';
@@ -148,6 +151,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.introductionFontFamily === undefined || isBlogHeaderFontFamily(value.introductionFontFamily)) &&
     (value.titleLineHeight === undefined || blogHeaderLineHeights.some((height) => height === value.titleLineHeight)) &&
     (value.introductionLineHeight === undefined || blogHeaderLineHeights.some((height) => height === value.introductionLineHeight)) &&
+    (value.titleLetterSpacing === undefined || blogHeaderLetterSpacings.some((spacing) => spacing === value.titleLetterSpacing)) &&
+    (value.introductionLetterSpacing === undefined || blogHeaderLetterSpacings.some((spacing) => spacing === value.introductionLetterSpacing)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
