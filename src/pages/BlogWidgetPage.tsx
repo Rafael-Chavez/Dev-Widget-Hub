@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { DragEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
@@ -88,9 +89,10 @@ function BlogImageField({ label, value, onChange, trackUpload }: {
   );
 }
 
-function BlockEditor({ block, index, count, onChange, onMove, onRemove, trackUpload }: {
+function BlockEditor({ block, index, count, onChange, onMove, onRemove, trackUpload, onDragStart, onDragEnd }: {
   block: BlogBlock; index: number; count: number; onChange: (update: Partial<BlogBlock>) => void;
   onMove: (direction: number) => void; onRemove: () => void; trackUpload: TrackUpload;
+  onDragStart: (event: DragEvent<HTMLSpanElement>) => void; onDragEnd: () => void;
 }) {
   const label = blockTypes[block.type];
   const urlBlock = block.type === 'image' || block.type === 'link';
@@ -98,6 +100,8 @@ function BlockEditor({ block, index, count, onChange, onMove, onRemove, trackUpl
     <fieldset className="blog-block">
       <legend>{label}</legend>
       <div className="blog-actions blog-block-tools">
+        {count > 1 && <span className="blog-block-grip" draggable aria-hidden="true" title={`Drag to reorder block ${index + 1}`}
+          onDragStart={onDragStart} onDragEnd={onDragEnd}>&#10303;</span>}
         <button type="button" className="blog-button" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move block ${index + 1} up`}>Up</button>
         <button type="button" className="blog-button" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move block ${index + 1} down`}>Down</button>
         <button type="button" className="blog-button" onClick={onRemove} aria-label={`Remove block ${index + 1}`}>Remove</button>
@@ -119,6 +123,66 @@ function BlockEditor({ block, index, count, onChange, onMove, onRemove, trackUpl
       )}
       {block.type === 'link' && block.url.trim() && !blogHttpUrl(block.url) && <p className="blog-hint">Enter a full HTTP or HTTPS URL.</p>}
     </fieldset>
+  );
+}
+
+function ArticleBlocks({ blocks, onUpdate, onRemove, onReorder, trackUpload }: {
+  blocks: BlogBlock[];
+  onUpdate: (id: string, update: Partial<BlogBlock>) => void;
+  onRemove: (id: string) => void;
+  onReorder: (sourceId: string, targetId: string) => void;
+  trackUpload: TrackUpload;
+}) {
+  const [drag, setDrag] = useState<{ sourceId: string; targetId?: string } | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+  const sourceIndex = blocks.findIndex(({ id }) => id === drag?.sourceId);
+
+  function move(from: number, to: number) {
+    if (from < 0 || to < 0 || to >= blocks.length || from === to) return;
+    const source = blocks[from];
+    onReorder(source.id, blocks[to].id);
+    setAnnouncement(`${blockTypes[source.type]} block moved to position ${to + 1} of ${blocks.length}.`);
+  }
+
+  return (
+    <>
+      <div className="blog-section-header"><h2>Article blocks</h2></div>
+      {blocks.length > 1 && <p className="blog-hint">Drag a block by its handle, or use Up and Down to reorder it.</p>}
+      {blocks.map((block, index) => (
+        <div className="blog-block-row" key={block.id}
+          data-drop-edge={drag?.targetId === block.id ? (sourceIndex < index ? 'after' : 'before') : undefined}
+          onDragOver={(event) => {
+            if (!drag || sourceIndex < 0 || drag.sourceId === block.id) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            if (drag.targetId !== block.id) setDrag({ ...drag, targetId: block.id });
+          }}
+          onDragLeave={(event) => {
+            if (drag?.targetId === block.id && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+              setDrag({ sourceId: drag.sourceId });
+            }
+          }}
+          onDrop={(event) => {
+            if (!drag || sourceIndex < 0 || drag.sourceId === block.id) return;
+            event.preventDefault();
+            move(sourceIndex, index);
+            setDrag(null);
+          }}>
+          <BlockEditor block={block} index={index} count={blocks.length}
+            onChange={(update) => onUpdate(block.id, update)}
+            onMove={(direction) => move(index, index + direction)}
+            onRemove={() => onRemove(block.id)}
+            onDragStart={(event) => {
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('application/x-decostudio-blog-block', block.id);
+              setDrag({ sourceId: block.id });
+            }}
+            onDragEnd={() => setDrag(null)}
+            trackUpload={trackUpload} />
+        </div>
+      ))}
+      <p className="sr-only" role="status">{announcement}</p>
+    </>
   );
 }
 
@@ -263,11 +327,16 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
     setPostError('');
   }
 
-  function moveBlock(item: BlogPost, index: number, direction: number) {
-    const blocks = [...item.blocks];
-    const [block] = blocks.splice(index, 1);
-    blocks.splice(index + direction, 0, block);
-    updatePost({ blocks });
+  function moveBlock(sourceId: string, targetId: string) {
+    updatePost((current) => {
+      const from = current.blocks.findIndex(({ id }) => id === sourceId);
+      const to = current.blocks.findIndex(({ id }) => id === targetId);
+      if (from < 0 || to < 0 || from === to) return {};
+      const blocks = [...current.blocks];
+      const [block] = blocks.splice(from, 1);
+      blocks.splice(to, 0, block);
+      return { blocks };
+    });
   }
 
   async function copyCode() {
@@ -355,16 +424,11 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                       onChange={(e) => setBlog({ ...blog, featuredId: e.target.checked ? post.id : '' })} />
                     Feature this post
                   </label>
-                  <div className="blog-section-header"><h2>Article blocks</h2></div>
-                  {post.blocks.map((block, index) => (
-                    <BlockEditor key={block.id} block={block} index={index} count={post.blocks.length}
-                      onChange={(update) => updatePost((current) => ({
-                        blocks: current.blocks.map((item) => item.id === block.id ? { ...item, ...update } : item),
-                      }))}
-                      onMove={(direction) => moveBlock(post, index, direction)}
-                      onRemove={() => updatePost({ blocks: post.blocks.filter((item) => item.id !== block.id) })}
-                      trackUpload={trackUpload} />
-                  ))}
+                  <ArticleBlocks key={'blocks:' + post.id} blocks={post.blocks} onReorder={moveBlock} trackUpload={trackUpload}
+                    onUpdate={(id, update) => updatePost((current) => ({
+                      blocks: current.blocks.map((item) => item.id === id ? { ...item, ...update } : item),
+                    }))}
+                    onRemove={(id) => updatePost((current) => ({ blocks: current.blocks.filter((item) => item.id !== id) }))} />
                   <div className="blog-actions">
                     <select aria-label="Block type" value={nextBlock} onChange={(e) => setNextBlock(e.target.value as BlockType)}>
                       {Object.entries(blockTypes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
