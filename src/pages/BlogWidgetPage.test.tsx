@@ -12,6 +12,40 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('hides the Featured badge while keeping the featured layout and restores the setting from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const badge = () => screen.getByRole('checkbox', { name: 'Show Featured badge on cards' });
+  expect(badge()).toBeChecked();
+  expect(code()).toMatch(/class="dwh-blog-kicker">Featured/);
+  fireEvent.click(badge());
+
+  function checkFeaturedCard(categoryLabel: string | undefined) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const featured = html.querySelector('[data-post].is-featured');
+      expect(featured?.querySelector('h3')?.textContent).toBe('A quieter way to spend a weekend');
+      expect(featured?.querySelector('.dwh-blog-kicker')?.textContent).toBe(categoryLabel);
+    }
+  }
+  checkFeaturedCard('Journal');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show category labels on cards' }));
+  checkFeaturedCard(undefined);
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0].showFeaturedBadge).toBe(false);
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(badge()).not.toBeChecked();
+  checkFeaturedCard(undefined);
+});
+
 test('hides card category labels while keeping filters and restores the setting from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
