@@ -17,6 +17,13 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
     status.textContent = '';
     shareCode.hidden = true;
     article.replaceChildren(content.content.cloneNode(true));
+    const cover = card.querySelector('.dwh-blog-media');
+    if (cover) {
+      const image = cover.cloneNode() as HTMLImageElement;
+      image.removeAttribute('class');
+      image.loading = 'eager';
+      article.querySelector('[data-article-cover]')?.replaceWith(image);
+    }
     const heading = article.querySelector<HTMLElement>('h2')!;
     dialog.setAttribute('aria-label', heading.textContent || 'Article');
     if (!dialog.open) dialog.showModal();
