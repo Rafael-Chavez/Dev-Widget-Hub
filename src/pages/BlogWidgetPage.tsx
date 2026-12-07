@@ -15,6 +15,20 @@ const postName = (post: BlogPost) => post.title.trim() || 'Untitled post';
 
 type TrackUpload = (change: number) => void;
 
+function BlogTextColor({ label, color, defaultColor, onChange }: {
+  label: string; color?: string; defaultColor: string; onChange: (color: string | undefined) => void;
+}) {
+  return (
+    <div className="blog-color-field">
+      <label>{label}
+        <input type="color" value={color ?? defaultColor} onChange={(event) => onChange(event.target.value)} />
+      </label>
+      <button type="button" className="blog-button" disabled={color === undefined}
+        aria-label={'Template default for ' + label.toLowerCase()} onClick={() => onChange(undefined)}>Template default</button>
+    </div>
+  );
+}
+
 function BlogImageField({ label, value, onChange, trackUpload }: {
   label: string; value: string; onChange: (source: string) => void; trackUpload: TrackUpload;
 }) {
@@ -510,6 +524,8 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {blogTitleFontSizes.map((size) => <option key={size} value={size}>{size} px</option>)}
                 </select>
               </label>
+              <BlogTextColor label="Title text color" color={blog.titleColor} defaultColor={blogTemplates[blog.template].ink}
+                onChange={(titleColor) => setBlog({ ...blog, titleColor })} />
               <label>Blog introduction<textarea rows={2} value={blog.description} onChange={(e) => setBlog({ ...blog, description: e.target.value })} /></label>
               <label className="blog-toggle">
                 <input type="checkbox" checked={blog.showIntroduction ?? true}
@@ -524,6 +540,8 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {blogIntroductionFontSizes.map((size) => <option key={size} value={size}>{size} px</option>)}
                 </select>
               </label>
+              <BlogTextColor label="Introduction text color" color={blog.introductionColor} defaultColor={blogTemplates[blog.template].muted}
+                onChange={(introductionColor) => setBlog({ ...blog, introductionColor })} />
               <label>
                 Header alignment
                 <select value={blog.headerAlignment ?? 'left'}

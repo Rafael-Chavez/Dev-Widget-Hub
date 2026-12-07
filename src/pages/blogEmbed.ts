@@ -1,5 +1,5 @@
 import type { Blog, BlogBlock, BlogPost } from './blogDrafts';
-import { defaultBlogPageSize, orderedBlogPosts } from './blogDrafts';
+import { defaultBlogPageSize, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
 import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
 import { isBlogImageUpload } from './blogImages';
@@ -76,6 +76,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   const headerStyles = [
     blog.titleFontSize && `--dwh-blog-title-size:${blog.titleFontSize}px`,
     blog.introductionFontSize && `--dwh-blog-introduction-size:${blog.introductionFontSize}px`,
+    isBlogTextColor(blog.titleColor) && `--dwh-blog-title-color:${blog.titleColor}`,
+    isBlogTextColor(blog.introductionColor) && `--dwh-blog-introduction-color:${blog.introductionColor}`,
   ].filter(Boolean).join(';');
   const posts = orderedBlogPosts(blog).filter((post) => post.published || (preview && includeDrafts));
   const featured = posts.find((post) => post.id === blog.featuredId);

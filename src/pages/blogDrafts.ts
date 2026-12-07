@@ -1,10 +1,10 @@
 import { createImageDraftStore, imageDraftNameLimit } from './imageDraftStore';
 
 export const blogTemplates = {
-  field: { name: 'Field Notes', description: 'Featured story and list' },
-  studio: { name: 'Studio Journal', description: 'Photo-first grid' },
-  night: { name: 'Night Edition', description: 'Dark image-overlay cards' },
-  brief: { name: 'Business Brief', description: 'Clean, date-led grid' },
+  field: { name: 'Field Notes', description: 'Featured story and list', ink: '#14251e', muted: '#465b50' },
+  studio: { name: 'Studio Journal', description: 'Photo-first grid', ink: '#30243e', muted: '#605268' },
+  night: { name: 'Night Edition', description: 'Dark image-overlay cards', ink: '#f4f5ff', muted: '#bac5dc' },
+  brief: { name: 'Business Brief', description: 'Clean, date-led grid', ink: '#182841', muted: '#455771' },
 } as const;
 
 export const blockTypes = {
@@ -33,6 +33,8 @@ export type Blog = {
   headerAlignment?: BlogHeaderAlignment;
   titleFontSize?: number;
   introductionFontSize?: number;
+  titleColor?: string;
+  introductionColor?: string;
   postOrder?: 'manual';
   showSearch?: boolean;
   showSort?: boolean;
@@ -100,6 +102,10 @@ function isPost(value: unknown) {
     Array.isArray(value.blocks) && value.blocks.every(isBlock);
 }
 
+export function isBlogTextColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
+}
+
 export function isBlog(value: unknown): value is Blog {
   return isRecord(value) && isId(value.id) && hasStrings(value, ['title', 'description', 'featuredId']) &&
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
@@ -108,6 +114,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.headerAlignment === undefined || blogHeaderAlignments.some((alignment) => alignment === value.headerAlignment)) &&
     (value.titleFontSize === undefined || blogTitleFontSizes.some((size) => size === value.titleFontSize)) &&
     (value.introductionFontSize === undefined || blogIntroductionFontSizes.some((size) => size === value.introductionFontSize)) &&
+    (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
+    (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
     (value.showSort === undefined || typeof value.showSort === 'boolean') &&
