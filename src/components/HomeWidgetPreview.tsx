@@ -1,6 +1,12 @@
 import React from 'react';
 
 const previews = {
+  'blog-widget': (
+    <div className="grid w-4/5 max-w-60 grid-cols-3 gap-1.5 rounded-lg bg-blue-50 p-2">
+      <strong className="col-span-3 rounded bg-blue-900 px-2 py-2 text-xs text-white">The Weekend Edit</strong>
+      {['Journal', 'Guides', 'Stories'].map((label) => <span key={label} className="rounded bg-white px-1 py-1.5 text-center text-[9px] font-semibold text-blue-950">{label}</span>)}
+    </div>
+  ),
   'logo-ticker': (
     <div className="deco-mini-logos">
       <b>Northstar</b><b>Layers</b><b>Orbit.</b>
@@ -109,6 +115,10 @@ export const widgetCollections = {
 } as const;
 
 export const homeWidgets = [
+  {
+    id: 'blog-widget', route: '/blog-widget', category: 'website', collection: 'content', available: true,
+    title: 'Blog', description: 'Write articles, organize them by category, and embed a responsive blog on your site.',
+  },
   {
     id: 'countdown-timer', route: '/countdown-timer', category: 'website', collection: 'promotion', available: true,
     title: 'Countdown Timer +', description: 'Count down to a launch, event, or limited-time offer.',

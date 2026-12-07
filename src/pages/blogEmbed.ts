@@ -1,0 +1,112 @@
+import type { Blog, BlogBlock, BlogPost } from './blogDrafts';
+import { blogEmbedStyles } from './blogEmbedStyles';
+import { initBlogReader } from './blogReader';
+
+function escapeHtml(value: string) {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+export function blogHttpUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+    if ((url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password) return url.href;
+  } catch {
+    // A block with an incomplete URL can still be edited.
+  }
+  return '';
+}
+
+function photo(url: string, alt: string, cssClass = '') {
+  const src = blogHttpUrl(url);
+  return src ? `<img class="${cssClass}" src="${escapeHtml(src)}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async" referrerpolicy="no-referrer">` : '';
+}
+
+function articleBlock({ type, text, url }: BlogBlock) {
+  const body = escapeHtml(text.trim());
+  switch (type) {
+    case 'image': return photo(url, text);
+    case 'link': {
+      const href = blogHttpUrl(url);
+      return href && body ? `<p><a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${body}</a></p>` : '';
+    }
+    case 'heading': return body ? `<h3>${body}</h3>` : '';
+    case 'quote': return body ? `<blockquote>${body}</blockquote>` : '';
+    case 'list': {
+      const items = body.split('\n').map((line) => line.trim()).filter(Boolean);
+      return items.length ? '<ul>' + items.map((item) => `<li>${item}</li>`).join('') + '</ul>' : '';
+    }
+    default: return body ? `<p>${body.replace(/\n/g, '<br>')}</p>` : '';
+  }
+}
+
+function postMetadata(post: BlogPost) {
+  const date = new Date(post.date + 'T00:00:00Z');
+  const dateText = !Number.isNaN(date.valueOf()) && /^\d{4}-\d{2}-\d{2}$/.test(post.date)
+    ? `<time datetime="${escapeHtml(post.date)}">${date.toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'medium' })}</time>` : '';
+  const author = post.author.trim() ? '<span>' + escapeHtml(post.author.trim()) + '</span>' : '';
+  return dateText || author ? '<div class="dwh-blog-meta">' + dateText + author + '</div>' : '';
+}
+
+export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false } = {}) {
+  const title = escapeHtml(blog.title.trim() || 'Blog');
+  const visiblePosts = blog.posts.filter((post) => post.published || (preview && includeDrafts));
+  const featured = visiblePosts.find((post) => post.id === blog.featuredId);
+  const rest = visiblePosts.filter((post) => post !== featured).sort((first, second) => second.date.localeCompare(first.date));
+  const posts = featured ? [featured, ...rest] : rest;
+  const usedCategories = new Set(posts.map(({ categoryId }) => categoryId));
+  const categories = blog.categories.filter(({ id, name }) => name.trim() && usedCategories.has(id));
+  const filters = categories.length ? `<div class="dwh-blog-filters" role="group" aria-label="Filter articles">
+    <button type="button" data-category-filter="" aria-pressed="true">All posts</button>
+    ${categories.map(({ id, name }) => `<button type="button" aria-pressed="false" data-category-filter="${escapeHtml(id)}">${escapeHtml(name.trim())}</button>`).join('')}
+  </div>` : '';
+  const cards = posts.map((post) => {
+    const id = escapeHtml('blog-' + blog.id + '-' + post.id);
+    const name = escapeHtml(post.title.trim() || 'Untitled post');
+    const category = escapeHtml(categories.find(({ id: categoryId }) => categoryId === post.categoryId)?.name.trim() ?? '');
+    const headingLabel = [post === featured ? 'Featured' : '', category, !post.published ? 'Draft' : ''].filter(Boolean).join(' · ');
+    const image = photo(post.cover, post.alt, 'dwh-blog-media');
+    const meta = postMetadata(post);
+    return `<article class="dwh-blog-post${post === featured ? ' is-featured' : ''}" id="${id}" data-post data-category="${escapeHtml(post.categoryId)}">
+      <a class="dwh-blog-card${image ? ' has-photo' : ''}" href="#${id}">
+        ${image}
+        <div class="dwh-blog-copy">
+          ${headingLabel ? `<span class="dwh-blog-kicker">${headingLabel}</span>` : ''}
+          <h3>${name}</h3>
+          ${post.excerpt.trim() ? `<p>${escapeHtml(post.excerpt.trim())}</p>` : ''}
+          ${meta}
+        </div>
+      </a>
+      <template>
+        <h2 tabindex="-1">${name}</h2>
+        ${meta}
+        ${photo(post.cover, post.alt)}
+        ${post.blocks.map(articleBlock).join('')}
+      </template>
+    </article>`;
+  }).join('\n');
+
+  return `<!-- Dev Widget Hub Blog -->
+<style>${blogEmbedStyles}</style>
+<section class="dwh-blog" data-theme="${escapeHtml(blog.template)}" aria-label="${title}" tabindex="-1">
+  <header class="dwh-blog-header"><h2>${title}</h2>${blog.description.trim() ? `<p>${escapeHtml(blog.description.trim())}</p>` : ''}</header>
+  ${filters}
+  <div class="dwh-blog-grid">${cards}</div>
+  <p data-empty${posts.length ? ' hidden' : ''}>No articles to display.</p>
+  <dialog>
+    <div class="dwh-blog-reader-tools">
+      <form method="dialog"><button type="submit">Back to posts</button></form>
+      <button type="button" data-share${preview ? ' hidden' : ''}>Copy article link</button>
+      <span role="status"></span>
+      <input readonly hidden data-share-url aria-label="Article link">
+    </div>
+    <article class="dwh-blog-article" data-article-body></article>
+  </dialog>
+</section>
+<script>(${initBlogReader.toString()})(document.currentScript.previousElementSibling, ${preview});</script>`;
+}
+
+export function blogPreviewDocument(blog: Blog, includeDrafts: boolean) {
+  return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<style>body{margin:0}</style></head><body>' + blogEmbed(blog, { preview: true, includeDrafts }) + '</body></html>';
+}
