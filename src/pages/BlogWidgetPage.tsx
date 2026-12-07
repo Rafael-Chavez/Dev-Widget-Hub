@@ -539,6 +539,11 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                 Show category labels on cards
               </label>
               <label className="blog-toggle">
+                <input type="checkbox" checked={blog.showCategoryFilters ?? true}
+                  onChange={(e) => setBlog({ ...blog, showCategoryFilters: e.target.checked })} />
+                Show category filters
+              </label>
+              <label className="blog-toggle">
                 <input type="checkbox" checked={blog.showFeaturedBadge ?? true}
                   onChange={(e) => setBlog({ ...blog, showFeaturedBadge: e.target.checked })} />
                 Show Featured badge on cards
