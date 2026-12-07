@@ -9,10 +9,14 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
   const filters = root.querySelectorAll<HTMLButtonElement>('[data-category-filter]');
   const search = root.querySelector<HTMLInputElement>('[data-post-search]');
   const searchStatus = root.querySelector<HTMLElement>('[data-search-status]');
+  const loadMore = root.querySelector<HTMLButtonElement>('[data-load-more]');
+  const paginationStatus = root.querySelector<HTMLElement>('[data-pagination-status]');
   const empty = root.querySelector<HTMLElement>('[data-empty]')!;
   let activeCard: HTMLElement | undefined;
   let category = '';
   let terms: string[] = [];
+  const pageSize = loadMore ? Number(loadMore.dataset.loadMore) : Infinity;
+  let visibleLimit = pageSize;
 
   const normalize = (text: string) => text.normalize('NFKC').toLowerCase();
   const searchIndex = search ? cards.map((card) => {
@@ -72,30 +76,53 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
   }
 
   function updateResults() {
-    let shown = 0;
+    let matches = 0;
+    let firstRevealed: HTMLElement | undefined;
     cards.forEach((card, index) => {
-      card.hidden = Boolean(category && category !== card.dataset.category) ||
-        !terms.every((term) => searchIndex[index].includes(term));
-      if (!card.hidden) shown++;
+      const matchesFilters = (!category || category === card.dataset.category) &&
+        terms.every((term) => searchIndex[index].includes(term));
+      if (matchesFilters) matches++;
+      const visible = matchesFilters && matches <= visibleLimit;
+      if (visible && card.hidden && !firstRevealed) firstRevealed = card;
+      card.hidden = !visible;
     });
-    empty.hidden = shown > 0 || terms.length > 0;
+    empty.hidden = matches > 0 || terms.length > 0;
     if (searchStatus) {
       let message = '';
-      if (terms.length) message = shown ? shown + (shown === 1 ? ' matching post.' : ' matching posts.') : 'No posts match your search.';
-      searchStatus.textContent = message;
+      if (terms.length) message = matches ? matches + (matches === 1 ? ' matching post.' : ' matching posts.') : 'No posts match your search.';
+      if (searchStatus.textContent !== message) searchStatus.textContent = message;
     }
+    if (loadMore && paginationStatus) {
+      const visible = Math.min(matches, visibleLimit);
+      loadMore.hidden = visible >= matches;
+      paginationStatus.textContent = matches > pageSize ? 'Showing ' + visible + ' of ' + matches + ' posts.' : '';
+    }
+    return firstRevealed;
   }
 
   filters.forEach((button) => button.addEventListener('click', () => {
-    selectCategory(button.dataset.categoryFilter || '');
+    const next = button.dataset.categoryFilter || '';
+    if (next === category) return;
+    selectCategory(next);
+    visibleLimit = pageSize;
     updateResults();
   }));
   if (search) {
     search.addEventListener('input', () => {
       const next = normalize(search.value).match(/\S+/g) ?? [];
+      if (next.join(' ') === terms.join(' ')) return;
       if (!terms.length && next.length) selectCategory('');
       terms = next;
+      visibleLimit = pageSize;
       updateResults();
+    });
+  }
+
+  if (loadMore) {
+    updateResults();
+    loadMore.addEventListener('click', () => {
+      visibleLimit += pageSize;
+      updateResults()?.querySelector('a')?.focus();
     });
   }
 

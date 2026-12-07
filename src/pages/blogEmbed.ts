@@ -1,5 +1,5 @@
 import type { Blog, BlogBlock, BlogPost } from './blogDrafts';
-import { orderedBlogPosts } from './blogDrafts';
+import { defaultBlogPageSize, orderedBlogPosts } from './blogDrafts';
 import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
 import { isBlogImageUpload } from './blogImages';
@@ -97,6 +97,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   ${filters}
   <div class="dwh-blog-grid">${cards}</div>
   <p data-empty${posts.length ? ' hidden' : ''}>No articles to display.</p>
+  ${blog.showLoadMore ? '<div class="dwh-blog-pagination"><p data-pagination-status role="status"></p>' +
+    '<button type="button" data-load-more="' + (blog.postsPerPage ?? defaultBlogPageSize) + '" hidden>Load more</button></div>' : ''}
   <dialog>
     <div class="dwh-blog-reader-tools">
       <form method="dialog"><button type="submit">Back to posts</button></form>

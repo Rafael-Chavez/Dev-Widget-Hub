@@ -12,6 +12,8 @@ export const blockTypes = {
 } as const;
 
 export type BlogTemplate = keyof typeof blogTemplates;
+export const defaultBlogPageSize = 6;
+export const maxBlogPageSize = 24;
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -24,6 +26,8 @@ export type Blog = {
   featuredId: string; categories: BlogCategory[]; posts: BlogPost[];
   postOrder?: 'manual';
   showSearch?: boolean;
+  showLoadMore?: boolean;
+  postsPerPage?: number;
 };
 
 export function orderedBlogPosts(blog: Blog) {
@@ -83,6 +87,9 @@ export function isBlog(value: unknown): value is Blog {
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
+    (value.showLoadMore === undefined || typeof value.showLoadMore === 'boolean') &&
+    (value.postsPerPage === undefined || (typeof value.postsPerPage === 'number' &&
+      Number.isInteger(value.postsPerPage) && value.postsPerPage >= 1 && value.postsPerPage <= maxBlogPageSize)) &&
     Array.isArray(value.categories) && value.categories.every((category) =>
       isRecord(category) && isId(category.id) && typeof category.name === 'string') &&
     Array.isArray(value.posts) && value.posts.every(isPost);
