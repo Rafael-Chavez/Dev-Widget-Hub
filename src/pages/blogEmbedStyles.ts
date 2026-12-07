@@ -13,14 +13,16 @@ export const blogEmbedStyles = `
 .dwh-blog .dwh-blog-header p { margin-top:.65rem; color:var(--muted); max-width:58ch; }
 .dwh-blog .dwh-blog-search { margin:0 0 14px; max-width:32rem; }
 .dwh-blog .dwh-blog-search label { display:grid; gap:5px; font-weight:650; font-size:.875rem; }
-.dwh-blog .dwh-blog-search input { width:100%; min-width:0; padding:9px 12px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--card); font:inherit; font-weight:400; }
+.dwh-blog .dwh-blog-search input,.dwh-blog .dwh-blog-sort select { width:100%; min-width:0; padding:9px 12px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--card); font:inherit; font-weight:400; }
+.dwh-blog .dwh-blog-sort { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 14px; font-size:.875rem; font-weight:650; }
+.dwh-blog .dwh-blog-sort select { width:auto; max-width:100%; }
 .dwh-blog .dwh-blog-search input::placeholder { color:var(--muted); }
 .dwh-blog [data-search-status]:not(:empty) { margin-top:5px; color:var(--muted); font-size:.85rem; }
 .dwh-blog .dwh-blog-filters { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px; }
 .dwh-blog button { color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:7px; padding:7px 12px; font:600 .875rem/1.4 system-ui,sans-serif; cursor:pointer; }
 .dwh-blog .dwh-blog-filters button { border-radius:999px; }
 .dwh-blog button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink); }
-.dwh-blog :is(button,a,input):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
+.dwh-blog :is(button,a,input,select):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .dwh-blog .dwh-blog-grid { display:grid; align-items:stretch; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
 .dwh-blog .dwh-blog-pagination { display:grid; justify-items:center; gap:8px; }
 .dwh-blog [data-pagination-status]:not(:empty) { margin-top:16px; color:var(--muted); font-size:.85rem; }

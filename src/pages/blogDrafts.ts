@@ -26,6 +26,7 @@ export type Blog = {
   featuredId: string; categories: BlogCategory[]; posts: BlogPost[];
   postOrder?: 'manual';
   showSearch?: boolean;
+  showSort?: boolean;
   showLoadMore?: boolean;
   postsPerPage?: number;
 };
@@ -87,6 +88,7 @@ export function isBlog(value: unknown): value is Blog {
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
+    (value.showSort === undefined || typeof value.showSort === 'boolean') &&
     (value.showLoadMore === undefined || typeof value.showLoadMore === 'boolean') &&
     (value.postsPerPage === undefined || (typeof value.postsPerPage === 'number' &&
       Number.isInteger(value.postsPerPage) && value.postsPerPage >= 1 && value.postsPerPage <= maxBlogPageSize)) &&

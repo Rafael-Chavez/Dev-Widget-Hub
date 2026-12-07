@@ -504,6 +504,11 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                 Show search bar
               </label>
               <label className="blog-toggle">
+                <input type="checkbox" checked={blog.showSort ?? false}
+                  onChange={(e) => setBlog({ ...blog, showSort: e.target.checked })} />
+                Show sort menu
+              </label>
+              <label className="blog-toggle">
                 <input type="checkbox" checked={blog.showLoadMore ?? false}
                   onChange={(e) => setBlog({ ...blog, showLoadMore: e.target.checked })} />
                 Show Load more button

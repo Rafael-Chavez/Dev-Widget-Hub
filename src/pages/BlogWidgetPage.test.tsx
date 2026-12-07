@@ -12,6 +12,59 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sorts matching posts before pagination and restores the sort menu from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  expect(code()).not.toContain('<select data-post-sort');
+  click('Move post 3 up');
+  click('Design');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show sort menu' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show search bar' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Load more button' }));
+  edit('Posts per page', '1');
+
+  const newest = 'A quieter way to spend a weekend';
+  const middle = 'The case for an afternoon at the library';
+  const oldest = 'What to pack for a day outside';
+  for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+    const html = document.createElement('div');
+    html.innerHTML = markup;
+    const root = html.querySelector<HTMLElement>('.dwh-blog')!;
+    initBlogReader(root, true);
+    const sort = root.querySelector<HTMLSelectElement>('[data-post-sort]')!;
+    const more = root.querySelector<HTMLButtonElement>('[data-load-more]')!;
+    const search = root.querySelector<HTMLInputElement>('[data-post-search]')!;
+    const visible = () => Array.from(root.querySelectorAll('[data-post]:not([hidden]) h3'), (title) => title.textContent);
+    expect(sort).toHaveValue('default');
+    fireEvent.click(more);
+    expect(visible()).toEqual([newest, oldest]);
+    fireEvent.change(sort, { target: { value: 'newest' } });
+    expect(visible()).toEqual([newest]);
+    fireEvent.click(more);
+    expect(visible()).toEqual([newest, middle]);
+    fireEvent.change(sort, { target: { value: 'oldest' } });
+    expect(visible()).toEqual([oldest]);
+    fireEvent.input(search, { target: { value: 'Alex Morgan' } });
+    fireEvent.click(more);
+    expect(visible()).toEqual([oldest, middle]);
+    fireEvent.click(Array.from(root.querySelectorAll('button')).find((button) => button.textContent === 'Journal')!);
+    expect(visible()).toEqual([middle]);
+    fireEvent.change(sort, { target: { value: 'default' } });
+    expect(visible()).toEqual([newest]);
+    expect(root.querySelector('[data-search-status]')).toHaveTextContent('2 matching posts.');
+  }
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0].showSort).toBe(true);
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(screen.getByRole('checkbox', { name: 'Show sort menu' })).toBeChecked();
+});
+
 test('paginates matching posts and restores the page size from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   expect(code()).not.toContain('<button type="button" data-load-more=');

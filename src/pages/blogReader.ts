@@ -5,10 +5,13 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
   const share = dialog.querySelector<HTMLButtonElement>('[data-share]')!;
   const shareCode = dialog.querySelector<HTMLInputElement>('[data-share-url]')!;
   const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
-  const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-post]'));
+  const grid = root.querySelector<HTMLElement>('.dwh-blog-grid')!;
+  const cards = Array.from(grid.querySelectorAll<HTMLElement>('[data-post]'));
+  let orderedCards = cards;
   const filters = root.querySelectorAll<HTMLButtonElement>('[data-category-filter]');
   const search = root.querySelector<HTMLInputElement>('[data-post-search]');
   const searchStatus = root.querySelector<HTMLElement>('[data-search-status]');
+  const sort = root.querySelector<HTMLSelectElement>('[data-post-sort]');
   const loadMore = root.querySelector<HTMLButtonElement>('[data-load-more]');
   const paginationStatus = root.querySelector<HTMLElement>('[data-pagination-status]');
   const empty = root.querySelector<HTMLElement>('[data-empty]')!;
@@ -19,12 +22,12 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
   let visibleLimit = pageSize;
 
   const normalize = (text: string) => text.normalize('NFKC').toLowerCase();
-  const searchIndex = search ? cards.map((card) => {
+  const searchIndex = new Map(search ? cards.map((card) => {
     const content = card.querySelector<HTMLTemplateElement>('template')!.content;
     const articleText = Array.from(content.querySelectorAll('p, h3, li, blockquote, img'), (node) =>
       node.getAttribute('alt') ?? node.textContent ?? '');
-    return normalize([card.querySelector('.dwh-blog-copy')?.textContent, ...articleText].join(' '));
-  }) : [];
+    return [card, normalize([card.querySelector('.dwh-blog-copy')?.textContent, ...articleText].join(' '))] as const;
+  }) : []);
 
   function open(card: HTMLElement) {
     if (activeCard === card && dialog.open) return;
@@ -78,9 +81,9 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
   function updateResults() {
     let matches = 0;
     let firstRevealed: HTMLElement | undefined;
-    cards.forEach((card, index) => {
+    orderedCards.forEach((card) => {
       const matchesFilters = (!category || category === card.dataset.category) &&
-        terms.every((term) => searchIndex[index].includes(term));
+        terms.every((term) => searchIndex.get(card)?.includes(term));
       if (matchesFilters) matches++;
       const visible = matchesFilters && matches <= visibleLimit;
       if (visible && card.hidden && !firstRevealed) firstRevealed = card;
@@ -113,6 +116,24 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
       if (next.join(' ') === terms.join(' ')) return;
       if (!terms.length && next.length) selectCategory('');
       terms = next;
+      visibleLimit = pageSize;
+      updateResults();
+    });
+  }
+
+  if (sort) {
+    const datedCards = cards.map((card) => ({ card, date: card.querySelector('time')?.dateTime || '' }));
+    sort.addEventListener('change', () => {
+      if (sort.value === 'default') {
+        orderedCards = cards;
+      } else {
+        const direction = sort.value === 'oldest' ? 1 : -1;
+        orderedCards = [...datedCards].sort((first, second) => {
+          if (!first.date || !second.date) return Number(!first.date) - Number(!second.date);
+          return direction * first.date.localeCompare(second.date);
+        }).map(({ card }) => card);
+      }
+      orderedCards.forEach((card) => grid.append(card));
       visibleLimit = pageSize;
       updateResults();
     });
