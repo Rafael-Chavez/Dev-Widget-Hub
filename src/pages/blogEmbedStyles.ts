@@ -11,6 +11,11 @@ export const blogEmbedStyles = `
 .dwh-blog .dwh-blog-header { padding:4px 0 20px; border-bottom:1px solid var(--line); margin-bottom:18px; }
 .dwh-blog .dwh-blog-header h2 { font:700 clamp(2rem,6cqi,4.5rem)/1.02 var(--headline); letter-spacing:-.045em; }
 .dwh-blog .dwh-blog-header p { margin-top:.65rem; color:var(--muted); max-width:58ch; }
+.dwh-blog .dwh-blog-search { margin:0 0 14px; max-width:32rem; }
+.dwh-blog .dwh-blog-search label { display:grid; gap:5px; font-weight:650; font-size:.875rem; }
+.dwh-blog .dwh-blog-search input { width:100%; min-width:0; padding:9px 12px; border:1px solid var(--line); border-radius:8px; color:var(--ink); background:var(--card); font:inherit; font-weight:400; }
+.dwh-blog .dwh-blog-search input::placeholder { color:var(--muted); }
+.dwh-blog [data-search-status]:not(:empty) { margin-top:5px; color:var(--muted); font-size:.85rem; }
 .dwh-blog .dwh-blog-filters { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 20px; }
 .dwh-blog button { color:var(--ink); background:var(--card); border:1px solid var(--line); border-radius:7px; padding:7px 12px; font:600 .875rem/1.4 system-ui,sans-serif; cursor:pointer; }
 .dwh-blog .dwh-blog-filters button { border-radius:999px; }

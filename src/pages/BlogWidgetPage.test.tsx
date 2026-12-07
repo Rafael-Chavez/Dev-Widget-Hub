@@ -11,6 +11,29 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('keeps the optional search bar in preview, embed, and restored backups', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  expect(code()).not.toContain('<input data-post-search');
+  click('Design');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show search bar' }));
+  expect(code()).toContain('<input data-post-search');
+  expect(screen.getByTitle('Blog live preview').getAttribute('srcdoc')).toContain('<input data-post-search');
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const backup = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(backup[0].showSearch).toBe(true);
+
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(backup);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const toggle = screen.getByRole('checkbox', { name: 'Show search bar' });
+  expect(toggle).toBeChecked();
+  fireEvent.click(toggle);
+  expect(code()).not.toContain('<input data-post-search');
+});
+
 test('keeps manual post and category order in the preview, embed, and restored draft', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   function drag(kind: 'post' | 'category', from: number, to: number) {

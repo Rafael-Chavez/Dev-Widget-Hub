@@ -496,6 +496,11 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
               <h2>Design</h2>
               <label>Blog title<input value={blog.title} onChange={(e) => setBlog({ ...blog, title: e.target.value })} /></label>
               <label>Blog introduction<textarea rows={2} value={blog.description} onChange={(e) => setBlog({ ...blog, description: e.target.value })} /></label>
+              <label className="blog-toggle">
+                <input type="checkbox" checked={blog.showSearch ?? false}
+                  onChange={(e) => setBlog({ ...blog, showSearch: e.target.checked })} />
+                Show search bar
+              </label>
               <div className="blog-templates" role="group" aria-label="Blog templates">
                 {Object.entries(blogTemplates).map(([id, template]) => (
                   <button key={id} type="button" aria-pressed={blog.template === id} aria-label={template.name}
