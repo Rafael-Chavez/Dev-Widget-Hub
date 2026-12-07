@@ -12,6 +12,49 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets header case independently without altering the text saved in a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title text transform', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction text transform', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+  edit('Blog title', 'A Mixed-Case Title');
+  edit('Blog introduction', 'An introduction with NASA in uppercase.');
+
+  function checkCase(titleCase: string, introCase: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-transform')).toBe(titleCase);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-transform')).toBe(introCase);
+      expect(header.querySelector('h2')?.textContent).toBe('A Mixed-Case Title');
+      expect(header.querySelector('p')?.textContent).toBe('An introduction with NASA in uppercase.');
+    }
+  }
+  edit('Title text transform', 'uppercase');
+  checkCase('uppercase', '');
+  edit('Introduction text transform', 'lowercase');
+  checkCase('uppercase', 'lowercase');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleTextTransform: 'uppercase', introductionTextTransform: 'lowercase' });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('uppercase');
+  expect(intro()).toHaveValue('lowercase');
+  edit('Title text transform', 'none');
+  checkCase('none', 'lowercase');
+  edit('Title text transform', '');
+  checkCase('', 'lowercase');
+});
+
 test('sets header letter spacing independently and restores explicit zero from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
