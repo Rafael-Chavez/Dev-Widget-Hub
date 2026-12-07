@@ -23,6 +23,7 @@ export type Blog = {
   id: string; title: string; description: string; template: BlogTemplate;
   featuredId: string; categories: BlogCategory[]; posts: BlogPost[];
   postOrder?: 'manual';
+  showSearch?: boolean;
 };
 
 export function orderedBlogPosts(blog: Blog) {
@@ -81,6 +82,7 @@ export function isBlog(value: unknown): value is Blog {
   return isRecord(value) && isId(value.id) && hasStrings(value, ['title', 'description', 'featuredId']) &&
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
+    (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
     Array.isArray(value.categories) && value.categories.every((category) =>
       isRecord(category) && isId(category.id) && typeof category.name === 'string') &&
     Array.isArray(value.posts) && value.posts.every(isPost);

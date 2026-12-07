@@ -7,8 +7,20 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
   const status = dialog.querySelector<HTMLElement>('[role="status"]')!;
   const cards = Array.from(root.querySelectorAll<HTMLElement>('[data-post]'));
   const filters = root.querySelectorAll<HTMLButtonElement>('[data-category-filter]');
+  const search = root.querySelector<HTMLInputElement>('[data-post-search]');
+  const searchStatus = root.querySelector<HTMLElement>('[data-search-status]');
   const empty = root.querySelector<HTMLElement>('[data-empty]')!;
   let activeCard: HTMLElement | undefined;
+  let category = '';
+  let terms: string[] = [];
+
+  const normalize = (text: string) => text.normalize('NFKC').toLowerCase();
+  const searchIndex = search ? cards.map((card) => {
+    const content = card.querySelector<HTMLTemplateElement>('template')!.content;
+    const articleText = Array.from(content.querySelectorAll('p, h3, li, blockquote, img'), (node) =>
+      node.getAttribute('alt') ?? node.textContent ?? '');
+    return normalize([card.querySelector('.dwh-blog-copy')?.textContent, ...articleText].join(' '));
+  }) : [];
 
   function open(card: HTMLElement) {
     if (activeCard === card && dialog.open) return;
@@ -54,16 +66,38 @@ export function initBlogReader(root: HTMLElement, preview: boolean) {
     });
   });
 
-  filters.forEach((button) => button.addEventListener('click', () => {
-    const category = button.dataset.categoryFilter;
-    filters.forEach((filter) => filter.setAttribute('aria-pressed', String(filter === button)));
+  function selectCategory(value: string) {
+    category = value;
+    filters.forEach((filter) => filter.setAttribute('aria-pressed', String(filter.dataset.categoryFilter === category)));
+  }
+
+  function updateResults() {
     let shown = 0;
-    cards.forEach((card) => {
-      card.hidden = Boolean(category && category !== card.dataset.category);
+    cards.forEach((card, index) => {
+      card.hidden = Boolean(category && category !== card.dataset.category) ||
+        !terms.every((term) => searchIndex[index].includes(term));
       if (!card.hidden) shown++;
     });
-    empty.hidden = shown > 0;
+    empty.hidden = shown > 0 || terms.length > 0;
+    if (searchStatus) {
+      let message = '';
+      if (terms.length) message = shown ? shown + (shown === 1 ? ' matching post.' : ' matching posts.') : 'No posts match your search.';
+      searchStatus.textContent = message;
+    }
+  }
+
+  filters.forEach((button) => button.addEventListener('click', () => {
+    selectCategory(button.dataset.categoryFilter || '');
+    updateResults();
   }));
+  if (search) {
+    search.addEventListener('input', () => {
+      const next = normalize(search.value).match(/\S+/g) ?? [];
+      if (!terms.length && next.length) selectCategory('');
+      terms = next;
+      updateResults();
+    });
+  }
 
   share.addEventListener('click', () => {
     if (!activeCard) return;

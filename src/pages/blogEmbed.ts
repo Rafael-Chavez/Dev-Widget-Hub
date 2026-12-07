@@ -90,6 +90,10 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
 <style>${blogEmbedStyles}</style>
 <section class="dwh-blog" data-theme="${escapeHtml(blog.template)}" aria-label="${title}" tabindex="-1">
   <header class="dwh-blog-header"><h2>${title}</h2>${blog.description.trim() ? `<p>${escapeHtml(blog.description.trim())}</p>` : ''}</header>
+  ${blog.showSearch ? `<div class="dwh-blog-search">
+    <label>Search posts <input data-post-search type="search" placeholder="Search titles and articles"></label>
+    <p data-search-status role="status"></p>
+  </div>` : ''}
   ${filters}
   <div class="dwh-blog-grid">${cards}</div>
   <p data-empty${posts.length ? ' hidden' : ''}>No articles to display.</p>
