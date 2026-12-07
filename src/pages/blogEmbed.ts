@@ -94,6 +94,9 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     <label>Search posts <input data-post-search type="search" placeholder="Search titles and articles"></label>
     <p data-search-status role="status"></p>
   </div>` : ''}
+  ${blog.showSort ? '<label class="dwh-blog-sort">Sort posts <select data-post-sort autocomplete="off">' +
+    '<option value="default">Default order</option><option value="newest">Newest</option>' +
+    '<option value="oldest">Oldest</option></select></label>' : ''}
   ${filters}
   <div class="dwh-blog-grid">${cards}</div>
   <p data-empty${posts.length ? ' hidden' : ''}>No articles to display.</p>
