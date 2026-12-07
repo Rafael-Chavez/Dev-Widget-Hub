@@ -1,5 +1,5 @@
 import type { Blog, BlogBlock, BlogPost } from './blogDrafts';
-import { defaultBlogPageSize, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
+import { blogHeaderFontFamilies, defaultBlogPageSize, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
 import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
 import { isBlogImageUpload } from './blogImages';
@@ -78,6 +78,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     blog.introductionFontSize && `--dwh-blog-introduction-size:${blog.introductionFontSize}px`,
     blog.titleFontWeight && `--dwh-blog-title-weight:${blog.titleFontWeight}`,
     blog.introductionFontWeight && `--dwh-blog-introduction-weight:${blog.introductionFontWeight}`,
+    blog.titleFontFamily && `--dwh-blog-title-family:${blogHeaderFontFamilies[blog.titleFontFamily].stack}`,
+    blog.introductionFontFamily && `--dwh-blog-introduction-family:${blogHeaderFontFamilies[blog.introductionFontFamily].stack}`,
     isBlogTextColor(blog.titleColor) && `--dwh-blog-title-color:${blog.titleColor}`,
     isBlogTextColor(blog.introductionColor) && `--dwh-blog-introduction-color:${blog.introductionColor}`,
   ].filter(Boolean).join(';');
@@ -129,7 +131,7 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   return `<!-- Dev Widget Hub Blog -->
 <style>${blogEmbedStyles}</style>
 <section class="dwh-blog" data-theme="${escapeHtml(blog.template)}" aria-label="${title}" tabindex="-1">
-  ${headerContent ? `<header class="dwh-blog-header" data-alignment="${escapeHtml(blog.headerAlignment ?? 'left')}"${headerStyles ? ` style="${headerStyles}"` : ''}>${headerContent}</header>` : ''}
+  ${headerContent ? `<header class="dwh-blog-header" data-alignment="${escapeHtml(blog.headerAlignment ?? 'left')}"${headerStyles ? ` style="${escapeHtml(headerStyles)}"` : ''}>${headerContent}</header>` : ''}
   ${blog.showSearch ? `<div class="dwh-blog-search">
     <label>Search posts <input data-post-search type="search" placeholder="Search titles and articles"></label>
     <p data-search-status role="status"></p>

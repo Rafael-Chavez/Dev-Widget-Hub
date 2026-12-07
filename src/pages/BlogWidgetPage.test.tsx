@@ -12,6 +12,47 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets header font families independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title font family', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction font family', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+  const titleStack = 'Verdana,Geneva,sans-serif';
+  const introStack = "'Courier New',Courier,monospace";
+
+  function checkFonts(titleFont: string, introFont: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-family')).toBe(titleFont);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-family')).toBe(introFont);
+    }
+  }
+  checkFonts('', '');
+  edit('Title font family', 'verdana');
+  checkFonts(titleStack, '');
+  edit('Introduction font family', 'courier');
+  checkFonts(titleStack, introStack);
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleFontFamily: 'verdana', introductionFontFamily: 'courier' });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('verdana');
+  expect(intro()).toHaveValue('courier');
+  checkFonts(titleStack, introStack);
+  edit('Title font family', '');
+  checkFonts('', introStack);
+});
+
 test('sets header font weights independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
