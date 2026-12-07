@@ -12,6 +12,53 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('controls header text independently and preserves it when restoring a backup with the header hidden', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByRole('checkbox', { name: 'Show blog title' });
+  const intro = () => screen.getByRole('checkbox', { name: 'Show blog introduction' });
+  expect(title()).toBeChecked();
+  expect(intro()).toBeChecked();
+
+  function checkHeader(showTitle: boolean, showIntro: boolean) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector('.dwh-blog-header');
+      expect(Boolean(header)).toBe(showTitle || showIntro);
+      expect(Boolean(header?.querySelector('h2'))).toBe(showTitle);
+      expect(Boolean(header?.querySelector('p'))).toBe(showIntro);
+      expect(html.querySelector('.dwh-blog')?.getAttribute('aria-label')).toBe('The Weekend Edit');
+    }
+  }
+  checkHeader(true, true);
+  fireEvent.click(title());
+  checkHeader(false, true);
+  fireEvent.click(title());
+  fireEvent.click(intro());
+  checkHeader(true, false);
+  fireEvent.click(title());
+  checkHeader(false, false);
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ showTitle: false, showIntroduction: false });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).not.toBeChecked();
+  expect(intro()).not.toBeChecked();
+  checkHeader(false, false);
+  expect(screen.getByLabelText('Blog title', { exact: true })).toHaveValue('The Weekend Edit');
+  expect(screen.getByLabelText('Blog introduction', { exact: true })).toHaveValue(drafts[0].description);
+  fireEvent.click(title());
+  fireEvent.click(intro());
+  checkHeader(true, true);
+});
+
 test('hides category filters independently of card labels and restores the setting from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
