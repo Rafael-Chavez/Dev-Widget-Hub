@@ -51,6 +51,11 @@ export const blogHeaderTextDecorations = [
   { value: 'line-through', label: 'Strikethrough' },
 ] as const;
 export type BlogHeaderTextDecoration = typeof blogHeaderTextDecorations[number]['value'];
+export const blogHeaderFontStyles = [
+  { value: 'normal', label: 'Normal' },
+  { value: 'italic', label: 'Italic' },
+] as const;
+export type BlogHeaderFontStyle = typeof blogHeaderFontStyles[number]['value'];
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -78,6 +83,8 @@ export type Blog = {
   introductionTextTransform?: BlogHeaderTextTransform;
   titleTextDecoration?: BlogHeaderTextDecoration;
   introductionTextDecoration?: BlogHeaderTextDecoration;
+  titleFontStyle?: BlogHeaderFontStyle;
+  introductionFontStyle?: BlogHeaderFontStyle;
   titleColor?: string;
   introductionColor?: string;
   postOrder?: 'manual';
@@ -175,6 +182,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.introductionTextTransform === undefined || blogHeaderTextTransforms.some((option) => option.value === value.introductionTextTransform)) &&
     (value.titleTextDecoration === undefined || blogHeaderTextDecorations.some((option) => option.value === value.titleTextDecoration)) &&
     (value.introductionTextDecoration === undefined || blogHeaderTextDecorations.some((option) => option.value === value.introductionTextDecoration)) &&
+    (value.titleFontStyle === undefined || blogHeaderFontStyles.some((option) => option.value === value.titleFontStyle)) &&
+    (value.introductionFontStyle === undefined || blogHeaderFontStyles.some((option) => option.value === value.introductionFontStyle)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&

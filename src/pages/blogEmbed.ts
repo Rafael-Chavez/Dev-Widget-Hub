@@ -78,6 +78,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     blog.introductionFontSize && `--dwh-blog-introduction-size:${blog.introductionFontSize}px`,
     blog.titleFontWeight && `--dwh-blog-title-weight:${blog.titleFontWeight}`,
     blog.introductionFontWeight && `--dwh-blog-introduction-weight:${blog.introductionFontWeight}`,
+    blog.titleFontStyle && `--dwh-blog-title-font-style:${blog.titleFontStyle}`,
+    blog.introductionFontStyle && `--dwh-blog-introduction-font-style:${blog.introductionFontStyle}`,
     blog.titleFontFamily && `--dwh-blog-title-family:${blogHeaderFontFamilies[blog.titleFontFamily].stack}`,
     blog.introductionFontFamily && `--dwh-blog-introduction-family:${blogHeaderFontFamilies[blog.introductionFontFamily].stack}`,
     blog.titleLineHeight && `--dwh-blog-title-line-height:${blog.titleLineHeight}`,
