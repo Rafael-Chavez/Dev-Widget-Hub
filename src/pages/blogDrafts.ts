@@ -24,6 +24,8 @@ export type BlogPost = {
 export type Blog = {
   id: string; title: string; description: string; template: BlogTemplate;
   featuredId: string; categories: BlogCategory[]; posts: BlogPost[];
+  showTitle?: boolean;
+  showIntroduction?: boolean;
   postOrder?: 'manual';
   showSearch?: boolean;
   showSort?: boolean;
@@ -94,6 +96,8 @@ function isPost(value: unknown) {
 export function isBlog(value: unknown): value is Blog {
   return isRecord(value) && isId(value.id) && hasStrings(value, ['title', 'description', 'featuredId']) &&
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
+    (value.showTitle === undefined || typeof value.showTitle === 'boolean') &&
+    (value.showIntroduction === undefined || typeof value.showIntroduction === 'boolean') &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
     (value.showSort === undefined || typeof value.showSort === 'boolean') &&

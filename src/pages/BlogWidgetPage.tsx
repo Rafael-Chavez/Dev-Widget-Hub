@@ -497,7 +497,17 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
             <div className="blog-panel">
               <h2>Design</h2>
               <label>Blog title<input value={blog.title} onChange={(e) => setBlog({ ...blog, title: e.target.value })} /></label>
+              <label className="blog-toggle">
+                <input type="checkbox" checked={blog.showTitle ?? true}
+                  onChange={(e) => setBlog({ ...blog, showTitle: e.target.checked })} />
+                Show blog title
+              </label>
               <label>Blog introduction<textarea rows={2} value={blog.description} onChange={(e) => setBlog({ ...blog, description: e.target.value })} /></label>
+              <label className="blog-toggle">
+                <input type="checkbox" checked={blog.showIntroduction ?? true}
+                  onChange={(e) => setBlog({ ...blog, showIntroduction: e.target.checked })} />
+                Show blog introduction
+              </label>
               <label className="blog-toggle">
                 <input type="checkbox" checked={blog.showSearch ?? false}
                   onChange={(e) => setBlog({ ...blog, showSearch: e.target.checked })} />

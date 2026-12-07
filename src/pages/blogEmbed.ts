@@ -70,6 +70,9 @@ function postMetadata(post: BlogPost, blog: Blog, date: Date | undefined, minute
 
 export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false } = {}) {
   const title = escapeHtml(blog.title.trim() || 'Blog');
+  const introduction = blog.showIntroduction !== false ? escapeHtml(blog.description.trim()) : '';
+  const headerContent = (blog.showTitle !== false ? `<h2>${title}</h2>` : '') +
+    (introduction ? `<p>${introduction}</p>` : '');
   const posts = orderedBlogPosts(blog).filter((post) => post.published || (preview && includeDrafts));
   const featured = posts.find((post) => post.id === blog.featuredId);
   const usedCategories = new Set(posts.map(({ categoryId }) => categoryId));
@@ -118,7 +121,7 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   return `<!-- Dev Widget Hub Blog -->
 <style>${blogEmbedStyles}</style>
 <section class="dwh-blog" data-theme="${escapeHtml(blog.template)}" aria-label="${title}" tabindex="-1">
-  <header class="dwh-blog-header"><h2>${title}</h2>${blog.description.trim() ? `<p>${escapeHtml(blog.description.trim())}</p>` : ''}</header>
+  ${headerContent ? `<header class="dwh-blog-header">${headerContent}</header>` : ''}
   ${blog.showSearch ? `<div class="dwh-blog-search">
     <label>Search posts <input data-post-search type="search" placeholder="Search titles and articles"></label>
     <p data-search-status role="status"></p>
