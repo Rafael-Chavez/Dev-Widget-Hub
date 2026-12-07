@@ -26,6 +26,15 @@ export const blogHeaderFontWeights = [
   { value: 700, label: 'Bold' },
   { value: 800, label: 'Extra bold' },
 ] as const;
+export const blogHeaderFontFamilies = {
+  system: { label: 'System sans', stack: 'system-ui,sans-serif' },
+  arial: { label: 'Arial', stack: 'Arial,Helvetica,sans-serif' },
+  verdana: { label: 'Verdana', stack: 'Verdana,Geneva,sans-serif' },
+  georgia: { label: 'Georgia', stack: 'Georgia,serif' },
+  times: { label: 'Times New Roman', stack: "'Times New Roman',Times,serif" },
+  courier: { label: 'Courier New', stack: "'Courier New',Courier,monospace" },
+} as const;
+export type BlogHeaderFontFamily = keyof typeof blogHeaderFontFamilies;
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -43,6 +52,8 @@ export type Blog = {
   introductionFontSize?: number;
   titleFontWeight?: number;
   introductionFontWeight?: number;
+  titleFontFamily?: BlogHeaderFontFamily;
+  introductionFontFamily?: BlogHeaderFontFamily;
   titleColor?: string;
   introductionColor?: string;
   postOrder?: 'manual';
@@ -116,6 +127,10 @@ export function isBlogTextColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
 }
 
+function isBlogHeaderFontFamily(value: unknown): value is BlogHeaderFontFamily {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(blogHeaderFontFamilies, value);
+}
+
 export function isBlog(value: unknown): value is Blog {
   return isRecord(value) && isId(value.id) && hasStrings(value, ['title', 'description', 'featuredId']) &&
     typeof value.template === 'string' && Object.prototype.hasOwnProperty.call(blogTemplates, value.template) &&
@@ -126,6 +141,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.introductionFontSize === undefined || blogIntroductionFontSizes.some((size) => size === value.introductionFontSize)) &&
     (value.titleFontWeight === undefined || blogHeaderFontWeights.some(({ value: weight }) => weight === value.titleFontWeight)) &&
     (value.introductionFontWeight === undefined || blogHeaderFontWeights.some(({ value: weight }) => weight === value.introductionFontWeight)) &&
+    (value.titleFontFamily === undefined || isBlogHeaderFontFamily(value.titleFontFamily)) &&
+    (value.introductionFontFamily === undefined || isBlogHeaderFontFamily(value.introductionFontFamily)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
