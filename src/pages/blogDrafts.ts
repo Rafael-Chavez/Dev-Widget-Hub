@@ -16,6 +16,8 @@ export const defaultBlogPageSize = 6;
 export const maxBlogPageSize = 24;
 export const blogHeaderAlignments = ['left', 'center', 'right'] as const;
 export type BlogHeaderAlignment = typeof blogHeaderAlignments[number];
+export const blogTitleFontSizes = Array.from({ length: 19 }, (_, index) => 24 + index * 4);
+export const blogIntroductionFontSizes = Array.from({ length: 21 }, (_, index) => 12 + index);
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -29,6 +31,8 @@ export type Blog = {
   showTitle?: boolean;
   showIntroduction?: boolean;
   headerAlignment?: BlogHeaderAlignment;
+  titleFontSize?: number;
+  introductionFontSize?: number;
   postOrder?: 'manual';
   showSearch?: boolean;
   showSort?: boolean;
@@ -102,6 +106,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.showTitle === undefined || typeof value.showTitle === 'boolean') &&
     (value.showIntroduction === undefined || typeof value.showIntroduction === 'boolean') &&
     (value.headerAlignment === undefined || blogHeaderAlignments.some((alignment) => alignment === value.headerAlignment)) &&
+    (value.titleFontSize === undefined || blogTitleFontSizes.some((size) => size === value.titleFontSize)) &&
+    (value.introductionFontSize === undefined || blogIntroductionFontSizes.some((size) => size === value.introductionFontSize)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
     (value.showSearch === undefined || typeof value.showSearch === 'boolean') &&
     (value.showSort === undefined || typeof value.showSort === 'boolean') &&

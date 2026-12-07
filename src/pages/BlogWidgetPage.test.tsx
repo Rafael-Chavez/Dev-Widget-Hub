@@ -12,6 +12,45 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets header font sizes independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title font size', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction font size', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+
+  function checkSizes(titleSize: string, introSize: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-size')).toBe(titleSize);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-size')).toBe(introSize);
+    }
+  }
+  checkSizes('', '');
+  edit('Title font size', '56');
+  checkSizes('56px', '');
+  edit('Introduction font size', '22');
+  checkSizes('56px', '22px');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleFontSize: 56, introductionFontSize: 22 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('56');
+  expect(intro()).toHaveValue('22');
+  checkSizes('56px', '22px');
+  edit('Title font size', '');
+  checkSizes('', '22px');
+});
+
 test('aligns the header in both outputs and restores the alignment from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');

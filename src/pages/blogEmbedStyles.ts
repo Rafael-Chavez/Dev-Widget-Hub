@@ -9,8 +9,8 @@ export const blogEmbedStyles = `
 .dwh-blog[data-theme="brief"] { --paper:#f2f6fc; --ink:#182841; --muted:#455771; --accent:#224d94; --line:#d4deeb; --card:#fff; --headline:system-ui,sans-serif; }
 .dwh-blog h2,.dwh-blog h3,.dwh-blog p { margin:0; }
 .dwh-blog .dwh-blog-header { padding:4px 0 20px; border-bottom:1px solid var(--line); margin-bottom:18px; }
-.dwh-blog .dwh-blog-header h2 { font:700 clamp(2rem,6cqi,4.5rem)/1.02 var(--headline); letter-spacing:-.045em; }
-.dwh-blog .dwh-blog-header p { color:var(--muted); max-width:58ch; }
+.dwh-blog .dwh-blog-header h2 { font:700 var(--dwh-blog-title-size,clamp(2rem,6cqi,4.5rem))/1.02 var(--headline); letter-spacing:-.045em; }
+.dwh-blog .dwh-blog-header p { color:var(--muted); font-size:var(--dwh-blog-introduction-size,inherit); max-width:58ch; }
 .dwh-blog .dwh-blog-header h2 + p { margin-top:.65rem; }
 .dwh-blog .dwh-blog-header[data-alignment="center"] { text-align:center; }
 .dwh-blog .dwh-blog-header[data-alignment="right"] { text-align:right; }
