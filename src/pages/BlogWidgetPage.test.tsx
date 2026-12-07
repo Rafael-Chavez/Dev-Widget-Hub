@@ -12,6 +12,45 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets header line heights independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title line height', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction line height', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+
+  function checkHeights(titleHeight: string, introHeight: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-line-height')).toBe(titleHeight);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-line-height')).toBe(introHeight);
+    }
+  }
+  checkHeights('', '');
+  edit('Title line height', '1.2');
+  checkHeights('1.2', '');
+  edit('Introduction line height', '1.8');
+  checkHeights('1.2', '1.8');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleLineHeight: 1.2, introductionLineHeight: 1.8 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('1.2');
+  expect(intro()).toHaveValue('1.8');
+  checkHeights('1.2', '1.8');
+  edit('Title line height', '');
+  checkHeights('', '1.8');
+});
+
 test('sets header font families independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');

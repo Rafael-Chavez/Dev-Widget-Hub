@@ -35,6 +35,7 @@ export const blogHeaderFontFamilies = {
   courier: { label: 'Courier New', stack: "'Courier New',Courier,monospace" },
 } as const;
 export type BlogHeaderFontFamily = keyof typeof blogHeaderFontFamilies;
+export const blogHeaderLineHeights = Array.from({ length: 11 }, (_, index) => (index + 10) / 10);
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -54,6 +55,8 @@ export type Blog = {
   introductionFontWeight?: number;
   titleFontFamily?: BlogHeaderFontFamily;
   introductionFontFamily?: BlogHeaderFontFamily;
+  titleLineHeight?: number;
+  introductionLineHeight?: number;
   titleColor?: string;
   introductionColor?: string;
   postOrder?: 'manual';
@@ -143,6 +146,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.introductionFontWeight === undefined || blogHeaderFontWeights.some(({ value: weight }) => weight === value.introductionFontWeight)) &&
     (value.titleFontFamily === undefined || isBlogHeaderFontFamily(value.titleFontFamily)) &&
     (value.introductionFontFamily === undefined || isBlogHeaderFontFamily(value.introductionFontFamily)) &&
+    (value.titleLineHeight === undefined || blogHeaderLineHeights.some((height) => height === value.titleLineHeight)) &&
+    (value.introductionLineHeight === undefined || blogHeaderLineHeights.some((height) => height === value.introductionLineHeight)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
