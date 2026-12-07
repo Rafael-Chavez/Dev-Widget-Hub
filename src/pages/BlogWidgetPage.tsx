@@ -3,12 +3,14 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
+import { defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
 import './BlogWidgetPage.css';
 
 const tabs = ['Posts', 'Categories', 'Design'] as const;
+const pageSizes = Array.from({ length: maxBlogPageSize }, (_, index) => index + 1);
 const postName = (post: BlogPost) => post.title.trim() || 'Untitled post';
 
 type TrackUpload = (change: number) => void;
@@ -501,6 +503,19 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   onChange={(e) => setBlog({ ...blog, showSearch: e.target.checked })} />
                 Show search bar
               </label>
+              <label className="blog-toggle">
+                <input type="checkbox" checked={blog.showLoadMore ?? false}
+                  onChange={(e) => setBlog({ ...blog, showLoadMore: e.target.checked })} />
+                Show Load more button
+              </label>
+              {blog.showLoadMore && (
+                <label>Posts per page
+                  <select value={blog.postsPerPage ?? defaultBlogPageSize}
+                    onChange={(e) => setBlog({ ...blog, postsPerPage: Number(e.target.value) })}>
+                    {pageSizes.map((size) => <option key={size} value={size}>{size}</option>)}
+                  </select>
+                </label>
+              )}
               <div className="blog-templates" role="group" aria-label="Blog templates">
                 {Object.entries(blogTemplates).map(([id, template]) => (
                   <button key={id} type="button" aria-pressed={blog.template === id} aria-label={template.name}

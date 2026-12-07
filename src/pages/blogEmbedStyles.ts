@@ -22,6 +22,9 @@ export const blogEmbedStyles = `
 .dwh-blog button[aria-pressed="true"] { background:var(--ink); color:var(--paper); border-color:var(--ink); }
 .dwh-blog :is(button,a,input):focus-visible { outline:2px solid var(--accent); outline-offset:3px; }
 .dwh-blog .dwh-blog-grid { display:grid; align-items:stretch; gap:14px; grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr)); }
+.dwh-blog .dwh-blog-pagination { display:grid; justify-items:center; gap:8px; }
+.dwh-blog [data-pagination-status]:not(:empty) { margin-top:16px; color:var(--muted); font-size:.85rem; }
+.dwh-blog [data-load-more] { padding:8px 18px; }
 .dwh-blog[data-theme="field"] .dwh-blog-grid { grid-template-columns:minmax(0,1fr); }
 .dwh-blog .dwh-blog-post { position:relative; min-width:0; }
 .dwh-blog .dwh-blog-post.is-featured { grid-column:1/-1; }

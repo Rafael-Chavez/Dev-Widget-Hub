@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import BlogWidgetPage from './BlogWidgetPage';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
 import { readBlogDrafts, restoreBlogDrafts } from './blogDrafts';
+import { initBlogReader } from './blogReader';
 
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const edit = (label: string, value: string) =>
@@ -10,6 +11,54 @@ const edit = (label: string, value: string) =>
 const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blog embed code' }).value;
 
 beforeEach(() => localStorage.clear());
+
+test('paginates matching posts and restores the page size from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  expect(code()).not.toContain('<button type="button" data-load-more=');
+  click('Design');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show search bar' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show Load more button' }));
+  expect(screen.getByLabelText('Posts per page')).toHaveValue('6');
+  edit('Posts per page', '1');
+
+  for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+    const html = document.createElement('div');
+    html.innerHTML = markup;
+    const root = html.querySelector<HTMLElement>('.dwh-blog')!;
+    initBlogReader(root, true);
+    const more = root.querySelector<HTMLButtonElement>('[data-load-more]')!;
+    const search = root.querySelector<HTMLInputElement>('[data-post-search]')!;
+    const visible = () => root.querySelectorAll('[data-post]:not([hidden])');
+    expect(visible()).toHaveLength(1);
+    fireEvent.click(more);
+    expect(visible()).toHaveLength(2);
+    fireEvent.input(search, { target: { value: 'paper map' } });
+    expect(visible()).toHaveLength(1);
+    expect(visible()[0]).toHaveTextContent('What to pack for a day outside');
+    expect(more).toHaveAttribute('hidden');
+    fireEvent.input(search, { target: { value: 'Alex Morgan' } });
+    expect(visible()).toHaveLength(1);
+    fireEvent.click(more);
+    fireEvent.click(Array.from(root.querySelectorAll('button')).find((button) => button.textContent === 'Journal')!);
+    expect(visible()).toHaveLength(1);
+    expect(root.querySelector('[data-search-status]')).toHaveTextContent('2 matching posts.');
+    fireEvent.click(more);
+    expect(visible()).toHaveLength(2);
+    expect(more).toHaveAttribute('hidden');
+  }
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ showLoadMore: true, postsPerPage: 1 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(screen.getByRole('checkbox', { name: 'Show Load more button' })).toBeChecked();
+  expect(screen.getByLabelText('Posts per page')).toHaveValue('1');
+});
 
 test('keeps the optional search bar in preview, embed, and restored backups', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
