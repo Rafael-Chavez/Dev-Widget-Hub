@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
-import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontWeights, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
+import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontWeights, blogHeaderLineHeights, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
@@ -540,6 +540,14 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {Object.entries(blogHeaderFontFamilies).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
+              <label>
+                Title line height
+                <select value={blog.titleLineHeight ?? ''}
+                  onChange={(e) => setBlog({ ...blog, titleLineHeight: Number(e.target.value) || undefined })}>
+                  <option value="">Template default</option>
+                  {blogHeaderLineHeights.map((height) => <option key={height} value={height}>{height.toFixed(1)}×</option>)}
+                </select>
+              </label>
               <BlogTextColor label="Title text color" color={blog.titleColor} defaultColor={blogTemplates[blog.template].ink}
                 onChange={(titleColor) => setBlog({ ...blog, titleColor })} />
               <label>Blog introduction<textarea rows={2} value={blog.description} onChange={(e) => setBlog({ ...blog, description: e.target.value })} /></label>
@@ -570,6 +578,14 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   onChange={(e) => setBlog({ ...blog, introductionFontFamily: (e.target.value || undefined) as BlogHeaderFontFamily | undefined })}>
                   <option value="">Template default</option>
                   {Object.entries(blogHeaderFontFamilies).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label>
+                Introduction line height
+                <select value={blog.introductionLineHeight ?? ''}
+                  onChange={(e) => setBlog({ ...blog, introductionLineHeight: Number(e.target.value) || undefined })}>
+                  <option value="">Template default</option>
+                  {blogHeaderLineHeights.map((height) => <option key={height} value={height}>{height.toFixed(1)}×</option>)}
                 </select>
               </label>
               <BlogTextColor label="Introduction text color" color={blog.introductionColor} defaultColor={blogTemplates[blog.template].muted}
