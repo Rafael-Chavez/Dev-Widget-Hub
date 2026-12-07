@@ -12,6 +12,45 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets header font weights independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title font weight', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction font weight', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+
+  function checkWeights(titleWeight: string, introWeight: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-weight')).toBe(titleWeight);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-weight')).toBe(introWeight);
+    }
+  }
+  checkWeights('', '');
+  edit('Title font weight', '400');
+  checkWeights('400', '');
+  edit('Introduction font weight', '700');
+  checkWeights('400', '700');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleFontWeight: 400, introductionFontWeight: 700 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('400');
+  expect(intro()).toHaveValue('700');
+  checkWeights('400', '700');
+  edit('Title font weight', '');
+  checkWeights('', '700');
+});
+
 test('sets header colors independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');

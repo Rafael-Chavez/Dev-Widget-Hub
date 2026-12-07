@@ -76,6 +76,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   const headerStyles = [
     blog.titleFontSize && `--dwh-blog-title-size:${blog.titleFontSize}px`,
     blog.introductionFontSize && `--dwh-blog-introduction-size:${blog.introductionFontSize}px`,
+    blog.titleFontWeight && `--dwh-blog-title-weight:${blog.titleFontWeight}`,
+    blog.introductionFontWeight && `--dwh-blog-introduction-weight:${blog.introductionFontWeight}`,
     isBlogTextColor(blog.titleColor) && `--dwh-blog-title-color:${blog.titleColor}`,
     isBlogTextColor(blog.introductionColor) && `--dwh-blog-introduction-color:${blog.introductionColor}`,
   ].filter(Boolean).join(';');

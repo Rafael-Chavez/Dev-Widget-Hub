@@ -18,6 +18,14 @@ export const blogHeaderAlignments = ['left', 'center', 'right'] as const;
 export type BlogHeaderAlignment = typeof blogHeaderAlignments[number];
 export const blogTitleFontSizes = Array.from({ length: 19 }, (_, index) => 24 + index * 4);
 export const blogIntroductionFontSizes = Array.from({ length: 21 }, (_, index) => 12 + index);
+export const blogHeaderFontWeights = [
+  { value: 300, label: 'Light' },
+  { value: 400, label: 'Regular' },
+  { value: 500, label: 'Medium' },
+  { value: 600, label: 'Semibold' },
+  { value: 700, label: 'Bold' },
+  { value: 800, label: 'Extra bold' },
+] as const;
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -33,6 +41,8 @@ export type Blog = {
   headerAlignment?: BlogHeaderAlignment;
   titleFontSize?: number;
   introductionFontSize?: number;
+  titleFontWeight?: number;
+  introductionFontWeight?: number;
   titleColor?: string;
   introductionColor?: string;
   postOrder?: 'manual';
@@ -114,6 +124,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.headerAlignment === undefined || blogHeaderAlignments.some((alignment) => alignment === value.headerAlignment)) &&
     (value.titleFontSize === undefined || blogTitleFontSizes.some((size) => size === value.titleFontSize)) &&
     (value.introductionFontSize === undefined || blogIntroductionFontSizes.some((size) => size === value.introductionFontSize)) &&
+    (value.titleFontWeight === undefined || blogHeaderFontWeights.some(({ value: weight }) => weight === value.titleFontWeight)) &&
+    (value.introductionFontWeight === undefined || blogHeaderFontWeights.some(({ value: weight }) => weight === value.introductionFontWeight)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&
