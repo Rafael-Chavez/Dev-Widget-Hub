@@ -12,6 +12,59 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('controls author and date independently in both views and restores the toggles from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const author = () => screen.getByRole('checkbox', { name: 'Show author' });
+  const date = () => screen.getByRole('checkbox', { name: 'Show date' });
+  expect(author()).toBeChecked();
+  expect(date()).toBeChecked();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show sort menu' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show reading time' }));
+
+  function checkMetadata(showAuthor: boolean, showDate: boolean) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const root = html.querySelector<HTMLElement>('.dwh-blog')!;
+      const post = root.querySelector('[data-post]')!;
+      for (const meta of [
+        post.querySelector('.dwh-blog-meta')!,
+        post.querySelector('template')!.content.querySelector('.dwh-blog-meta')!,
+      ]) {
+        expect(meta.textContent?.includes('Alex Morgan')).toBe(showAuthor);
+        expect(Boolean(meta.querySelector('time'))).toBe(showDate);
+        expect(meta.textContent).toContain('1 min read');
+      }
+      if (!showDate) {
+        initBlogReader(root, true);
+        fireEvent.change(root.querySelector('[data-post-sort]')!, { target: { value: 'oldest' } });
+        expect(root.querySelector('[data-post] h3')?.textContent).toBe('What to pack for a day outside');
+      }
+    }
+  }
+  checkMetadata(true, true);
+  fireEvent.click(author());
+  checkMetadata(false, true);
+  fireEvent.click(author());
+  fireEvent.click(date());
+  checkMetadata(true, false);
+  fireEvent.click(author());
+  checkMetadata(false, false);
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ showAuthor: false, showDate: false });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(author()).not.toBeChecked();
+  expect(date()).not.toBeChecked();
+});
+
 test('shows the article reading estimate in cards and articles and restores its setting from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   expect(code()).not.toContain('min read');
