@@ -12,6 +12,44 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('hides category filters independently of card labels and restores the setting from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const filters = () => screen.getByRole('checkbox', { name: 'Show category filters' });
+  expect(filters()).toBeChecked();
+  expect(code()).toContain('aria-label="Filter articles"');
+  fireEvent.click(filters());
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Show search bar' }));
+
+  function checkCategoryFilters() {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const root = html.querySelector<HTMLElement>('.dwh-blog')!;
+      expect(root.querySelector('[aria-label="Filter articles"]')).toBeNull();
+      expect(root.querySelector('.is-featured .dwh-blog-kicker')?.textContent).toBe('Featured · Journal');
+      initBlogReader(root, true);
+      const visible = () => Array.from(root.querySelectorAll('[data-post]:not([hidden]) h3'), (title) => title.textContent);
+      expect(visible()).toHaveLength(3);
+      fireEvent.input(root.querySelector('[data-post-search]')!, { target: { value: 'paper map' } });
+      expect(visible()).toEqual(['What to pack for a day outside']);
+    }
+  }
+  checkCategoryFilters();
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0].showCategoryFilters).toBe(false);
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(filters()).not.toBeChecked();
+  checkCategoryFilters();
+});
+
 test('hides the Featured badge while keeping the featured layout and restores the setting from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');

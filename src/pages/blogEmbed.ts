@@ -74,7 +74,7 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   const featured = posts.find((post) => post.id === blog.featuredId);
   const usedCategories = new Set(posts.map(({ categoryId }) => categoryId));
   const categories = blog.categories.filter(({ id, name }) => name.trim() && usedCategories.has(id));
-  const filters = categories.length ? `<div class="dwh-blog-filters" role="group" aria-label="Filter articles">
+  const filters = blog.showCategoryFilters !== false && categories.length ? `<div class="dwh-blog-filters" role="group" aria-label="Filter articles">
     <button type="button" data-category-filter="" aria-pressed="true">All posts</button>
     ${categories.map(({ id, name }) => `<button type="button" aria-pressed="false" data-category-filter="${escapeHtml(id)}">${escapeHtml(name.trim())}</button>`).join('')}
   </div>` : '';

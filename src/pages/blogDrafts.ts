@@ -33,6 +33,7 @@ export type Blog = {
   showCardCoverImages?: boolean;
   showCardExcerpts?: boolean;
   showCardCategoryLabels?: boolean;
+  showCategoryFilters?: boolean;
   showFeaturedBadge?: boolean;
   showLoadMore?: boolean;
   postsPerPage?: number;
@@ -102,6 +103,7 @@ export function isBlog(value: unknown): value is Blog {
     (value.showCardCoverImages === undefined || typeof value.showCardCoverImages === 'boolean') &&
     (value.showCardExcerpts === undefined || typeof value.showCardExcerpts === 'boolean') &&
     (value.showCardCategoryLabels === undefined || typeof value.showCardCategoryLabels === 'boolean') &&
+    (value.showCategoryFilters === undefined || typeof value.showCategoryFilters === 'boolean') &&
     (value.showFeaturedBadge === undefined || typeof value.showFeaturedBadge === 'boolean') &&
     (value.showLoadMore === undefined || typeof value.showLoadMore === 'boolean') &&
     (value.postsPerPage === undefined || (typeof value.postsPerPage === 'number' &&
