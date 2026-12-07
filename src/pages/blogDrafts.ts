@@ -56,6 +56,13 @@ export const blogHeaderFontStyles = [
   { value: 'italic', label: 'Italic' },
 ] as const;
 export type BlogHeaderFontStyle = typeof blogHeaderFontStyles[number]['value'];
+export const blogHeaderTextShadows = {
+  none: { label: 'None', shadow: 'none' },
+  subtle: { label: 'Subtle', shadow: '0 1px 2px rgba(0, 0, 0, 0.25)' },
+  medium: { label: 'Medium', shadow: '0 2px 4px rgba(0, 0, 0, 0.4)' },
+  strong: { label: 'Strong', shadow: '0 3px 6px rgba(0, 0, 0, 0.55)' },
+} as const;
+export type BlogHeaderTextShadow = keyof typeof blogHeaderTextShadows;
 export type BlockType = keyof typeof blockTypes;
 export type BlogBlock = { id: string; type: BlockType; text: string; url: string };
 export type BlogCategory = { id: string; name: string };
@@ -85,6 +92,8 @@ export type Blog = {
   introductionTextDecoration?: BlogHeaderTextDecoration;
   titleFontStyle?: BlogHeaderFontStyle;
   introductionFontStyle?: BlogHeaderFontStyle;
+  titleTextShadow?: BlogHeaderTextShadow;
+  introductionTextShadow?: BlogHeaderTextShadow;
   titleColor?: string;
   introductionColor?: string;
   postOrder?: 'manual';
@@ -184,6 +193,10 @@ export function isBlog(value: unknown): value is Blog {
     (value.introductionTextDecoration === undefined || blogHeaderTextDecorations.some((option) => option.value === value.introductionTextDecoration)) &&
     (value.titleFontStyle === undefined || blogHeaderFontStyles.some((option) => option.value === value.titleFontStyle)) &&
     (value.introductionFontStyle === undefined || blogHeaderFontStyles.some((option) => option.value === value.introductionFontStyle)) &&
+    (value.titleTextShadow === undefined || (typeof value.titleTextShadow === 'string' &&
+      Object.prototype.hasOwnProperty.call(blogHeaderTextShadows, value.titleTextShadow))) &&
+    (value.introductionTextShadow === undefined || (typeof value.introductionTextShadow === 'string' &&
+      Object.prototype.hasOwnProperty.call(blogHeaderTextShadows, value.introductionTextShadow))) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&

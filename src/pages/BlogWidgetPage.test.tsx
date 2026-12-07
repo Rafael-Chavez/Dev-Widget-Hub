@@ -12,6 +12,46 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('sets title and introduction shadows independently and restores them from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title text shadow', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction text shadow', { exact: true });
+  expect(title()).toHaveValue('none');
+  expect(intro()).toHaveValue('none');
+  const strong = '0 3px 6px rgba(0, 0, 0, 0.55)';
+  const subtle = '0 1px 2px rgba(0, 0, 0, 0.25)';
+
+  function checkShadows(titleShadow: string, introShadow: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-shadow')).toBe(titleShadow);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-shadow')).toBe(introShadow);
+    }
+  }
+  edit('Title text shadow', 'strong');
+  checkShadows(strong, '');
+  edit('Introduction text shadow', 'subtle');
+  checkShadows(strong, subtle);
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleTextShadow: 'strong', introductionTextShadow: 'subtle' });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('strong');
+  expect(intro()).toHaveValue('subtle');
+  checkShadows(strong, subtle);
+  edit('Title text shadow', 'none');
+  checkShadows('none', subtle);
+});
+
 test('sets title and introduction font styles independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
