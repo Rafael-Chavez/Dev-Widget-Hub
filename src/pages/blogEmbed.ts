@@ -84,7 +84,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     const category = blog.showCardCategoryLabels !== false
       ? escapeHtml(categories.find(({ id: categoryId }) => categoryId === post.categoryId)?.name.trim() ?? '')
       : '';
-    const headingLabel = [post === featured ? 'Featured' : '', category, !post.published ? 'Draft' : ''].filter(Boolean).join(' · ');
+    const featuredLabel = post === featured && blog.showFeaturedBadge !== false ? 'Featured' : '';
+    const headingLabel = [featuredLabel, category, !post.published ? 'Draft' : ''].filter(Boolean).join(' · ');
     const showCardCover = blog.showCardCoverImages !== false;
     const cover = photo(post.cover, post.alt, showCardCover ? 'dwh-blog-media' : '');
     const cardImage = showCardCover ? cover : '';
