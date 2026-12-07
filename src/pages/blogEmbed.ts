@@ -1,5 +1,5 @@
 import type { Blog, BlogBlock, BlogPost } from './blogDrafts';
-import { blogHeaderFontFamilies, defaultBlogPageSize, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
+import { blogHeaderFontFamilies, blogHeaderTextShadows, defaultBlogPageSize, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
 import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
 import { isBlogImageUpload } from './blogImages';
@@ -90,6 +90,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     blog.introductionTextTransform && `--dwh-blog-introduction-transform:${blog.introductionTextTransform}`,
     blog.titleTextDecoration && `--dwh-blog-title-decoration:${blog.titleTextDecoration}`,
     blog.introductionTextDecoration && `--dwh-blog-introduction-decoration:${blog.introductionTextDecoration}`,
+    blog.titleTextShadow && `--dwh-blog-title-shadow:${blogHeaderTextShadows[blog.titleTextShadow].shadow}`,
+    blog.introductionTextShadow && `--dwh-blog-introduction-shadow:${blogHeaderTextShadows[blog.introductionTextShadow].shadow}`,
     isBlogTextColor(blog.titleColor) && `--dwh-blog-title-color:${blog.titleColor}`,
     isBlogTextColor(blog.introductionColor) && `--dwh-blog-introduction-color:${blog.introductionColor}`,
   ].filter(Boolean).join(';');
