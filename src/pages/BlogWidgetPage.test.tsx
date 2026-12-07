@@ -11,6 +11,52 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('keeps manual post and category order in the preview, embed, and restored draft', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  function drag(kind: 'post' | 'category', from: number, to: number) {
+    const source = screen.getByTitle(`Drag to reorder ${kind} ${from}`);
+    const target = screen.getByTitle(`Drag to reorder ${kind} ${to}`).closest('.blog-reorder-row')!;
+    const dataTransfer = { setData: jest.fn() };
+    fireEvent.dragStart(source, { dataTransfer });
+    fireEvent.dragOver(target, { dataTransfer });
+    expect(target).toHaveAttribute('data-drop-edge', 'before');
+    fireEvent.drop(target, { dataTransfer });
+  }
+  const articles = [
+    'What to pack for a day outside',
+    'A quieter way to spend a weekend',
+    'The case for an afternoon at the library',
+  ];
+  drag('post', 3, 1);
+  click('Categories');
+  drag('category', 2, 1);
+  expect(screen.getByLabelText('Category 1 name')).toHaveValue('Guides');
+
+  for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+    const html = document.createElement('template');
+    html.innerHTML = markup;
+    expect(Array.from(html.content.querySelectorAll('[data-post] h3'), (node) => node.textContent)).toEqual(articles);
+    expect(Array.from(html.content.querySelectorAll('[data-category-filter]'), (node) => node.textContent))
+      .toEqual(['All posts', 'Guides', 'Journal']);
+    expect(html.content.querySelector('.is-featured h3')?.textContent).toBe(articles[1]);
+  }
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const backup = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(backup[0].postOrder).toBe('manual');
+  expect(backup[0].posts.map(({ title }) => title)).toEqual(articles);
+  expect(backup[0].categories.map(({ name }) => name)).toEqual(['Guides', 'Journal']);
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(backup);
+
+  const restored = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  expect(Array.from(restored.container.querySelectorAll('.blog-post-select span'), (node) => node.textContent)).toEqual(articles);
+  click('Categories');
+  expect(screen.getByLabelText('Category 1 name')).toHaveValue('Guides');
+});
+
 test('drags blocks in either direction and restores the new order from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   edit('Text', 'Opening paragraph');

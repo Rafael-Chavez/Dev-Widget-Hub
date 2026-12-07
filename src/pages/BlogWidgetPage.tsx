@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { DragEvent } from 'react';
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
-import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
+import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
@@ -89,10 +89,9 @@ function BlogImageField({ label, value, onChange, trackUpload }: {
   );
 }
 
-function BlockEditor({ block, index, count, onChange, onMove, onRemove, trackUpload, onDragStart, onDragEnd }: {
-  block: BlogBlock; index: number; count: number; onChange: (update: Partial<BlogBlock>) => void;
-  onMove: (direction: number) => void; onRemove: () => void; trackUpload: TrackUpload;
-  onDragStart: (event: DragEvent<HTMLSpanElement>) => void; onDragEnd: () => void;
+function BlockEditor({ block, index, onChange, onRemove, trackUpload, controls }: {
+  block: BlogBlock; index: number; onChange: (update: Partial<BlogBlock>) => void;
+  onRemove: () => void; trackUpload: TrackUpload; controls: ReactNode;
 }) {
   const label = blockTypes[block.type];
   const urlBlock = block.type === 'image' || block.type === 'link';
@@ -100,10 +99,7 @@ function BlockEditor({ block, index, count, onChange, onMove, onRemove, trackUpl
     <fieldset className="blog-block">
       <legend>{label}</legend>
       <div className="blog-actions blog-block-tools">
-        {count > 1 && <span className="blog-block-grip" draggable aria-hidden="true" title={`Drag to reorder block ${index + 1}`}
-          onDragStart={onDragStart} onDragEnd={onDragEnd}>&#10303;</span>}
-        <button type="button" className="blog-button" disabled={index === 0} onClick={() => onMove(-1)} aria-label={`Move block ${index + 1} up`}>Up</button>
-        <button type="button" className="blog-button" disabled={index === count - 1} onClick={() => onMove(1)} aria-label={`Move block ${index + 1} down`}>Down</button>
+        {controls}
         <button type="button" className="blog-button" onClick={onRemove} aria-label={`Remove block ${index + 1}`}>Remove</button>
       </div>
       {block.type === 'image' && <BlogImageField label="Image" value={block.url} onChange={(url) => onChange({ url })} trackUpload={trackUpload} />}
@@ -126,64 +122,70 @@ function BlockEditor({ block, index, count, onChange, onMove, onRemove, trackUpl
   );
 }
 
-function ArticleBlocks({ blocks, onUpdate, onRemove, onReorder, trackUpload }: {
-  blocks: BlogBlock[];
-  onUpdate: (id: string, update: Partial<BlogBlock>) => void;
-  onRemove: (id: string) => void;
+function BlogReorderRows<Item extends { id: string }>({ items, kind, rowClass, describe, onReorder, children }: {
+  items: Item[]; kind: 'block' | 'post' | 'category'; rowClass: string; describe: (item: Item) => string;
   onReorder: (sourceId: string, targetId: string) => void;
-  trackUpload: TrackUpload;
+  children: (item: Item, index: number, controls: ReactNode) => ReactNode;
 }) {
   const [drag, setDrag] = useState<{ sourceId: string; targetId?: string } | null>(null);
   const [announcement, setAnnouncement] = useState('');
-  const sourceIndex = blocks.findIndex(({ id }) => id === drag?.sourceId);
+  const sourceIndex = items.findIndex(({ id }) => id === drag?.sourceId);
 
   function move(from: number, to: number) {
-    if (from < 0 || to < 0 || to >= blocks.length || from === to) return;
-    const source = blocks[from];
-    onReorder(source.id, blocks[to].id);
-    setAnnouncement(`${blockTypes[source.type]} block moved to position ${to + 1} of ${blocks.length}.`);
+    if (from < 0 || to < 0 || to >= items.length || from === to) return;
+    const source = items[from];
+    onReorder(source.id, items[to].id);
+    setAnnouncement(`${describe(source)} moved to position ${to + 1} of ${items.length}.`);
   }
 
   return (
     <>
-      <div className="blog-section-header"><h2>Article blocks</h2></div>
-      {blocks.length > 1 && <p className="blog-hint">Drag a block by its handle, or use Up and Down to reorder it.</p>}
-      {blocks.map((block, index) => (
-        <div className="blog-block-row" key={block.id}
-          data-drop-edge={drag?.targetId === block.id ? (sourceIndex < index ? 'after' : 'before') : undefined}
+      {items.map((item, index) => (
+        <div className={`blog-reorder-row ${rowClass}`} key={item.id}
+          data-drop-edge={drag?.targetId === item.id ? (sourceIndex < index ? 'after' : 'before') : undefined}
           onDragOver={(event) => {
-            if (!drag || sourceIndex < 0 || drag.sourceId === block.id) return;
+            if (!drag || sourceIndex < 0 || drag.sourceId === item.id) return;
             event.preventDefault();
             event.dataTransfer.dropEffect = 'move';
-            if (drag.targetId !== block.id) setDrag({ ...drag, targetId: block.id });
+            if (drag.targetId !== item.id) setDrag({ ...drag, targetId: item.id });
           }}
           onDragLeave={(event) => {
-            if (drag?.targetId === block.id && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
+            if (drag?.targetId === item.id && !(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) {
               setDrag({ sourceId: drag.sourceId });
             }
           }}
           onDrop={(event) => {
-            if (!drag || sourceIndex < 0 || drag.sourceId === block.id) return;
+            if (!drag || sourceIndex < 0 || drag.sourceId === item.id) return;
             event.preventDefault();
             move(sourceIndex, index);
             setDrag(null);
           }}>
-          <BlockEditor block={block} index={index} count={blocks.length}
-            onChange={(update) => onUpdate(block.id, update)}
-            onMove={(direction) => move(index, index + direction)}
-            onRemove={() => onRemove(block.id)}
-            onDragStart={(event) => {
-              event.dataTransfer.effectAllowed = 'move';
-              event.dataTransfer.setData('application/x-decostudio-blog-block', block.id);
-              setDrag({ sourceId: block.id });
-            }}
-            onDragEnd={() => setDrag(null)}
-            trackUpload={trackUpload} />
+          {children(item, index, <>
+            {items.length > 1 && <span className={kind === 'block' ? 'blog-block-grip blog-reorder-grip' : 'blog-reorder-grip'}
+              draggable aria-hidden="true" title={`Drag to reorder ${kind} ${index + 1}`}
+              onDragStart={(event) => {
+                event.dataTransfer.effectAllowed = 'move';
+                event.dataTransfer.setData('application/x-decostudio-blog-item', item.id);
+                setDrag({ sourceId: item.id });
+              }} onDragEnd={() => setDrag(null)}>&#10303;</span>}
+            <button type="button" className="blog-button" disabled={index === 0} onClick={() => move(index, index - 1)} aria-label={`Move ${kind} ${index + 1} up`}>Up</button>
+            <button type="button" className="blog-button" disabled={index === items.length - 1} onClick={() => move(index, index + 1)} aria-label={`Move ${kind} ${index + 1} down`}>Down</button>
+          </>)}
         </div>
       ))}
       <p className="sr-only" role="status">{announcement}</p>
     </>
   );
+}
+
+function reorderById<Item extends { id: string }>(items: Item[], sourceId: string, targetId: string) {
+  const from = items.findIndex(({ id }) => id === sourceId);
+  const to = items.findIndex(({ id }) => id === targetId);
+  if (from < 0 || to < 0 || from === to) return items;
+  const ordered = [...items];
+  const [item] = ordered.splice(from, 1);
+  ordered.splice(to, 0, item);
+  return ordered;
 }
 
 function BlogWidgetPage() {
@@ -218,6 +220,7 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
   const [copyResult, setCopyResult] = useState({ code: '', message: '' });
   const codeRef = useRef<HTMLTextAreaElement>(null);
   const post = blog.posts.find(({ id }) => id === selected);
+  const orderedPosts = useMemo(() => orderedBlogPosts(blog), [blog]);
   const code = useMemo(() => blogEmbed(blog), [blog]);
   const preview = useMemo(() => blogPreviewDocument(blog, includeDrafts), [blog, includeDrafts]);
   const draft = saved.find(({ id }) => id === blog.id);
@@ -327,18 +330,6 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
     setPostError('');
   }
 
-  function moveBlock(sourceId: string, targetId: string) {
-    updatePost((current) => {
-      const from = current.blocks.findIndex(({ id }) => id === sourceId);
-      const to = current.blocks.findIndex(({ id }) => id === targetId);
-      if (from < 0 || to < 0 || from === to) return {};
-      const blocks = [...current.blocks];
-      const [block] = blocks.splice(from, 1);
-      blocks.splice(to, 0, block);
-      return { blocks };
-    });
-  }
-
   async function copyCode() {
     try {
       await navigator.clipboard.writeText(code);
@@ -397,14 +388,27 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
               <div className="blog-section-header"><h2>Posts</h2>
                 <button className="blog-button" type="button" onClick={addPost}>Add post</button>
               </div>
-              {blog.posts.length > 0 ? <div className="blog-post-list" aria-label="Choose a post">
-                {blog.posts.map((item) => (
-                  <button key={item.id} type="button" aria-pressed={item.id === selected}
-                    onClick={() => { setSelected(item.id); setPostError(''); }}>
-                    <span>{postName(item)}</span><small>{item.published ? 'Published' : 'Draft'}</small>
-                  </button>
-                ))}
-              </div> : <p className="blog-hint">Add your first post to start writing.</p>}
+              {orderedPosts.length > 0 ? (
+                <>
+                  {orderedPosts.length > 1 && <p className="blog-hint">Drag posts by their handles, or use Up and Down to set the order visitors see.</p>}
+                  <div className="blog-post-list" aria-label="Choose a post">
+                    <BlogReorderRows key={blog.id} items={orderedPosts} kind="post" rowClass="blog-post-row" describe={postName}
+                      onReorder={(source, target) => setBlog((current) => ({
+                        ...current, postOrder: 'manual', posts: reorderById(orderedBlogPosts(current), source, target),
+                      }))}>
+                      {(item, _index, controls) => (
+                        <>
+                          <button type="button" className="blog-post-select" aria-pressed={item.id === selected}
+                            onClick={() => { setSelected(item.id); setPostError(''); }}>
+                            <span>{postName(item)}</span><small>{item.published ? 'Published' : 'Draft'}</small>
+                          </button>
+                          <div className="blog-actions blog-row-controls">{controls}</div>
+                        </>
+                      )}
+                    </BlogReorderRows>
+                  </div>
+                </>
+              ) : <p className="blog-hint">Add your first post to start writing.</p>}
               {post && (
                 <>
                   <label>Post title<input value={post.title} onChange={(e) => updatePost({ title: e.target.value })} /></label>
@@ -424,11 +428,19 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                       onChange={(e) => setBlog({ ...blog, featuredId: e.target.checked ? post.id : '' })} />
                     Feature this post
                   </label>
-                  <ArticleBlocks key={'blocks:' + post.id} blocks={post.blocks} onReorder={moveBlock} trackUpload={trackUpload}
-                    onUpdate={(id, update) => updatePost((current) => ({
-                      blocks: current.blocks.map((item) => item.id === id ? { ...item, ...update } : item),
-                    }))}
-                    onRemove={(id) => updatePost((current) => ({ blocks: current.blocks.filter((item) => item.id !== id) }))} />
+                  <div className="blog-section-header"><h2>Article blocks</h2></div>
+                  {post.blocks.length > 1 && <p className="blog-hint">Drag a block by its handle, or use Up and Down to reorder it.</p>}
+                  <BlogReorderRows key={'blocks:' + post.id} items={post.blocks} kind="block" rowClass="blog-block-row"
+                    describe={(block) => blockTypes[block.type] + ' block'}
+                    onReorder={(source, target) => updatePost((current) => ({ blocks: reorderById(current.blocks, source, target) }))}>
+                    {(block, index, controls) => (
+                      <BlockEditor block={block} index={index} controls={controls} trackUpload={trackUpload}
+                        onChange={(update) => updatePost((current) => ({
+                          blocks: current.blocks.map((item) => item.id === block.id ? { ...item, ...update } : item),
+                        }))}
+                        onRemove={() => updatePost((current) => ({ blocks: current.blocks.filter(({ id }) => id !== block.id) }))} />
+                    )}
+                  </BlogReorderRows>
                   <div className="blog-actions">
                     <select aria-label="Block type" value={nextBlock} onChange={(e) => setNextBlock(e.target.value as BlockType)}>
                       {Object.entries(blockTypes).map(([type, label]) => <option key={type} value={type}>{label}</option>)}
@@ -455,18 +467,27 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   ...current, categories: [...current.categories, { id: blogId(), name: 'New category' }],
                 }))}>Add category</button>
               </div>
-              <p className="blog-hint">Assign categories in the Posts tab. Visitors can filter published posts by category.</p>
-              {blog.categories.map((category, index) => (
-                <div key={category.id} className="blog-category-row">
-                  <label>Category {index + 1} name<input value={category.name} onChange={(e) => setBlog({
-                    ...blog, categories: blog.categories.map((item) => item.id === category.id ? { ...item, name: e.target.value } : item),
-                  })} /></label>
-                  <button type="button" className="blog-button" aria-label={`Remove category ${index + 1}`} onClick={() => setBlog({
-                    ...blog, categories: blog.categories.filter(({ id }) => id !== category.id),
-                    posts: blog.posts.map((item) => item.categoryId === category.id ? { ...item, categoryId: '' } : item),
-                  })}>Remove</button>
-                </div>
-              ))}
+              <p className="blog-hint">Assign categories in the Posts tab. Reorder them here to change the order of the filters visitors see.</p>
+              <BlogReorderRows key={blog.id} items={blog.categories} kind="category" rowClass="blog-category-row"
+                describe={({ name }) => name.trim() || 'Untitled category'}
+                onReorder={(source, target) => setBlog((current) => ({
+                  ...current, categories: reorderById(current.categories, source, target),
+                }))}>
+                {(category, index, controls) => (
+                  <>
+                    <label>Category {index + 1} name<input value={category.name} onChange={(e) => setBlog({
+                      ...blog, categories: blog.categories.map((item) => item.id === category.id ? { ...item, name: e.target.value } : item),
+                    })} /></label>
+                    <div className="blog-actions blog-row-controls">
+                      {controls}
+                      <button type="button" className="blog-button" aria-label={`Remove category ${index + 1}`} onClick={() => setBlog({
+                        ...blog, categories: blog.categories.filter(({ id }) => id !== category.id),
+                        posts: blog.posts.map((item) => item.categoryId === category.id ? { ...item, categoryId: '' } : item),
+                      })}>Remove</button>
+                    </div>
+                  </>
+                )}
+              </BlogReorderRows>
             </div>
           )}
 
