@@ -64,6 +64,7 @@ export const blogHeaderTextShadows = {
 } as const;
 export const blogShadowBlurOptions = Array.from({ length: 21 }, (_, blur) => blur);
 export const blogShadowOffsetOptions = Array.from({ length: 41 }, (_, index) => index - 20);
+export const blogShadowOpacityOptions = Array.from({ length: 21 }, (_, index) => index * 5);
 export const defaultBlogShadowColor = '#000000';
 export type BlogHeaderTextShadow = keyof typeof blogHeaderTextShadows;
 export const blogHeaderTextOutlines = [
@@ -111,6 +112,8 @@ export type Blog = {
   titleShadowOffsetY?: number;
   introductionShadowOffsetX?: number;
   introductionShadowOffsetY?: number;
+  titleShadowOpacity?: number;
+  introductionShadowOpacity?: number;
   titleTextOutline?: number;
   introductionTextOutline?: number;
   titleOutlineColor?: string;
@@ -230,6 +233,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.titleShadowOffsetY === undefined || blogShadowOffsetOptions.some((offset) => offset === value.titleShadowOffsetY)) &&
     (value.introductionShadowOffsetX === undefined || blogShadowOffsetOptions.some((offset) => offset === value.introductionShadowOffsetX)) &&
     (value.introductionShadowOffsetY === undefined || blogShadowOffsetOptions.some((offset) => offset === value.introductionShadowOffsetY)) &&
+    (value.titleShadowOpacity === undefined || blogShadowOpacityOptions.some((opacity) => opacity === value.titleShadowOpacity)) &&
+    (value.introductionShadowOpacity === undefined || blogShadowOpacityOptions.some((opacity) => opacity === value.introductionShadowOpacity)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&

@@ -12,6 +12,55 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('applies independent shadow opacity including zero and preserves it through a backup restore', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title shadow opacity', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction shadow opacity', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+
+  function checkShadows(titleShadow: string, introShadow: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-shadow')).toBe(titleShadow);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-shadow')).toBe(introShadow);
+    }
+  }
+  const defaultTitle = '-4px 3px 8px rgba(128, 48, 64, 0.55)';
+  const transparentTitle = '-4px 3px 8px rgba(128, 48, 64, 0)';
+  const opaqueIntro = '0 1px 2px rgba(0, 0, 0, 1)';
+  edit('Title text shadow', 'strong');
+  edit('Title shadow color', '#803040');
+  edit('Title shadow blur', '8');
+  edit('Title horizontal shadow offset', '-4');
+  edit('Introduction text shadow', 'subtle');
+  checkShadows(defaultTitle, '0 1px 2px rgba(0, 0, 0, 0.25)');
+  edit('Title shadow opacity', '0');
+  edit('Introduction shadow opacity', '100');
+  checkShadows(transparentTitle, opaqueIntro);
+  edit('Introduction text shadow', 'none');
+  checkShadows(transparentTitle, 'none');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleShadowOpacity: 0, introductionShadowOpacity: 100 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('0');
+  expect(intro()).toHaveValue('100');
+  edit('Introduction text shadow', 'subtle');
+  checkShadows(transparentTitle, opaqueIntro);
+  edit('Title shadow opacity', '');
+  checkShadows(defaultTitle, opaqueIntro);
+});
+
 test('keeps independent shadow offsets, including zero, through a backup restore', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
