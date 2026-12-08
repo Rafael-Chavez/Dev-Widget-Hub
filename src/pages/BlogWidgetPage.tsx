@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogHeaderFontStyle, BlogHeaderTextDecoration, BlogHeaderTextShadow, BlogHeaderTextTransform, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
-import { blogShadowBlurOptions } from './blogDrafts';
+import { blogShadowBlurOptions, blogShadowOffsetOptions } from './blogDrafts';
 import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontStyles, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextDecorations, blogHeaderTextOutlines, blogHeaderTextShadows, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, defaultBlogShadowColor, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
@@ -15,6 +15,20 @@ const pageSizes = Array.from({ length: maxBlogPageSize }, (_, index) => index + 
 const postName = (post: BlogPost) => post.title.trim() || 'Untitled post';
 
 type TrackUpload = (change: number) => void;
+
+function BlogShadowOffset({ label, value, onChange }: {
+  label: string; value?: number; onChange: (offset: number | undefined) => void;
+}) {
+  return (
+    <label>
+      {label}
+      <select value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? undefined : Number(e.target.value))}>
+        <option value="">Preset default</option>
+        {blogShadowOffsetOptions.map((offset) => <option key={offset} value={offset}>{offset} px</option>)}
+      </select>
+    </label>
+  );
+}
 
 function BlogTextColor({ label, color, defaultColor, onChange }: {
   label: string; color?: string; defaultColor: string; onChange: (color: string | undefined) => void;
@@ -594,6 +608,10 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {blogShadowBlurOptions.map((blur) => <option key={blur} value={blur}>{blur} px</option>)}
                 </select>
               </label>
+              <BlogShadowOffset label="Title horizontal shadow offset" value={blog.titleShadowOffsetX}
+                onChange={(titleShadowOffsetX) => setBlog({ ...blog, titleShadowOffsetX })} />
+              <BlogShadowOffset label="Title vertical shadow offset" value={blog.titleShadowOffsetY}
+                onChange={(titleShadowOffsetY) => setBlog({ ...blog, titleShadowOffsetY })} />
               <BlogTextColor label="Title shadow color" color={blog.titleShadowColor} defaultColor={defaultBlogShadowColor}
                 onChange={(titleShadowColor) => setBlog({ ...blog, titleShadowColor })} />
               <label>
@@ -690,6 +708,10 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {blogShadowBlurOptions.map((blur) => <option key={blur} value={blur}>{blur} px</option>)}
                 </select>
               </label>
+              <BlogShadowOffset label="Introduction horizontal shadow offset" value={blog.introductionShadowOffsetX}
+                onChange={(introductionShadowOffsetX) => setBlog({ ...blog, introductionShadowOffsetX })} />
+              <BlogShadowOffset label="Introduction vertical shadow offset" value={blog.introductionShadowOffsetY}
+                onChange={(introductionShadowOffsetY) => setBlog({ ...blog, introductionShadowOffsetY })} />
               <BlogTextColor label="Introduction shadow color" color={blog.introductionShadowColor} defaultColor={defaultBlogShadowColor}
                 onChange={(introductionShadowColor) => setBlog({ ...blog, introductionShadowColor })} />
               <label>
