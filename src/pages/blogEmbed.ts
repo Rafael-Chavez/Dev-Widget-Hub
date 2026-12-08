@@ -1,5 +1,5 @@
 import type { Blog, BlogBlock, BlogHeaderTextShadow, BlogPost } from './blogDrafts';
-import { blogHeaderFontFamilies, blogHeaderTextShadows, defaultBlogPageSize, defaultBlogShadowColor, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
+import { blogHeaderFontFamilies, blogHeaderTextShadows, blogTemplates, defaultBlogPageSize, defaultBlogShadowColor, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
 import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
 import { isBlogImageUpload } from './blogImages';
@@ -68,17 +68,26 @@ function postMetadata(post: BlogPost, blog: Blog, date: Date | undefined, minute
   return dateText || author || estimate ? '<div class="dwh-blog-meta">' + dateText + author + estimate + '</div>' : '';
 }
 
+function rgba(hex: string, alpha: number) {
+  const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16));
+  return `rgba(${channels.join(', ')}, ${alpha})`;
+}
+
+function outlineColor(color: string | undefined, opacity: number | undefined, accent: string) {
+  const custom = isBlogTextColor(color) ? color : undefined;
+  return opacity === undefined ? custom : rgba(custom ?? accent, opacity / 100);
+}
+
 function textShadow(preset: BlogHeaderTextShadow, overrides: {
   color?: string; blur?: number; offsetX?: number; offsetY?: number; opacity?: number;
 }) {
   if (preset === 'none') return 'none';
   const { color, blur, offsetX, offsetY, opacity } = overrides;
   const hex = isBlogTextColor(color) ? color : defaultBlogShadowColor;
-  const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16));
   const defaults = blogHeaderTextShadows[preset];
   const horizontal = offsetX === undefined ? '0' : `${offsetX}px`;
   const alpha = opacity === undefined ? defaults.opacity : opacity / 100;
-  return `${horizontal} ${offsetY ?? defaults.offsetY}px ${blur ?? defaults.blur}px rgba(${channels.join(', ')}, ${alpha})`;
+  return `${horizontal} ${offsetY ?? defaults.offsetY}px ${blur ?? defaults.blur}px ${rgba(hex, alpha)}`;
 }
 
 export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false } = {}) {
@@ -86,6 +95,9 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
   const introduction = blog.showIntroduction !== false ? escapeHtml(blog.description.trim()) : '';
   const headerContent = (blog.showTitle !== false ? `<h2>${title}</h2>` : '') +
     (introduction ? `<p>${introduction}</p>` : '');
+  const { accent } = blogTemplates[blog.template];
+  const titleOutlineColor = outlineColor(blog.titleOutlineColor, blog.titleOutlineOpacity, accent);
+  const introOutlineColor = outlineColor(blog.introductionOutlineColor, blog.introductionOutlineOpacity, accent);
   const headerStyles = [
     blog.titleFontSize && `--dwh-blog-title-size:${blog.titleFontSize}px`,
     blog.introductionFontSize && `--dwh-blog-introduction-size:${blog.introductionFontSize}px`,
@@ -114,8 +126,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     })}`,
     blog.titleTextOutline !== undefined && `--dwh-blog-title-outline:${blog.titleTextOutline}px`,
     blog.introductionTextOutline !== undefined && `--dwh-blog-introduction-outline:${blog.introductionTextOutline}px`,
-    isBlogTextColor(blog.titleOutlineColor) && `--dwh-blog-title-outline-color:${blog.titleOutlineColor}`,
-    isBlogTextColor(blog.introductionOutlineColor) && `--dwh-blog-introduction-outline-color:${blog.introductionOutlineColor}`,
+    titleOutlineColor && `--dwh-blog-title-outline-color:${titleOutlineColor}`,
+    introOutlineColor && `--dwh-blog-introduction-outline-color:${introOutlineColor}`,
     isBlogTextColor(blog.titleColor) && `--dwh-blog-title-color:${blog.titleColor}`,
     isBlogTextColor(blog.introductionColor) && `--dwh-blog-introduction-color:${blog.introductionColor}`,
   ].filter(Boolean).join(';');

@@ -12,6 +12,49 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('applies independent outline opacity to custom colors and template accents through a backup restore', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title outline opacity', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction outline opacity', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+
+  function checkColors(titleColor: string, introColor: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-outline-color')).toBe(titleColor);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-outline-color')).toBe(introColor);
+      expect(header.style.getPropertyValue('--dwh-blog-title-outline')).toBe('1.5px');
+    }
+  }
+  edit('Title text outline', '1.5');
+  edit('Title outline color', '#803040');
+  edit('Title outline opacity', '0');
+  checkColors('rgba(128, 48, 64, 0)', '');
+  edit('Introduction outline opacity', '50');
+  checkColors('rgba(128, 48, 64, 0)', 'rgba(40, 93, 73, 0.5)');
+  click('Night Edition');
+  checkColors('rgba(128, 48, 64, 0)', 'rgba(190, 209, 251, 0.5)');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleOutlineOpacity: 0, introductionOutlineOpacity: 50 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('0');
+  expect(intro()).toHaveValue('50');
+  checkColors('rgba(128, 48, 64, 0)', 'rgba(190, 209, 251, 0.5)');
+  edit('Title outline opacity', '');
+  checkColors('#803040', 'rgba(190, 209, 251, 0.5)');
+});
+
 test('applies independent shadow opacity including zero and preserves it through a backup restore', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
