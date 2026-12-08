@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogHeaderFontStyle, BlogHeaderTextDecoration, BlogHeaderTextShadow, BlogHeaderTextTransform, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
-import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontStyles, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextDecorations, blogHeaderTextOutlines, blogHeaderTextShadows, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, maxBlogPageSize } from './blogDrafts';
+import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontStyles, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextDecorations, blogHeaderTextOutlines, blogHeaderTextShadows, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, defaultBlogShadowColor, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
 import { createBlogBackup, parseBlogBackup } from './blogBackup';
@@ -585,6 +585,8 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {Object.entries(blogHeaderTextShadows).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
+              <BlogTextColor label="Title shadow color" color={blog.titleShadowColor} defaultColor={defaultBlogShadowColor}
+                onChange={(titleShadowColor) => setBlog({ ...blog, titleShadowColor })} />
               <label>
                 Title text outline
                 <select value={blog.titleTextOutline ?? 0}
@@ -671,6 +673,8 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {Object.entries(blogHeaderTextShadows).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
+              <BlogTextColor label="Introduction shadow color" color={blog.introductionShadowColor} defaultColor={defaultBlogShadowColor}
+                onChange={(introductionShadowColor) => setBlog({ ...blog, introductionShadowColor })} />
               <label>
                 Introduction text outline
                 <select value={blog.introductionTextOutline ?? 0}

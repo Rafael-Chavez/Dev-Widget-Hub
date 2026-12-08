@@ -12,6 +12,50 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('keeps independent shadow colors and preset opacity through a backup restore', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title shadow color', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction shadow color', { exact: true });
+  expect(title()).toHaveValue('#000000');
+  expect(intro()).toHaveValue('#000000');
+
+  function checkShadows(titleShadow: string, introShadow: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-shadow')).toBe(titleShadow);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-shadow')).toBe(introShadow);
+    }
+  }
+  const titleShadow = '0 3px 6px rgba(128, 48, 64, 0.55)';
+  const introShadow = '0 1px 2px rgba(35, 69, 103, 0.25)';
+  edit('Title text shadow', 'strong');
+  edit('Introduction text shadow', 'subtle');
+  edit('Title shadow color', '#803040');
+  checkShadows(titleShadow, '0 1px 2px rgba(0, 0, 0, 0.25)');
+  edit('Introduction shadow color', '#234567');
+  edit('Title text shadow', 'none');
+  checkShadows('none', introShadow);
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleShadowColor: '#803040', introductionShadowColor: '#234567' });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('#803040');
+  expect(intro()).toHaveValue('#234567');
+  edit('Title text shadow', 'strong');
+  checkShadows(titleShadow, introShadow);
+  click('Template default for title shadow color');
+  checkShadows('0 3px 6px rgba(0, 0, 0, 0.55)', introShadow);
+});
+
 test('sets outline colors independently and restores them from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
