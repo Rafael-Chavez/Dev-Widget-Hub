@@ -58,10 +58,11 @@ export const blogHeaderFontStyles = [
 export type BlogHeaderFontStyle = typeof blogHeaderFontStyles[number]['value'];
 export const blogHeaderTextShadows = {
   none: { label: 'None' },
-  subtle: { label: 'Subtle', offsets: '0 1px 2px', opacity: 0.25 },
-  medium: { label: 'Medium', offsets: '0 2px 4px', opacity: 0.4 },
-  strong: { label: 'Strong', offsets: '0 3px 6px', opacity: 0.55 },
+  subtle: { label: 'Subtle', offsets: '0 1px', blur: 2, opacity: 0.25 },
+  medium: { label: 'Medium', offsets: '0 2px', blur: 4, opacity: 0.4 },
+  strong: { label: 'Strong', offsets: '0 3px', blur: 6, opacity: 0.55 },
 } as const;
+export const blogShadowBlurOptions = Array.from({ length: 21 }, (_, blur) => blur);
 export const defaultBlogShadowColor = '#000000';
 export type BlogHeaderTextShadow = keyof typeof blogHeaderTextShadows;
 export const blogHeaderTextOutlines = [
@@ -103,6 +104,8 @@ export type Blog = {
   introductionTextShadow?: BlogHeaderTextShadow;
   titleShadowColor?: string;
   introductionShadowColor?: string;
+  titleShadowBlur?: number;
+  introductionShadowBlur?: number;
   titleTextOutline?: number;
   introductionTextOutline?: number;
   titleOutlineColor?: string;
@@ -216,6 +219,8 @@ export function isBlog(value: unknown): value is Blog {
     (value.introductionOutlineColor === undefined || isBlogTextColor(value.introductionOutlineColor)) &&
     (value.titleShadowColor === undefined || isBlogTextColor(value.titleShadowColor)) &&
     (value.introductionShadowColor === undefined || isBlogTextColor(value.introductionShadowColor)) &&
+    (value.titleShadowBlur === undefined || blogShadowBlurOptions.some((blur) => blur === value.titleShadowBlur)) &&
+    (value.introductionShadowBlur === undefined || blogShadowBlurOptions.some((blur) => blur === value.introductionShadowBlur)) &&
     (value.titleColor === undefined || isBlogTextColor(value.titleColor)) &&
     (value.introductionColor === undefined || isBlogTextColor(value.introductionColor)) &&
     (value.postOrder === undefined || value.postOrder === 'manual') &&

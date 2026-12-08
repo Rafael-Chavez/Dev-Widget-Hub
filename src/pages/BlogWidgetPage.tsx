@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { blogId, blogTemplates, blockTypes, demoBlog, newBlock, newBlog, newPost, orderedBlogPosts, readBlogDrafts, readLegacyBlogDrafts, restoreBlogDrafts, saveBlogDraft } from './blogDrafts';
 import type { Blog, BlogBlock, BlogHeaderAlignment, BlogHeaderFontFamily, BlogHeaderFontStyle, BlogHeaderTextDecoration, BlogHeaderTextShadow, BlogHeaderTextTransform, BlogPost, BlogTemplate, BlockType } from './blogDrafts';
+import { blogShadowBlurOptions } from './blogDrafts';
 import { blogHeaderAlignments, blogHeaderFontFamilies, blogHeaderFontStyles, blogHeaderFontWeights, blogHeaderLetterSpacings, blogHeaderLineHeights, blogHeaderTextDecorations, blogHeaderTextOutlines, blogHeaderTextShadows, blogHeaderTextTransforms, blogIntroductionFontSizes, blogTitleFontSizes, defaultBlogPageSize, defaultBlogShadowColor, maxBlogPageSize } from './blogDrafts';
 import { blogEmbed, blogHttpUrl, blogPreviewDocument } from './blogEmbed';
 import { blogImageAccept, isBlogImageUpload, readBlogImage } from './blogImages';
@@ -585,6 +586,14 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                   {Object.entries(blogHeaderTextShadows).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
                 </select>
               </label>
+              <label>
+                Title shadow blur
+                <select value={blog.titleShadowBlur ?? ''}
+                  onChange={(e) => setBlog({ ...blog, titleShadowBlur: e.target.value === '' ? undefined : Number(e.target.value) })}>
+                  <option value="">Preset default</option>
+                  {blogShadowBlurOptions.map((blur) => <option key={blur} value={blur}>{blur} px</option>)}
+                </select>
+              </label>
               <BlogTextColor label="Title shadow color" color={blog.titleShadowColor} defaultColor={defaultBlogShadowColor}
                 onChange={(titleShadowColor) => setBlog({ ...blog, titleShadowColor })} />
               <label>
@@ -671,6 +680,14 @@ function BlogEditor({ initialDrafts }: { initialDrafts: Blog[] }) {
                 <select value={blog.introductionTextShadow ?? 'none'}
                   onChange={(e) => setBlog({ ...blog, introductionTextShadow: e.target.value as BlogHeaderTextShadow })}>
                   {Object.entries(blogHeaderTextShadows).map(([value, { label }]) => <option key={value} value={value}>{label}</option>)}
+                </select>
+              </label>
+              <label>
+                Introduction shadow blur
+                <select value={blog.introductionShadowBlur ?? ''}
+                  onChange={(e) => setBlog({ ...blog, introductionShadowBlur: e.target.value === '' ? undefined : Number(e.target.value) })}>
+                  <option value="">Preset default</option>
+                  {blogShadowBlurOptions.map((blur) => <option key={blur} value={blur}>{blur} px</option>)}
                 </select>
               </label>
               <BlogTextColor label="Introduction shadow color" color={blog.introductionShadowColor} defaultColor={defaultBlogShadowColor}
