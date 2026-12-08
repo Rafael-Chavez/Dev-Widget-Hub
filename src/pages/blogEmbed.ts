@@ -68,12 +68,12 @@ function postMetadata(post: BlogPost, blog: Blog, date: Date | undefined, minute
   return dateText || author || estimate ? '<div class="dwh-blog-meta">' + dateText + author + estimate + '</div>' : '';
 }
 
-function textShadow(preset: BlogHeaderTextShadow, color?: string) {
+function textShadow(preset: BlogHeaderTextShadow, color?: string, customBlur?: number) {
   if (preset === 'none') return 'none';
   const hex = isBlogTextColor(color) ? color : defaultBlogShadowColor;
   const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16));
-  const { offsets, opacity } = blogHeaderTextShadows[preset];
-  return `${offsets} rgba(${channels.join(', ')}, ${opacity})`;
+  const { offsets, blur, opacity } = blogHeaderTextShadows[preset];
+  return `${offsets} ${customBlur ?? blur}px rgba(${channels.join(', ')}, ${opacity})`;
 }
 
 export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false } = {}) {
@@ -98,8 +98,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     blog.introductionTextTransform && `--dwh-blog-introduction-transform:${blog.introductionTextTransform}`,
     blog.titleTextDecoration && `--dwh-blog-title-decoration:${blog.titleTextDecoration}`,
     blog.introductionTextDecoration && `--dwh-blog-introduction-decoration:${blog.introductionTextDecoration}`,
-    blog.titleTextShadow && `--dwh-blog-title-shadow:${textShadow(blog.titleTextShadow, blog.titleShadowColor)}`,
-    blog.introductionTextShadow && `--dwh-blog-introduction-shadow:${textShadow(blog.introductionTextShadow, blog.introductionShadowColor)}`,
+    blog.titleTextShadow && `--dwh-blog-title-shadow:${textShadow(blog.titleTextShadow, blog.titleShadowColor, blog.titleShadowBlur)}`,
+    blog.introductionTextShadow && `--dwh-blog-introduction-shadow:${textShadow(blog.introductionTextShadow, blog.introductionShadowColor, blog.introductionShadowBlur)}`,
     blog.titleTextOutline !== undefined && `--dwh-blog-title-outline:${blog.titleTextOutline}px`,
     blog.introductionTextOutline !== undefined && `--dwh-blog-introduction-outline:${blog.introductionTextOutline}px`,
     isBlogTextColor(blog.titleOutlineColor) && `--dwh-blog-title-outline-color:${blog.titleOutlineColor}`,

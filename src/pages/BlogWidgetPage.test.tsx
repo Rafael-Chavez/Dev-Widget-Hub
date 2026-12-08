@@ -12,6 +12,53 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('applies separate shadow blur overrides and restores zero blur from a backup', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const title = () => screen.getByLabelText('Title shadow blur', { exact: true });
+  const intro = () => screen.getByLabelText('Introduction shadow blur', { exact: true });
+  expect(title()).toHaveValue('');
+  expect(intro()).toHaveValue('');
+
+  function checkShadows(titleShadow: string, introShadow: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-shadow')).toBe(titleShadow);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-shadow')).toBe(introShadow);
+    }
+  }
+  const defaultTitle = '0 3px 6px rgba(128, 48, 64, 0.55)';
+  const sharpTitle = '0 3px 0px rgba(128, 48, 64, 0.55)';
+  const blurredIntro = '0 1px 12px rgba(0, 0, 0, 0.25)';
+  edit('Title text shadow', 'strong');
+  edit('Title shadow color', '#803040');
+  edit('Introduction text shadow', 'subtle');
+  checkShadows(defaultTitle, '0 1px 2px rgba(0, 0, 0, 0.25)');
+  edit('Title shadow blur', '0');
+  edit('Introduction shadow blur', '12');
+  checkShadows(sharpTitle, blurredIntro);
+  edit('Introduction text shadow', 'none');
+  checkShadows(sharpTitle, 'none');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({ titleShadowBlur: 0, introductionShadowBlur: 12 });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  expect(title()).toHaveValue('0');
+  expect(intro()).toHaveValue('12');
+  edit('Introduction text shadow', 'subtle');
+  checkShadows(sharpTitle, blurredIntro);
+  edit('Title shadow blur', '');
+  checkShadows(defaultTitle, blurredIntro);
+});
+
 test('keeps independent shadow colors and preset opacity through a backup restore', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
