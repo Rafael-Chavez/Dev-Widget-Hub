@@ -1,5 +1,5 @@
-import type { Blog, BlogBlock, BlogPost } from './blogDrafts';
-import { blogHeaderFontFamilies, blogHeaderTextShadows, defaultBlogPageSize, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
+import type { Blog, BlogBlock, BlogHeaderTextShadow, BlogPost } from './blogDrafts';
+import { blogHeaderFontFamilies, blogHeaderTextShadows, defaultBlogPageSize, defaultBlogShadowColor, isBlogTextColor, orderedBlogPosts } from './blogDrafts';
 import { blogEmbedStyles } from './blogEmbedStyles';
 import { initBlogReader } from './blogReader';
 import { isBlogImageUpload } from './blogImages';
@@ -68,6 +68,14 @@ function postMetadata(post: BlogPost, blog: Blog, date: Date | undefined, minute
   return dateText || author || estimate ? '<div class="dwh-blog-meta">' + dateText + author + estimate + '</div>' : '';
 }
 
+function textShadow(preset: BlogHeaderTextShadow, color?: string) {
+  if (preset === 'none') return 'none';
+  const hex = isBlogTextColor(color) ? color : defaultBlogShadowColor;
+  const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16));
+  const { offsets, opacity } = blogHeaderTextShadows[preset];
+  return `${offsets} rgba(${channels.join(', ')}, ${opacity})`;
+}
+
 export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false } = {}) {
   const title = escapeHtml(blog.title.trim() || 'Blog');
   const introduction = blog.showIntroduction !== false ? escapeHtml(blog.description.trim()) : '';
@@ -90,8 +98,8 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     blog.introductionTextTransform && `--dwh-blog-introduction-transform:${blog.introductionTextTransform}`,
     blog.titleTextDecoration && `--dwh-blog-title-decoration:${blog.titleTextDecoration}`,
     blog.introductionTextDecoration && `--dwh-blog-introduction-decoration:${blog.introductionTextDecoration}`,
-    blog.titleTextShadow && `--dwh-blog-title-shadow:${blogHeaderTextShadows[blog.titleTextShadow].shadow}`,
-    blog.introductionTextShadow && `--dwh-blog-introduction-shadow:${blogHeaderTextShadows[blog.introductionTextShadow].shadow}`,
+    blog.titleTextShadow && `--dwh-blog-title-shadow:${textShadow(blog.titleTextShadow, blog.titleShadowColor)}`,
+    blog.introductionTextShadow && `--dwh-blog-introduction-shadow:${textShadow(blog.introductionTextShadow, blog.introductionShadowColor)}`,
     blog.titleTextOutline !== undefined && `--dwh-blog-title-outline:${blog.titleTextOutline}px`,
     blog.introductionTextOutline !== undefined && `--dwh-blog-introduction-outline:${blog.introductionTextOutline}px`,
     isBlogTextColor(blog.titleOutlineColor) && `--dwh-blog-title-outline-color:${blog.titleOutlineColor}`,
