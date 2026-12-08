@@ -69,15 +69,16 @@ function postMetadata(post: BlogPost, blog: Blog, date: Date | undefined, minute
 }
 
 function textShadow(preset: BlogHeaderTextShadow, overrides: {
-  color?: string; blur?: number; offsetX?: number; offsetY?: number;
+  color?: string; blur?: number; offsetX?: number; offsetY?: number; opacity?: number;
 }) {
   if (preset === 'none') return 'none';
-  const { color, blur, offsetX, offsetY } = overrides;
+  const { color, blur, offsetX, offsetY, opacity } = overrides;
   const hex = isBlogTextColor(color) ? color : defaultBlogShadowColor;
   const channels = [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16));
   const defaults = blogHeaderTextShadows[preset];
   const horizontal = offsetX === undefined ? '0' : `${offsetX}px`;
-  return `${horizontal} ${offsetY ?? defaults.offsetY}px ${blur ?? defaults.blur}px rgba(${channels.join(', ')}, ${defaults.opacity})`;
+  const alpha = opacity === undefined ? defaults.opacity : opacity / 100;
+  return `${horizontal} ${offsetY ?? defaults.offsetY}px ${blur ?? defaults.blur}px rgba(${channels.join(', ')}, ${alpha})`;
 }
 
 export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false } = {}) {
@@ -104,10 +105,12 @@ export function blogEmbed(blog: Blog, { preview = false, includeDrafts = false }
     blog.introductionTextDecoration && `--dwh-blog-introduction-decoration:${blog.introductionTextDecoration}`,
     blog.titleTextShadow && `--dwh-blog-title-shadow:${textShadow(blog.titleTextShadow, {
       color: blog.titleShadowColor, blur: blog.titleShadowBlur, offsetX: blog.titleShadowOffsetX, offsetY: blog.titleShadowOffsetY,
+      opacity: blog.titleShadowOpacity,
     })}`,
     blog.introductionTextShadow && `--dwh-blog-introduction-shadow:${textShadow(blog.introductionTextShadow, {
       color: blog.introductionShadowColor, blur: blog.introductionShadowBlur,
       offsetX: blog.introductionShadowOffsetX, offsetY: blog.introductionShadowOffsetY,
+      opacity: blog.introductionShadowOpacity,
     })}`,
     blog.titleTextOutline !== undefined && `--dwh-blog-title-outline:${blog.titleTextOutline}px`,
     blog.introductionTextOutline !== undefined && `--dwh-blog-introduction-outline:${blog.introductionTextOutline}px`,
