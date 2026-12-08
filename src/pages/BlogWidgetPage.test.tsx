@@ -12,6 +12,53 @@ const code = () => screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Blo
 
 beforeEach(() => localStorage.clear());
 
+test('keeps independent shadow offsets, including zero, through a backup restore', async () => {
+  const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  const labels = ['Title horizontal shadow offset', 'Title vertical shadow offset',
+    'Introduction horizontal shadow offset', 'Introduction vertical shadow offset'];
+  const offset = (label: string) => screen.getByLabelText(label, { exact: true });
+  labels.forEach((label) => expect(offset(label)).toHaveValue(''));
+  edit('Title text shadow', 'strong');
+  edit('Title shadow color', '#803040');
+  edit('Title shadow blur', '8');
+  edit('Introduction text shadow', 'subtle');
+  const values = ['-4', '0', '5', '-3'];
+  labels.forEach((label, index) => edit(label, values[index]));
+
+  function checkShadows(titleShadow: string, introShadow: string) {
+    for (const markup of [code(), screen.getByTitle('Blog live preview').getAttribute('srcdoc')!]) {
+      const html = document.createElement('div');
+      html.innerHTML = markup;
+      const header = html.querySelector<HTMLElement>('.dwh-blog-header')!;
+      expect(header.style.getPropertyValue('--dwh-blog-title-shadow')).toBe(titleShadow);
+      expect(header.style.getPropertyValue('--dwh-blog-introduction-shadow')).toBe(introShadow);
+    }
+  }
+  const titleShadow = '-4px 0px 8px rgba(128, 48, 64, 0.55)';
+  const introShadow = '5px -3px 2px rgba(0, 0, 0, 0.25)';
+  checkShadows(titleShadow, introShadow);
+  edit('Introduction text shadow', 'none');
+  checkShadows(titleShadow, 'none');
+
+  click('Save blog');
+  await screen.findByText('Blog saved in this browser.');
+  const drafts = parseBlogBackup(createBlogBackup(await readBlogDrafts()));
+  expect(drafts[0]).toMatchObject({
+    titleShadowOffsetX: -4, titleShadowOffsetY: 0, introductionShadowOffsetX: 5, introductionShadowOffsetY: -3,
+  });
+  builder.unmount();
+  localStorage.clear();
+  await restoreBlogDrafts(drafts);
+  render(<BlogWidgetPage />, { wrapper: MemoryRouter });
+  click('Design');
+  labels.forEach((label, index) => expect(offset(label)).toHaveValue(values[index]));
+  edit('Introduction text shadow', 'subtle');
+  checkShadows(titleShadow, introShadow);
+  edit('Title vertical shadow offset', '');
+  checkShadows('-4px 3px 8px rgba(128, 48, 64, 0.55)', introShadow);
+});
+
 test('applies separate shadow blur overrides and restores zero blur from a backup', async () => {
   const builder = render(<BlogWidgetPage />, { wrapper: MemoryRouter });
   click('Design');
