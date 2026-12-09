@@ -86,13 +86,14 @@ export default function GangSheetBuilderPage() {
   const canUndo = history.undo.length > 0 || pendingEdit;
   const canRedo = history.redo.length > 0 && !pendingEdit;
 
+  const cartHost: Window | null = window.parent !== window ? window.parent : window.opener;
   const isCartTest = embedded && params.get('cartTest') === '1' &&
-    size.width === 22 && size.length === 24 && window.parent !== window;
+    size.width === 22 && size.length === 24 && !!cartHost;
   useEffect(() => {
-    if (!isCartTest) return;
+    if (!isCartTest || !cartHost) return;
     const allowedParents = new Set([...cartTestStores, window.location.origin]);
     function receiveCartMessage(event: MessageEvent) {
-      if (event.source !== window.parent || !allowedParents.has(event.origin)) return;
+      if (event.source !== cartHost || !allowedParents.has(event.origin)) return;
       const data = event.data;
       if (!data || data.productId !== '346243446') return;
       if (data.type === 'gang-sheet-cart:ready') setCartOrigin(event.origin);
@@ -107,14 +108,14 @@ export default function GangSheetBuilderPage() {
     }
     window.addEventListener('message', receiveCartMessage);
     allowedParents.forEach((origin) => {
-      window.parent.postMessage({ type: 'gang-sheet-cart:hello', productId: '346243446' }, origin);
+      cartHost.postMessage({ type: 'gang-sheet-cart:hello', productId: '346243446' }, origin);
     });
     return () => {
       window.removeEventListener('message', receiveCartMessage);
       window.clearTimeout(pendingCart.current?.timeout);
       pendingCart.current = undefined;
     };
-  }, [isCartTest]);
+  }, [isCartTest, cartHost]);
 
   useEffect(() => {
     mounted.current = true;
@@ -305,7 +306,7 @@ export default function GangSheetBuilderPage() {
   }
 
   async function addTestSheetToCart() {
-    if (busy || !cartOrigin || !sizeOk || !items.length || invalid || overlapping) return;
+    if (busy || !cartHost || !cartOrigin || !sizeOk || !items.length || invalid || overlapping) return;
     setCartPending(true);
     setMessage('Preparing the print PNG for the test cart…');
     try {
@@ -318,7 +319,7 @@ export default function GangSheetBuilderPage() {
         setMessage('The product page did not confirm the handoff. Check the cart before retrying.');
       }, 65_000);
       pendingCart.current = { id, timeout };
-      window.parent.postMessage({ type: 'gang-sheet-cart:add', id, productId: '346243446', png }, cartOrigin);
+      cartHost.postMessage({ type: 'gang-sheet-cart:add', id, productId: '346243446', png }, cartOrigin);
     } catch (error) {
       window.clearTimeout(pendingCart.current?.timeout);
       pendingCart.current = undefined;

@@ -21,3 +21,5 @@ The storefront script is scoped to the Detail ATL product `346243446` and requir
 5. Remove the temporary template block after the test.
 
 The storefront origin and product ID are fixed to the existing Detail ATL setup. For a separate DecoNetwork test storefront or product, update both sides of the bridge to use that test environment's exact origin, product ID, and upload field. Keep the entire flow in a test environment through the Business Hub check.
+
+For an authenticated preview that blocks embeds, put the bridge JavaScript inline in the draft template using `<script data-builder-origin="https://example.test">` and the contents of `public/gang-sheet-deco-cart-test.js`. Use the signed-in preview origin in that attribute. The bridge opens the builder in a separate window and keeps the product page open for the upload and cart.

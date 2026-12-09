@@ -3,7 +3,9 @@
 
   const script = document.currentScript;
   if (!script) return;
-  const builder = new URL('/gang-sheet-builder', script.src);
+  const popupOrigin = script.getAttribute('data-builder-origin');
+  const builder = new URL('/gang-sheet-builder', popupOrigin || script.src);
+  if (popupOrigin && builder.protocol !== 'https:') return;
   const productId = '346243446';
   const stores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.secure-decoration.com'];
   const isProductTest = stores.includes(location.origin) &&
@@ -14,19 +16,17 @@
   if (!isProductTest && !isFixture) return;
 
   const mount = document.getElementById('gang-sheet-cart-test');
-  if (!mount || mount.querySelector('iframe')) return;
-  const frame = document.createElement('iframe');
-  frame.title = 'Gang Sheet Builder cart test';
-  frame.style = 'width:100%;height:1100px;border:0';
+  if (!mount || mount.hasChildNodes()) return;
+  let builderWindow;
   const status = document.createElement('p');
   status.setAttribute('role', 'status');
   status.textContent = 'Test product only. Set the quantity on the product form before adding the sheet.';
-  mount.append(status, frame);
+  mount.append(status);
   let busy = false;
   let cartRequested = false;
 
   function reply(message) {
-    frame.contentWindow.postMessage({ ...message, productId }, builder.origin);
+    builderWindow.postMessage({ ...message, productId }, builder.origin);
   }
 
   async function upload(png, id) {
@@ -81,7 +81,7 @@
   }
 
   window.addEventListener('message', async event => {
-    if (event.source !== frame.contentWindow || event.origin !== builder.origin) return;
+    if (!builderWindow || event.source !== builderWindow || event.origin !== builder.origin) return;
     const data = event.data;
     if (!data || data.productId !== productId) return;
     if (data.type === 'gang-sheet-cart:hello') {
@@ -118,5 +118,25 @@
     length: '24',
     cartTest: '1',
   });
-  frame.src = builder.href;
+  if (popupOrigin) {
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.textContent = 'Open Gang Sheet Builder test';
+    open.onclick = () => {
+      if (builderWindow && !builderWindow.closed) {
+        builderWindow.focus();
+        return;
+      }
+      builderWindow = window.open(builder.href, '_blank');
+      if (!builderWindow) status.textContent = 'Allow the test window to open and try again.';
+    };
+    mount.append(open);
+  } else {
+    const frame = document.createElement('iframe');
+    frame.title = 'Gang Sheet Builder cart test';
+    frame.style = 'width:100%;height:1100px;border:0';
+    frame.src = builder.href;
+    mount.append(frame);
+    builderWindow = frame.contentWindow;
+  }
 })();
