@@ -3,11 +3,38 @@
 
   const script = document.currentScript;
   if (!script) return;
+  const merchantMount = script.previousElementSibling;
+  const merchant = merchantMount?.matches('[data-gang-sheet-checkout]') ? merchantMount.dataset : null;
   const popupOrigin = script.getAttribute('data-builder-origin');
   const builder = new URL('/gang-sheet-builder', popupOrigin || script.src);
   if (popupOrigin && builder.protocol !== 'https:') return;
-  const productId = '346243446';
-  const productPath = '/blank_product/' + productId + '/DTF-Gang-Sheet-22-24-in-';
+  const productIdFromPath = path => /^\/blank_product\/([1-9][0-9]*)(?:\/[^/]*)?\/?$/.exec(path)?.[1];
+  const legacyProductId = '346243446';
+  const legacyPath = '/blank_product/' + legacyProductId + '/DTF-Gang-Sheet-22-24-in-';
+  const status = document.createElement('p');
+  status.setAttribute('role', 'status');
+  let productUrl;
+  const width = merchant ? Number(merchant.width) : 22;
+  const length = merchant ? Number(merchant.length) : 24;
+  const pixelWidth = Math.round(width * 300);
+  const pixelHeight = Math.round(length * 300);
+  if (merchant) {
+    try {
+      productUrl = new URL(merchant.product);
+      if (location.protocol !== 'https:' || productUrl.origin !== location.origin ||
+          productUrl.username || productUrl.password || !productIdFromPath(productUrl.pathname) ||
+          !Number.isFinite(width) || width < 4 || width > 24 ||
+          !Number.isFinite(length) || length < 4 || length > 60 || pixelWidth * pixelHeight > 130_000_000 ||
+          (merchant.uploadField && !/^[1-9][0-9]*$/.test(merchant.uploadField)) ||
+          (merchant.quantityInput && !/^mq_[0-9]+$/.test(merchant.quantityInput))) throw new Error();
+    } catch {
+      status.textContent = 'Automatic checkout needs a valid product URL from this storefront and valid sheet settings.';
+      merchantMount.append(status);
+      return;
+    }
+  }
+  const productId = productUrl ? productIdFromPath(productUrl.pathname) : legacyProductId;
+  const productPath = productUrl?.pathname || legacyPath;
   const stores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.secure-decoration.com'];
   const isProductTest = stores.includes(location.origin) &&
     location.pathname.startsWith('/blank_product/' + productId + '/') &&
@@ -15,15 +42,14 @@
   const isFixture = location.origin === builder.origin &&
     location.pathname === '/gang-sheet-cart-test.html';
   const isCafeBlue = stores.includes(location.origin) && location.pathname === '/page/cafe-blue' && !popupOrigin;
-  if (!isProductTest && !isFixture && !isCafeBlue) return;
+  const useNativeCart = !!merchant || isCafeBlue;
+  if (!merchant && !isProductTest && !isFixture && !isCafeBlue) return;
 
-  const mount = document.getElementById(isCafeBlue ? 'cafe-blue-gang-sheet' : 'gang-sheet-cart-test');
-  if (!mount || mount.dataset.cartBridge || (!isCafeBlue && mount.hasChildNodes())) return;
+  const mount = merchant ? merchantMount : document.getElementById(isCafeBlue ? 'cafe-blue-gang-sheet' : 'gang-sheet-cart-test');
+  if (!mount || mount.dataset.cartBridge || (!useNativeCart && mount.hasChildNodes())) return;
   mount.dataset.cartBridge = '1';
   let builderWindow;
-  const status = document.createElement('p');
-  status.setAttribute('role', 'status');
-  status.textContent = isCafeBlue ? '' : 'Test product only. Set the quantity on the product form before adding the sheet.';
+  status.textContent = useNativeCart ? '' : 'Test product only. Set the quantity on the product form before adding the sheet.';
   mount.append(status);
   let busy = false;
   let cartRequested = false;
@@ -46,7 +72,10 @@
     mount.append(frame);
     await loaded;
     const page = frame.contentDocument;
-    if (!page || new URL(page.URL).pathname !== productPath) throw new Error('The gang sheet product is unavailable.');
+    const actual = page && new URL(page.URL);
+    if (!actual || actual.origin !== location.origin || productIdFromPath(actual.pathname) !== productId) {
+      throw new Error('The gang sheet product is unavailable.');
+    }
     return page;
   }
 
@@ -62,7 +91,7 @@
         if (response.ok) {
           const page = new DOMParser().parseFromString(await response.text(), 'text/html');
           const cart = page.querySelector('main')?.textContent;
-          if (cart?.includes('DTF Gang Sheet - 22 * 24 in.') && cart.includes(filename)) return;
+          if (cart?.includes(filename) && (!isCafeBlue || cart.includes('DTF Gang Sheet - 22 * 24 in.'))) return;
         }
       } catch {
         // Retry the read while DecoNetwork finishes saving. The Add to Cart action is called once.
@@ -73,19 +102,36 @@
   }
 
   async function upload(png, id, page) {
-    const field = page.querySelector('#pt_foc_1016196');
-    const input = field?.querySelector('#fvalue_1016196[type="file"]');
+    const available = merchant ? [...page.querySelectorAll('input[type="file"][id^="fvalue_"]')].filter(input => {
+      const fieldId = /^fvalue_([1-9][0-9]*)$/.exec(input.id)?.[1];
+      if (!fieldId || input.disabled || !input.form || !input.closest('#pt_foc_' + fieldId) ||
+          (merchant.uploadField && merchant.uploadField !== fieldId)) return false;
+      const action = new URL(input.form.action);
+      return action.origin === location.origin && action.pathname === '/designer/upload_file' &&
+        action.searchParams.get('s_product_id') === productId && action.searchParams.get('field_id') === fieldId;
+    }) : [page.querySelector('#fvalue_1016196[type="file"]')];
+    if (merchant && available.length !== 1) {
+      throw new Error('Select one PNG upload field for this product in the builder’s storefront setup.');
+    }
+    const input = available[0];
+    const field = input?.closest('#pt_foc_' + input.id.slice('fvalue_'.length));
     const cartButton = page.getElementById('add_to_cart_button');
-    if (!input || input.disabled || !cartButton) throw new Error('The product upload or cart control is unavailable.');
+    if (!input || !field || input.disabled || !cartButton) throw new Error('The product upload or cart control is unavailable.');
     if (field.querySelector('.file_remove') || input.files.length) {
       throw new Error('This product form already has an attachment. Clear it or use a fresh product page before testing.');
     }
-    if (isCafeBlue) {
+    if (useNativeCart) {
+      const quantities = merchant ? [...page.querySelectorAll('input[id^="mq_"]')].filter(input =>
+        /^mq_[0-9]+$/.test(input.id) && !input.disabled && input.type !== 'hidden' &&
+        (!merchant.quantityInput || merchant.quantityInput === input.id)) : [page.querySelector('#mq_2')];
+      if (merchant && quantities.length !== 1) {
+        throw new Error('Select one quantity input for this product in the builder’s storefront setup.');
+      }
       const action = new URL(input.form.action);
-      const quantity = page.querySelector('#mq_2');
+      const quantity = quantities[0];
       if (action.origin !== location.origin || action.pathname !== '/designer/upload_file' ||
           action.searchParams.get('s_product_id') !== productId ||
-          action.searchParams.get('field_id') !== '1016196' || !quantity || quantity.disabled) {
+          action.searchParams.get('field_id') !== input.id.slice('fvalue_'.length) || !quantity || quantity.disabled) {
         throw new Error('The configured gang sheet product options are unavailable.');
       }
       quantity.value = '1';
@@ -96,11 +142,11 @@
     const size = new DataView(header.buffer);
     if (header.length !== 24 || size.getUint32(0) !== 0x89504e47 ||
         size.getUint32(4) !== 0x0d0a1a0a || size.getUint32(12) !== 0x49484452 ||
-        size.getUint32(16) !== 6600 || size.getUint32(20) !== 7200) {
-      throw new Error('The product requires a 6600 × 7200 PNG.');
+        size.getUint32(16) !== pixelWidth || size.getUint32(20) !== pixelHeight) {
+      throw new Error('The PNG size does not match the configured product.');
     }
 
-    const name = 'gang-sheet-22x24-' + id + '.png';
+    const name = 'gang-sheet-' + width + 'x' + length + '-' + id + '.png';
     const files = new DataTransfer();
     files.items.add(new File([png], name, { type: 'image/png' }));
     input.files = files.files;
@@ -108,7 +154,7 @@
 
     // DecoNetwork renders the uploaded file link and Remove action after its upload callback succeeds.
     const confirmed = () => {
-      const form = page.getElementById('pt_foc_1016196');
+      const form = page.getElementById(field.id);
       return form?.querySelector('.file_remove') &&
         [...form.querySelectorAll('a[href]:not(.file_remove)')].some(link =>
           link.textContent.trim() === name && link.getAttribute('href') !== '#');
@@ -133,7 +179,7 @@
     }
     cartRequested = true;
     cartButton.click();
-    if (isCafeBlue) await confirmCart(name);
+    if (useNativeCart) await confirmCart(name);
   }
 
   window.addEventListener('message', async event => {
@@ -154,12 +200,12 @@
       status.textContent = 'The product requires a PNG of up to 100 MB.';
     } else {
       busy = true;
-      status.textContent = isCafeBlue ? '' : 'Uploading the PNG to the product…';
-      const productFrame = isCafeBlue ? document.createElement('iframe') : null;
+      status.textContent = useNativeCart ? '' : 'Uploading the PNG to the product…';
+      const productFrame = useNativeCart ? document.createElement('iframe') : null;
       try {
         await upload(png, id, productFrame ? await openProductFrame(productFrame) : document);
         ok = true;
-        status.textContent = isCafeBlue ? '' : 'PNG upload confirmed. Check the test cart for the product and attachment.';
+        status.textContent = useNativeCart ? '' : 'PNG upload confirmed. Check the test cart for the product and attachment.';
       } catch (error) {
         status.textContent = error instanceof Error ? error.message : 'The test handoff stopped.';
       } finally {
@@ -167,16 +213,16 @@
         productFrame?.remove();
       }
     }
-    reply({ type: 'gang-sheet-cart:result', id, ok, checkCart: isCafeBlue && cartRequested && !ok });
+    reply({ type: 'gang-sheet-cart:result', id, ok, checkCart: useNativeCart && cartRequested && !ok });
   });
 
   builder.search = new URLSearchParams({
     embed: '1',
-    width: '22',
-    length: '24',
-    [isCafeBlue ? 'cart' : 'cartTest']: '1',
+    width: String(width),
+    length: String(length),
+    [useNativeCart ? 'cart' : 'cartTest']: merchant ? 'merchant' : '1',
   });
-  if (isCafeBlue) builder.searchParams.set('product', new URL(productPath, location.origin).href);
+  if (useNativeCart) builder.searchParams.set('product', new URL(productPath, location.origin).href);
   if (popupOrigin) {
     const open = document.createElement('button');
     open.type = 'button';
@@ -191,9 +237,10 @@
     };
     mount.append(open);
   } else {
-    const frame = isCafeBlue && mount.querySelector('#cafe-blue-gang-sheet-builder') || document.createElement('iframe');
-    frame.title = isCafeBlue ? 'Gang Sheet Builder' : 'Gang Sheet Builder cart test';
-    frame.style = isCafeBlue ? 'width:100%;height:1000px;border:0' : 'width:100%;height:1100px;border:0';
+    const frame = (merchant ? mount.querySelector('iframe') : isCafeBlue && mount.querySelector('#cafe-blue-gang-sheet-builder')) ||
+      document.createElement('iframe');
+    frame.title = useNativeCart ? 'Gang Sheet Builder' : 'Gang Sheet Builder cart test';
+    frame.style = useNativeCart ? 'width:100%;height:1000px;border:0' : 'width:100%;height:1100px;border:0';
     frame.src = builder.href;
     if (!frame.isConnected) mount.append(frame);
     builderWindow = frame.contentWindow;

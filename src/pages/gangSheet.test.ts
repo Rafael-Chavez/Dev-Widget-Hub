@@ -1,8 +1,31 @@
-import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
+import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetCartEmbed, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem } from './gangSheet';
 
 const size = { width: 22, length: 24 };
 const first: Placement = { x: 0, y: 0, width: 3, height: 2, rotated: false };
+
+test('generates a portable retail embed with a manual fallback and clean product URL', () => {
+  const host = document.createElement('div');
+  host.innerHTML = gangSheetCartEmbed('https://widgets.example', { width: 8, length: 12 },
+    'https://shop.example/blank_product/937/Gang-Sheet?unneeded=1#options', '51', 'mq_12');
+  const mount = host.querySelector<HTMLElement>('[data-gang-sheet-checkout]');
+  expect(mount?.dataset).toMatchObject({
+    product: 'https://shop.example/blank_product/937/Gang-Sheet',
+    width: '8', length: '12', uploadField: '51', quantityInput: 'mq_12',
+  });
+  const frame = mount?.querySelector('iframe');
+  expect(new URL(frame!.src).searchParams.has('cart')).toBe(false);
+  expect(mount?.nextElementSibling).toHaveAttribute('src', 'https://widgets.example/gang-sheet-deco-cart-test.js');
+});
+
+test('rejects unsafe or incompatible merchant checkout configuration', () => {
+  const origin = 'https://widgets.example';
+  const target = 'https://shop.example/blank_product/937/Gang-Sheet';
+  expect(gangSheetCartEmbed(origin, size, 'https://shop.example/another-route/937', '', '')).toBe('');
+  expect(gangSheetCartEmbed(origin, size, 'https://username@shop.example/blank_product/937', '', '')).toBe('');
+  expect(gangSheetCartEmbed(origin, size, target, '51" other="', '')).toBe('');
+  expect(gangSheetCartEmbed(origin, size, target, '', 'button')).toBe('');
+});
 
 test('snaps the dragged artwork to sheet edges inside the tolerance', () => {
   const dragged = { ...first, x: 18.91, y: 0.04 };

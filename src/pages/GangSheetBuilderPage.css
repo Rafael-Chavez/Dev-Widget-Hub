@@ -71,6 +71,8 @@
   transform: translate(-50%, -50%); pointer-events: none; user-select: none;
 }
 .gang-setup { margin-top: 16px; }
+.gang-panel label.gang-check { display: flex; align-items: center; gap: 8px; }
+.gang-check input { width: auto; }
 .gang-setup textarea { margin-bottom: 8px; }
 @media (max-width: 680px) {
   .gang-workspace { grid-template-columns: minmax(0, 1fr); }

@@ -32,6 +32,33 @@ export function gangSheetEmbed(origin: string, size: SheetSize, product: string)
     '" width="100%" height="1000" style="border:0" loading="lazy"></iframe>';
 }
 
+export function decoCartProduct(value: string) {
+  const normalized = productUrl(value);
+  if (!normalized) return null;
+  const url = new URL(normalized);
+  const id = /^\/blank_product\/([1-9][0-9]*)(?:\/[^/]*)?\/?$/.exec(url.pathname)?.[1];
+  return id ? { id, url: url.origin + url.pathname, origin: url.origin } : null;
+}
+
+export function gangSheetCartEmbed(origin: string, size: SheetSize, product: string, field: string, quantity: string) {
+  const target = decoCartProduct(product);
+  if (!target || !validSheet(size) || (field && !/^[1-9][0-9]*$/.test(field)) ||
+      (quantity && !/^mq_[0-9]+$/.test(quantity))) return '';
+  const escapeAttribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+  const attributes = [
+    'data-gang-sheet-checkout',
+    'data-product="' + escapeAttribute(target.url) + '"',
+    'data-width="' + size.width + '"',
+    'data-length="' + size.length + '"',
+  ];
+  if (field) attributes.push('data-upload-field="' + field + '"');
+  if (quantity) attributes.push('data-quantity-input="' + quantity + '"');
+
+  const script = escapeAttribute(new URL('/gang-sheet-deco-cart-test.js', origin).href);
+  return '<div ' + attributes.join(' ') + '>\n  ' + gangSheetEmbed(origin, size, target.url) +
+    '\n</div>\n<script src="' + script + '"></script>';
+}
+
 export function footprint(item: Placement) {
   return item.rotated ? { width: item.height, height: item.width } : { width: item.width, height: item.height };
 }

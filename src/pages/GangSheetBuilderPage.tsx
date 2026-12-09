@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import type { PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  arrangeItems, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetEmbed, overlaps, productUrl,
+  arrangeItems, decoCartProduct, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint,
+  gangSheetCartEmbed, gangSheetEmbed, overlaps, productUrl,
   renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, snapArtwork, validSheet,
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
@@ -50,6 +51,9 @@ export default function GangSheetBuilderPage() {
   const requested = { width: Number(params.get('width')), length: Number(params.get('length')) };
   const [size, setSize] = useState<SheetSize>(embedded || validSheet(requested) ? requested : defaultSheet);
   const [product, setProduct] = useState(params.get('product') ?? '');
+  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+  const [uploadField, setUploadField] = useState('');
+  const [quantityInput, setQuantityInput] = useState('');
   const [history, dispatch] = useReducer(gangSheetHistory, emptySheetHistory);
   const { items } = history;
   const [selectedId, setSelectedId] = useState('');
@@ -87,18 +91,26 @@ export default function GangSheetBuilderPage() {
   const canUndo = history.undo.length > 0 || pendingEdit;
   const canRedo = history.redo.length > 0 && !pendingEdit;
 
-  const cartHost: Window | null = window.parent !== window ? window.parent : window.opener;
   const isCartTest = params.get('cartTest') === '1';
-  const isStoreCart = params.get('cart') === '1' && !isCartTest;
-  const useCart = embedded && (isCartTest || isStoreCart) &&
-    size.width === 22 && size.length === 24 && !!cartHost;
+  const merchantCart = params.get('cart') === 'merchant' && !isCartTest;
+  const isStoreCart = merchantCart || (params.get('cart') === '1' && !isCartTest);
+  const cartHost: Window | null = window.parent !== window ? window.parent : merchantCart ? null : window.opener;
+  const merchant = merchantCart ? decoCartProduct(params.get('product') ?? '') : null;
+  const expectedOrigin = merchant?.origin;
+  const cartProductId = merchantCart ? merchant?.id : '346243446';
+  const useCart = embedded && !!cartHost && (merchantCart
+    ? !!merchant && sizeOk : (isCartTest || isStoreCart) && size.width === 22 && size.length === 24);
+  const suggestedEmbed = sizeOk && checkout ? checkoutEnabled
+    ? gangSheetCartEmbed(window.location.origin, size, checkout, uploadField.trim(), quantityInput.trim())
+    : gangSheetEmbed(window.location.origin, size, checkout) : '';
   useEffect(() => {
     if (!useCart || !cartHost) return;
-    const allowedParents = new Set(isCartTest ? [...cartStores, window.location.origin] : cartStores);
+    const allowedParents = new Set(expectedOrigin ? [expectedOrigin]
+      : isCartTest ? [...cartStores, window.location.origin] : cartStores);
     function receiveCartMessage(event: MessageEvent) {
       if (event.source !== cartHost || !allowedParents.has(event.origin)) return;
       const data = event.data;
-      if (!data || data.productId !== '346243446') return;
+      if (!data || data.productId !== cartProductId) return;
       if (data.type === 'gang-sheet-cart:ready') setCartOrigin(event.origin);
       const request = pendingCart.current;
       if (data.type !== 'gang-sheet-cart:result' || !request || data.id !== request.id || event.origin !== request.origin) return;
@@ -120,14 +132,14 @@ export default function GangSheetBuilderPage() {
     }
     window.addEventListener('message', receiveCartMessage);
     allowedParents.forEach((origin) => {
-      cartHost.postMessage({ type: 'gang-sheet-cart:hello', productId: '346243446' }, origin);
+      cartHost.postMessage({ type: 'gang-sheet-cart:hello', productId: cartProductId }, origin);
     });
     return () => {
       window.removeEventListener('message', receiveCartMessage);
       window.clearTimeout(pendingCart.current?.timeout);
       pendingCart.current = undefined;
     };
-  }, [useCart, isCartTest, cartHost]);
+  }, [useCart, isCartTest, cartHost, expectedOrigin, cartProductId]);
 
   useEffect(() => {
     mounted.current = true;
@@ -332,7 +344,7 @@ export default function GangSheetBuilderPage() {
         setMessage('The product page did not confirm the handoff. Check the cart before retrying.');
       }, isStoreCart ? 110_000 : 65_000);
       pendingCart.current = { id, origin: cartOrigin, timeout };
-      cartHost.postMessage({ type: 'gang-sheet-cart:add', id, productId: '346243446', png }, cartOrigin);
+      cartHost.postMessage({ type: 'gang-sheet-cart:add', id, productId: cartProductId, png }, cartOrigin);
     } catch (error) {
       window.clearTimeout(pendingCart.current?.timeout);
       pendingCart.current = undefined;
@@ -531,10 +543,30 @@ export default function GangSheetBuilderPage() {
             <label>DecoNetwork product URL<input type="url" value={product} placeholder="https://your-store.example/…"
               onChange={(event) => setProduct(event.target.value)} /></label>
             {product.trim() && !checkout && <p className="gang-warning">Enter the product’s full HTTPS URL.</p>}
+            <label className="gang-check"><input type="checkbox" checked={checkoutEnabled}
+              onChange={(event) => { setCheckoutEnabled(event.target.checked); setCopyMessage(''); }} />
+              Enable Add to Cart on my storefront</label>
+            {checkoutEnabled && <>
+              <p className="gang-note">Use the product’s HTTPS blank product link and install the embed on the same storefront. Each add attaches one sheet and opens access to that store’s cart.</p>
+              {checkout && !decoCartProduct(checkout) && <p className="gang-warning">Use a product URL that contains /blank_product/ followed by the product number.</p>}
+              <details>
+                <summary>Specify product fields</summary>
+                <p className="gang-note">Leave these blank if the product has one file upload and one quantity input. For products with more than one, enter the file field’s numeric ID and the quantity input ID for the option you want to sell.</p>
+                <div className="gang-fields">
+                  <label>PNG upload field ID<input value={uploadField} inputMode="numeric" placeholder="1016196"
+                    onChange={(event) => setUploadField(event.target.value)} /></label>
+                  <label>Quantity input ID<input value={quantityInput} placeholder="mq_2"
+                    onChange={(event) => setQuantityInput(event.target.value)} /></label>
+                </div>
+                {((uploadField.trim() && !/^[1-9][0-9]*$/.test(uploadField.trim())) ||
+                  (quantityInput.trim() && !/^mq_[0-9]+$/.test(quantityInput.trim()))) &&
+                  <p className="gang-warning">Use digits for the upload ID and an ID like mq_2 for quantity.</p>}
+              </details>
+            </>}
           </fieldset>
-          {sizeOk && checkout && <>
+          {suggestedEmbed && <>
             <p>Paste this code into a DecoNetwork HTML Widget on a storefront page.</p>
-            <label>Embed code<textarea ref={embedCode} readOnly rows={3} value={gangSheetEmbed(window.location.origin, size, checkout)} /></label>
+            <label>Embed code<textarea ref={embedCode} readOnly rows={checkoutEnabled ? 6 : 3} value={suggestedEmbed} /></label>
             <button type="button" onClick={async () => {
               if (!embedCode.current) return;
               try {
