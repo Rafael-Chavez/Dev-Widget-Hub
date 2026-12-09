@@ -9,6 +9,7 @@ import {
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
 import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gangSheetHistory';
 import { sendSheetToStorefront } from './gangSheetStorefront';
+import GangSheetCheckoutGuide from './GangSheetCheckoutGuide';
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
@@ -82,7 +83,6 @@ export default function GangSheetBuilderPage() {
   const drag = useRef<{ id: string; pointerId: number; x: number; y: number; startX: number; startY: number } | undefined>(undefined);
   const resizeDrag = useRef<{ item: SheetItem; corner: ResizeCorner; pointerId: number; startX: number; startY: number } | undefined>(undefined);
   const embedCode = useRef<HTMLTextAreaElement>(null);
-  const shareLink = useRef<HTMLInputElement>(null);
   const selected = items.find(({ id }) => id === selectedId);
   const selectedFootprint = selected && footprint(selected);
   const selectedDpi = selected ? selected.image.naturalWidth / selected.width : 0;
@@ -577,7 +577,12 @@ export default function GangSheetBuilderPage() {
             </div>
             {!sizeOk && <p className="gang-warning">Enter a width of 4–24 in and a length of 4–60 in.</p>}
             <label>DecoNetwork product URL<input type="url" value={product} placeholder="https://your-store.example/…"
-              onChange={(event) => setProduct(event.target.value)} /></label>
+              onChange={(event) => {
+                setProduct(event.target.value);
+                setUploadField('');
+                setQuantityInput('');
+                setCopyMessage('');
+              }} /></label>
             {product.trim() && !checkout && <p className="gang-warning">Enter the product’s full HTTPS URL.</p>}
             <label className="gang-check"><input type="checkbox" checked={checkoutEnabled}
               onChange={(event) => { setCheckoutEnabled(event.target.checked); setCopyMessage(''); }} />
@@ -588,11 +593,11 @@ export default function GangSheetBuilderPage() {
               <label>Storefront page with the checkout embed<input type="url" value={storefrontPage}
                 placeholder={storefront?.url.href ?? 'https://your-store.example/page/gang-sheets'}
                 onChange={(event) => { setStorefrontPage(event.target.value); setCopyMessage(''); }} /></label>
-              <p className="gang-note">Enter the page where you installed the embed to enable Add to Cart here and generate a customer link.</p>
+              <p className="gang-note">Enter the storefront page where you will publish the checkout embed.</p>
               {storefrontPage.trim() && !storefront && checkout && <p className="gang-warning">Enter an HTTPS page on the same storefront as the product.</p>}
               <details>
-                <summary>Specify product fields</summary>
-                <p className="gang-note">Leave these blank if the product has one file upload and one quantity input. For products with more than one, enter the file field’s numeric ID and the quantity input ID for the option you want to sell.</p>
+                <summary>Specify product fields manually</summary>
+                <p className="gang-note">Use the guided setup below to pick fields by name. If you already know the field IDs, you can enter them here.</p>
                 <div className="gang-fields">
                   <label>PNG upload field ID<input value={uploadField} inputMode="numeric" placeholder="1016196"
                     onChange={(event) => setUploadField(event.target.value)} /></label>
@@ -605,18 +610,6 @@ export default function GangSheetBuilderPage() {
               </details>
             </>}
           </fieldset>
-          {customerLink && <>
-            <label>Customer checkout link<input ref={shareLink} readOnly value={customerLink} /></label>
-            <button type="button" onClick={async () => {
-              try {
-                await navigator.clipboard.writeText(customerLink);
-                setCopyMessage('Customer link copied.');
-              } catch {
-                shareLink.current?.select();
-                setCopyMessage('Customer link selected. Copy it with your keyboard.');
-              }
-            }}>Copy customer link</button>
-          </>}
           {suggestedEmbed && <>
             <p>Paste this code into a DecoNetwork HTML Widget on a storefront page.</p>
             <label>Embed code<textarea ref={embedCode} readOnly rows={checkoutEnabled ? 6 : 3} value={suggestedEmbed} /></label>
@@ -632,6 +625,10 @@ export default function GangSheetBuilderPage() {
             }}>Copy embed code</button>
             <p className="gang-note" role="status">{copyMessage}</p>
           </>}
+          {checkoutEnabled && <GangSheetCheckoutGuide
+            key={storefront ? storefront.product.url + '|' + storefront.url.href + '|' + size.width + 'x' + size.length : 'no-storefront'}
+            storefront={storefront} size={size} uploadField={uploadField} quantityInput={quantityInput}
+            setUploadField={setUploadField} setQuantityInput={setQuantityInput} customerLink={customerLink} disabled={busy} />}
           <p className="gang-note"><a href="https://help.deconetwork.com/hc/en-us/articles/235593407-Add-Custom-Product" target="_blank" rel="noreferrer">Create a custom product</a> · <a href="https://help.deconetwork.com/hc/en-us/articles/235609428-Using-Custom-Fields-in-Products" target="_blank" rel="noreferrer">Assign a custom field</a></p>
         </section>
       )}

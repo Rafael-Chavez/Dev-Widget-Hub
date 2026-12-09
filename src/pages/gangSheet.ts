@@ -51,6 +51,7 @@ export function gangSheetStorefront(product: string, page: string, size: SheetSi
   if (url.origin !== target.origin) return null;
   url.hash = '';
   url.searchParams.delete('gangSheetCheckout');
+  url.searchParams.delete('gangSheetSetup');
   return { product: target, url };
 }
 
@@ -263,4 +264,23 @@ export async function renderSheet(size: SheetSize, items: SheetItem[]) {
     canvas.width = 1;
     canvas.height = 1;
   }
+}
+
+export async function renderSetupTestSheet(size: SheetSize) {
+  const sample = document.createElement('canvas');
+  sample.width = 600;
+  sample.height = 300;
+  const context = sample.getContext('2d');
+  if (!context) throw new Error('This browser could not make the test artwork.');
+  context.fillStyle = '#244c9a';
+  context.fillRect(0, 0, sample.width, sample.height);
+  context.fillStyle = '#fff';
+  context.font = 'bold 64px sans-serif';
+  context.textAlign = 'center';
+  context.textBaseline = 'middle';
+  context.fillText('SETUP TEST', 300, 150);
+  const image = new Image();
+  image.src = sample.toDataURL('image/png');
+  await image.decode();
+  return renderSheet(size, [{ id: 'setup-test', name: 'Setup test', image, x: 0.5, y: 0.5, width: 2, height: 1, rotated: false }]);
 }
