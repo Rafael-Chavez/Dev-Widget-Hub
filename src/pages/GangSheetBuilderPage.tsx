@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -6,6 +6,7 @@ import {
   renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, snapArtwork, validSheet,
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
+import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gangSheetHistory';
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
@@ -29,8 +30,8 @@ function resizeHandlePosition(start: number, length: number, total: number, trai
   return `clamp(0px, ${position}, calc(100% - 26px))`;
 }
 
-function ArtworkNumber({ label, value, min = 0, onChange }: {
-  label: string; value: number; min?: number; onChange: (value: number) => void;
+function ArtworkNumber({ label, value, min = 0, onChange, onCommit }: {
+  label: string; value: number; min?: number; onChange: (value: number) => void; onCommit: () => void;
 }) {
   const [input, setInput] = useState<string>();
   return <label>{label}<input type="number" min={min} step="any" value={input ?? roundPosition(value)}
@@ -38,7 +39,8 @@ function ArtworkNumber({ label, value, min = 0, onChange }: {
       setInput(event.target.value);
       const next = event.target.valueAsNumber;
       if (Number.isFinite(next) && next >= min && next <= 1000) onChange(next);
-    }} onBlur={() => setInput(undefined)} /></label>;
+    }} onBlur={() => { setInput(undefined); onCommit(); }}
+    onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></label>;
 }
 
 export default function GangSheetBuilderPage() {
@@ -47,7 +49,8 @@ export default function GangSheetBuilderPage() {
   const requested = { width: Number(params.get('width')), length: Number(params.get('length')) };
   const [size, setSize] = useState<SheetSize>(embedded || validSheet(requested) ? requested : defaultSheet);
   const [product, setProduct] = useState(params.get('product') ?? '');
-  const [items, setItems] = useState<SheetItem[]>([]);
+  const [history, dispatch] = useReducer(gangSheetHistory, emptySheetHistory);
+  const { items } = history;
   const [selectedId, setSelectedId] = useState('');
   const [message, setMessage] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
@@ -75,6 +78,9 @@ export default function GangSheetBuilderPage() {
   const invalid = items.some((item) => !fitsSheet(item, size));
   const overlapping = items.some((item, index) => items.slice(index + 1).some((other) => overlaps(item, other)));
   const busy = uploading || exporting;
+  const pendingEdit = hasPendingLayoutEdit(history);
+  const canUndo = history.undo.length > 0 || pendingEdit;
+  const canRedo = history.redo.length > 0 && !pendingEdit;
 
   useEffect(() => {
     mounted.current = true;
@@ -159,18 +165,28 @@ export default function GangSheetBuilderPage() {
       }
     }
     if (!mounted.current) return;
-    setItems((previous) => {
-      const next = [...previous];
-      for (const item of uploaded) next.push({ ...item, ...findPosition(item, next, size) });
-      return next;
-    });
-    if (uploaded.length) setSelectedId(uploaded[0].id);
+    if (uploaded.length) {
+      dispatch({ type: 'contents', update: (previous) => {
+        const next = [...previous];
+        for (const item of uploaded) next.push({ ...item, ...findPosition(item, next, size) });
+        return next;
+      } });
+      setSelectedId(uploaded[0].id);
+    }
     setUploading(false);
     setMessage(notices.join(' '));
   }
 
-  function moveItem(id: string, change: Partial<Placement>) {
-    setItems((previous) => previous.map((item) => item.id === id ? { ...item, ...change } : item));
+  function moveItem(id: string, change: Partial<Placement>, group?: string) {
+    dispatch({ type: 'edit', group, update: (previous) =>
+      previous.map((item) => item.id === id ? { ...item, ...change } : item) });
+  }
+
+  function navigateHistory(type: 'undo' | 'redo') {
+    if (drag.current || resizeDrag.current) return;
+    dispatch({ type });
+    setSnapGuides(undefined);
+    setMessage('');
   }
 
   function startDrag(event: PointerEvent<HTMLButtonElement>, item: SheetItem) {
@@ -190,12 +206,12 @@ export default function GangSheetBuilderPage() {
     const y = Math.min(Math.max(0, size.length - height), Math.max(0, active.y + (event.clientY - active.startY) * scale));
     if (event.altKey) {
       setSnapGuides(undefined);
-      moveItem(item.id, { x, y });
+      moveItem(item.id, { x, y }, `move-${active.pointerId}`);
       return;
     }
     const snapped = snapArtwork({ ...item, x, y }, items.filter(({ id }) => id !== item.id), size, snapDistancePx * scale);
     setSnapGuides(snapped.guides);
-    moveItem(item.id, snapped.position);
+    moveItem(item.id, snapped.position, `move-${active.pointerId}`);
   }
 
   function startResize(event: PointerEvent<HTMLButtonElement>, item: SheetItem, corner: ResizeCorner) {
@@ -210,7 +226,7 @@ export default function GangSheetBuilderPage() {
     if (!active || active.pointerId !== event.pointerId || !bounds?.width || !bounds.height || busy) return;
     const dx = (event.clientX - active.startX) * size.width / bounds.width;
     const dy = (event.clientY - active.startY) * size.length / bounds.height;
-    moveItem(active.item.id, resizePlacement(active.item, active.corner, dx, dy, size));
+    moveItem(active.item.id, resizePlacement(active.item, active.corner, dx, dy, size), `resize-${active.pointerId}`);
   }
 
   function duplicate(item: SheetItem) {
@@ -220,7 +236,7 @@ export default function GangSheetBuilderPage() {
       return;
     }
     const copy = { ...item, ...position, id: String(++nextId.current) };
-    setItems([...items, copy]);
+    dispatch({ type: 'contents', update: (previous) => [...previous, copy] });
     setSelectedId(copy.id);
     setMessage('');
   }
@@ -231,7 +247,7 @@ export default function GangSheetBuilderPage() {
       URL.revokeObjectURL(item.image.src);
       urls.current.delete(item.image.src);
     }
-    setItems(next);
+    dispatch({ type: 'contents', update: (previous) => previous.filter(({ id }) => id !== item.id) });
     setSelectedId(next[0]?.id ?? '');
   }
 
@@ -255,7 +271,20 @@ export default function GangSheetBuilderPage() {
   }
 
   return (
-    <main className="gang-builder">
+    <main className="gang-builder" onKeyDown={(event) => {
+      if (busy || event.altKey || !(event.ctrlKey || event.metaKey) ||
+          (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
+      const key = event.key.toLowerCase();
+      const undo = key === 'z' && !event.shiftKey;
+      const redo = key === 'y' || (key === 'z' && event.shiftKey);
+      if (undo && canUndo) {
+        event.preventDefault();
+        navigateHistory('undo');
+      } else if (redo && canRedo) {
+        event.preventDefault();
+        navigateHistory('redo');
+      }
+    }}>
       <header className="gang-heading">
         {!embedded && <Link to="/">← Widget library</Link>}
         <h1>Gang Sheet Builder</h1>
@@ -277,18 +306,22 @@ export default function GangSheetBuilderPage() {
               </select></label>
               <button type="button" onClick={() => {
                 const arranged = arrangeItems(items, size);
-                if (arranged) setItems(arranged);
+                if (arranged) dispatch({ type: 'edit', update: () => arranged });
                 setMessage(arranged ? 'Artwork arranged.' : 'Auto-arrange could not fit every piece. Try resizing or moving the artwork.');
               }}>Auto-arrange</button>
             </>}
             {selected && <div key={selected.id} className="gang-selection">
               <div className="gang-fields">
                 <ArtworkNumber label="Artwork width (in)" min={0.01} value={selected.width}
-                  onChange={(width) => moveItem(selected.id, { width, height: width * selected.image.naturalHeight / selected.image.naturalWidth })} />
+                  onChange={(width) => moveItem(selected.id, { width, height: width * selected.image.naturalHeight / selected.image.naturalWidth }, 'width')}
+                  onCommit={() => dispatch({ type: 'finish', group: 'width' })} />
                 <ArtworkNumber label="Artwork height (in)" min={0.01} value={selected.height}
-                  onChange={(height) => moveItem(selected.id, { height, width: height * selected.image.naturalWidth / selected.image.naturalHeight })} />
-                <ArtworkNumber label="Left position (in)" value={selected.x} onChange={(x) => moveItem(selected.id, { x })} />
-                <ArtworkNumber label="Top position (in)" value={selected.y} onChange={(y) => moveItem(selected.id, { y })} />
+                  onChange={(height) => moveItem(selected.id, { height, width: height * selected.image.naturalWidth / selected.image.naturalHeight }, 'height')}
+                  onCommit={() => dispatch({ type: 'finish', group: 'height' })} />
+                <ArtworkNumber label="Left position (in)" value={selected.x} onChange={(x) => moveItem(selected.id, { x }, 'left')}
+                  onCommit={() => dispatch({ type: 'finish', group: 'left' })} />
+                <ArtworkNumber label="Top position (in)" value={selected.y} onChange={(y) => moveItem(selected.id, { y }, 'top')}
+                  onCommit={() => dispatch({ type: 'finish', group: 'top' })} />
               </div>
               <p className="gang-note">{Math.round(selectedDpi)} effective DPI
                 {selectedDpi < sheetDpi - 1e-7 ? ' · Below the 300 DPI output resolution' : ''}</p>
@@ -325,6 +358,10 @@ export default function GangSheetBuilderPage() {
 
         <section className="gang-panel" aria-label="Sheet preview">
           <h2>Sheet preview</h2>
+          <div className="gang-actions gang-history" role="group" aria-label="Layout history">
+            <button type="button" disabled={busy || !canUndo} onClick={() => navigateHistory('undo')}>Undo</button>
+            <button type="button" disabled={busy || !canRedo} onClick={() => navigateHistory('redo')}>Redo</button>
+          </div>
           {sizeOk && (
             <div className="gang-view-controls" role="group" aria-label="Canvas controls">
               <label>Zoom
@@ -366,6 +403,7 @@ export default function GangSheetBuilderPage() {
                     if (drag.current?.pointerId !== event.pointerId) return;
                     drag.current = undefined;
                     setSnapGuides(undefined);
+                    dispatch({ type: 'finish', group: `move-${event.pointerId}` });
                   }}>
                   <img src={item.image.src} alt="" draggable={false}
                     style={item.rotated ? { width: (item.width / width * 100) + '%', height: (item.height / height * 100) + '%',
@@ -385,7 +423,9 @@ export default function GangSheetBuilderPage() {
                   }}
                   onPointerDown={(event) => startResize(event, selected, corner)} onPointerMove={moveResize}
                   onLostPointerCapture={(event) => {
-                    if (resizeDrag.current?.pointerId === event.pointerId) resizeDrag.current = undefined;
+                    if (resizeDrag.current?.pointerId !== event.pointerId) return;
+                    resizeDrag.current = undefined;
+                    dispatch({ type: 'finish', group: `resize-${event.pointerId}` });
                   }}
                   onKeyDown={(event) => {
                     const delta = arrowMoves.get(event.key);
