@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { createGangSheetSetupBackup, parseGangSheetSetupBackup } from './gangSheetSetupBackup';
-import { gangSheetSetupNameLimit, gangSheetSetupPrefix, listGangSheetSetups, readGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup } from './gangSheetSetups';
+import { deleteGangSheetSetup, gangSheetSetupNameLimit, gangSheetSetupPrefix, listGangSheetSetups, readGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup } from './gangSheetSetups';
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 
 type Props = {
@@ -23,7 +23,11 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
 
   useEffect(() => {
     function refresh(event: StorageEvent) {
-      if (event.key === null || event.key.startsWith(gangSheetSetupPrefix)) setSetups(listGangSheetSetups());
+      if (event.key !== null && !event.key.startsWith(gangSheetSetupPrefix)) return;
+      const saved = listGangSheetSetups();
+      setSetups(saved);
+      setActiveId(id => saved.some(setup => setup.id === id) ? id : '');
+      setSelectedId(id => saved.some(setup => setup.id === id) ? id : '');
     }
     window.addEventListener('storage', refresh);
     return () => window.removeEventListener('storage', refresh);
@@ -63,6 +67,33 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
     setSelectedId('');
     setName('');
     setMessage('New setup ready.');
+  }
+
+  function remove() {
+    const setup = readGangSheetSetup(selectedId);
+    if (!setup) {
+      setSetups(listGangSheetSetups());
+      setSelectedId('');
+      if (activeId === selectedId) setActiveId('');
+      setMessage('That saved setup is unavailable.');
+      return;
+    }
+
+    const { width, length } = setup.settings.size;
+    if (!window.confirm(`Delete “${setup.name}” (${width} × ${length} in) from this browser?`)) return;
+
+    try {
+      const removed = deleteGangSheetSetup(setup);
+      const saved = listGangSheetSetups();
+      setSetups(saved);
+      if (!saved.some(value => value.id === setup.id)) {
+        setSelectedId('');
+        if (activeId === setup.id) setActiveId('');
+      }
+      setMessage(removed ? setup.name + ' deleted.' : 'The saved setup changed. Review it before deleting.');
+    } catch {
+      setMessage('The setup could not be deleted. Check that browser storage is available and try again.');
+    }
   }
 
   function exportBackup() {
@@ -127,6 +158,7 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
       <div className="gang-actions">
         <button type="button" onClick={open} disabled={!selectedId}>Open setup</button>
         <button type="button" onClick={startNew}>New setup</button>
+        <button type="button" onClick={remove} disabled={!selectedId}>Delete setup</button>
       </div>
     </>}
     <label>Setup name<input value={name} maxLength={gangSheetSetupNameLimit}

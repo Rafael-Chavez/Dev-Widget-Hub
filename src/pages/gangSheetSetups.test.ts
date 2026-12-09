@@ -1,4 +1,4 @@
-import { gangSheetSetupPrefix, gangSheetVerificationKey, listGangSheetSetups, readGangSheetSetup, saveGangSheetSetup } from './gangSheetSetups';
+import { deleteGangSheetSetup, gangSheetSetupPrefix, gangSheetVerificationKey, listGangSheetSetups, readGangSheetSetup, saveGangSheetSetup } from './gangSheetSetups';
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 
 const snapshot: GangSheetSetupSnapshot = {
@@ -50,4 +50,19 @@ test('ignores an unreadable setup and keeps other records available', () => {
   localStorage.setItem(gangSheetSetupPrefix + 'broken', '{');
   saveGangSheetSetup('working', 'Working setup', snapshot);
   expect(listGangSheetSetups().map(setup => setup.id)).toEqual(['working']);
+});
+
+test('removes only the selected saved setup when another setup has the same name', () => {
+  const duplicate = saveGangSheetSetup('remove', 'Standard sheet', snapshot);
+  const keep = saveGangSheetSetup('keep', 'Standard sheet', snapshot);
+  expect(deleteGangSheetSetup(duplicate)).toBe(true);
+  expect(readGangSheetSetup(duplicate.id)).toBeUndefined();
+  expect(listGangSheetSetups()).toEqual([keep]);
+});
+
+test('keeps a setup that changed after its deletion prompt was opened', () => {
+  const previous = saveGangSheetSetup('setup', 'Standard sheet', snapshot);
+  const current = saveGangSheetSetup('setup', 'Renamed sheet', snapshot);
+  expect(deleteGangSheetSetup(previous)).toBe(false);
+  expect(readGangSheetSetup(current.id)).toEqual(current);
 });

@@ -51,3 +51,5 @@ On Cafe Blue, the bridge adds one sheet using the gang sheet product's existing 
 Use **Save setup** to keep the dimensions, product, storefront, and field selections in this browser. To keep a separate size, use **New setup** or **Save as new setup**. Reopen a saved setup to copy its previously verified customer link. If you change its dimensions, product, storefront page, or selected fields, test the updated settings before sharing a new link.
 
 Use **Export JSON** under **Saved setups** to download all saved setups. In another browser, open the Gang Sheet Builder, choose **Import JSON**, and open the restored setup. Matching checkout verification carries over with its settings, so the customer link is available after reopening. Import skips identical setups and keeps a separate copy if a saved setup differs from its backup.
+
+To remove a saved setup from this browser, select it under **Saved setups**, choose **Delete setup**, and confirm its name and dimensions.
