@@ -55,6 +55,9 @@
 }
 .gang-panel .gang-art[aria-pressed="true"] { z-index: 1; outline: 2px solid #436fc2; outline-offset: -2px; }
 .gang-panel .gang-art:active { cursor: grabbing; }
+.gang-guide { position: absolute; z-index: 3; pointer-events: none; }
+.gang-guide-x { inset-block: 0; border-inline-start: 1.5px dashed #244c9a; }
+.gang-guide-y { inset-inline: 0; border-block-start: 1.5px dashed #244c9a; }
 .gang-panel .gang-resize {
   position: absolute; z-index: 2; display: grid; place-items: center;
   width: 26px; height: 26px; padding: 0; border: 0; background: transparent; touch-action: none;

@@ -1,8 +1,32 @@
-import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, resetArtworkToPrintSize, resizePlacement, validSheet } from './gangSheet';
+import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem } from './gangSheet';
 
 const size = { width: 22, length: 24 };
 const first: Placement = { x: 0, y: 0, width: 3, height: 2, rotated: false };
+
+test('snaps the dragged artwork to sheet edges inside the tolerance', () => {
+  const dragged = { ...first, x: 18.91, y: 0.04 };
+  expect(snapArtwork(dragged, [], size, 0.1)).toEqual({ position: { x: 19, y: 0 }, guides: { x: 22, y: 0 } });
+  expect(snapArtwork(dragged, [], size, 0.02).position).toEqual({ x: 18.91, y: 0.04 });
+});
+
+test('matches edges of nearby artwork using the rotated footprint', () => {
+  const reference = { ...first, x: 2, y: 4 };
+  const dragged = { ...first, x: 5.08, y: 4.02, rotated: true };
+  expect(snapArtwork(dragged, [reference], size, 0.1)).toEqual({ position: { x: 5, y: 4 }, guides: { x: 5, y: 4 } });
+  expect(snapArtwork({ ...dragged, y: 18 }, [reference], size, 0.1).position).toEqual({ x: 5.08, y: 18 });
+  const left = snapArtwork({ ...dragged, x: 0.08 }, [reference], size, 0.1);
+  expect(left.position.x + footprint(dragged).width).toBe(reference.x);
+});
+
+test('skips a nearby snap target that would introduce an overlap', () => {
+  const reference = { ...first, width: 0.05 };
+  const dragged = { ...first, x: 0.08, y: 0.05 };
+  const { position, guides } = snapArtwork(dragged, [reference], size, 0.1);
+  expect(position.x).toBe(0.05);
+  expect(guides.x).toBe(0.05);
+  expect(overlaps({ ...dragged, ...position }, reference)).toBe(false);
+});
 
 test('fits rotated artwork proportionally and moves it only enough to stay within the sheet', () => {
   const item = { ...first, x: 4, y: 2, rotated: true };

@@ -93,6 +93,48 @@ export function overlaps(first: Placement, second: Placement) {
     first.y + 1e-7 < second.y + b.height && second.y + 1e-7 < first.y + a.height;
 }
 
+export type SnapGuides = { x?: number; y?: number };
+
+function snapAxis(item: Placement, others: Placement[], axis: 'x' | 'y', limit: number, tolerance: number) {
+  const crossAxis = axis === 'x' ? 'y' : 'x';
+  const extentKey = axis === 'x' ? 'width' : 'height';
+  const crossKey = axis === 'x' ? 'height' : 'width';
+  const bounds = footprint(item);
+  let position = item[axis];
+  let guide: number | undefined;
+  let bestDistance = tolerance;
+  function consider(edge: number, offset: number) {
+    const next = edge - offset;
+    const distance = Math.abs(next - item[axis]);
+    if (next < 0 || next + bounds[extentKey] > limit + 1e-7 || distance > bestDistance ||
+        (guide !== undefined && distance === bestDistance)) return;
+    const snapped = { ...item, [axis]: next };
+    if (others.some((other) => overlaps(snapped, other) && !overlaps(item, other))) return;
+    position = next;
+    guide = edge;
+    bestDistance = distance;
+  }
+
+  consider(0, 0);
+  consider(limit, bounds[extentKey]);
+  for (const other of others) {
+    const box = footprint(other);
+    if (other[crossAxis] - (item[crossAxis] + bounds[crossKey]) > tolerance ||
+        item[crossAxis] - (other[crossAxis] + box[crossKey]) > tolerance) continue;
+    for (const edge of [other[axis], other[axis] + box[extentKey]]) {
+      consider(edge, 0);
+      consider(edge, bounds[extentKey]);
+    }
+  }
+  return { position, guide };
+}
+
+export function snapArtwork(item: Placement, others: Placement[], size: SheetSize, tolerance: number) {
+  const x = snapAxis(item, others, 'x', size.width, tolerance);
+  const y = snapAxis({ ...item, x: x.position }, others, 'y', size.length, tolerance);
+  return { position: { x: x.position, y: y.position }, guides: { x: x.guide, y: y.guide } };
+}
+
 export function findPosition(item: Placement, placed: Placement[], size: SheetSize) {
   const gap = 0.125;
   const xs = [0, ...placed.map((other) => other.x + footprint(other).width + gap)].sort((a, b) => a - b);
