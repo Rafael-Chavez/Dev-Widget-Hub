@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -10,6 +10,7 @@ import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
 const maxFileSize = 20 * 1024 * 1024;
+const zoomOptions = [50, 75, 100, 125, 150, 200, 250, 300];
 const roundPosition = (value: number) => Math.round(value * 1000) / 1000;
 const resizeCorners: ResizeCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const arrowMoves = new Map([
@@ -51,7 +52,13 @@ export default function GangSheetBuilderPage() {
   const [copyMessage, setCopyMessage] = useState('');
   const [uploading, setUploading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [zoom, setZoom] = useState(100);
+  const [panMode, setPanMode] = useState(false);
+  const [panning, setPanning] = useState(false);
+  const stage = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
+  const zoomAnchor = useRef<{ x: number; y: number } | undefined>(undefined);
+  const panDrag = useRef<{ pointerId: number; x: number; y: number; scrollLeft: number; scrollTop: number } | undefined>(undefined);
   const nextId = useRef(0);
   const urls = useRef(new Set<string>());
   const mounted = useRef(false);
@@ -76,6 +83,48 @@ export default function GangSheetBuilderPage() {
       artworkUrls.clear();
     };
   }, []);
+
+  useLayoutEffect(() => {
+    const anchor = zoomAnchor.current;
+    zoomAnchor.current = undefined;
+    const viewport = stage.current;
+    const bounds = sheet.current?.getBoundingClientRect();
+    if (!anchor || !viewport || !bounds) return;
+    const frame = viewport.getBoundingClientRect();
+    viewport.scrollLeft += bounds.left + bounds.width * anchor.x - frame.left - viewport.clientWidth / 2;
+    viewport.scrollTop += bounds.top + bounds.height * anchor.y - frame.top - viewport.clientHeight / 2;
+  }, [zoom]);
+
+  function changeZoom(next: number) {
+    const viewport = stage.current;
+    const bounds = sheet.current?.getBoundingClientRect();
+    if (viewport && bounds?.width && bounds.height) {
+      const frame = viewport.getBoundingClientRect();
+      zoomAnchor.current = {
+        x: Math.max(0, Math.min(1, (frame.left + viewport.clientWidth / 2 - bounds.left) / bounds.width)),
+        y: Math.max(0, Math.min(1, (frame.top + viewport.clientHeight / 2 - bounds.top) / bounds.height)),
+      };
+    }
+    setZoom(next);
+  }
+
+  function startPan(event: PointerEvent<HTMLDivElement>) {
+    if (!panMode || event.button !== 0 || panDrag.current) return;
+    const viewport = event.currentTarget;
+    viewport.setPointerCapture(event.pointerId);
+    panDrag.current = {
+      pointerId: event.pointerId, x: event.clientX, y: event.clientY,
+      scrollLeft: viewport.scrollLeft, scrollTop: viewport.scrollTop,
+    };
+    setPanning(true);
+  }
+
+  function movePan(event: PointerEvent<HTMLDivElement>) {
+    const active = panDrag.current;
+    if (!active || active.pointerId !== event.pointerId) return;
+    event.currentTarget.scrollLeft = active.scrollLeft + active.x - event.clientX;
+    event.currentTarget.scrollTop = active.scrollTop + active.y - event.clientY;
+  }
 
   async function addArtwork(files: FileList) {
     const available = maxItems - items.length;
@@ -267,16 +316,40 @@ export default function GangSheetBuilderPage() {
 
         <section className="gang-panel" aria-label="Sheet preview">
           <h2>Sheet preview</h2>
+          {sizeOk && (
+            <div className="gang-view-controls" role="group" aria-label="Canvas controls">
+              <label>Zoom
+                <select value={zoom} onChange={(event) => changeZoom(Number(event.target.value))}>
+                  {zoomOptions.map((level) => <option key={level} value={level}>{level}%</option>)}
+                </select>
+              </label>
+              <button type="button" aria-pressed={panMode} onClick={() => setPanMode((active) => !active)}>Pan</button>
+              <button type="button" onClick={() => {
+                zoomAnchor.current = undefined;
+                setZoom(100);
+                setPanMode(false);
+                stage.current?.scrollTo(0, 0);
+              }}>Reset view</button>
+            </div>
+          )}
           {selectedFootprint && sizeOk && (
             <p className="gang-size">Size on sheet <strong>{roundPosition(selectedFootprint.width)} × {roundPosition(selectedFootprint.height)} in</strong></p>
           )}
-          <div className="gang-stage">
-            {sizeOk && <div className="gang-sheet" ref={sheet} style={{ aspectRatio: size.width + ' / ' + size.length }}>
+          <div className="gang-stage" ref={stage} role="region" aria-label="Sheet canvas" tabIndex={sizeOk ? 0 : undefined}
+            data-pan={panMode} data-panning={panning}
+            onPointerDown={startPan} onPointerMove={movePan}
+            onLostPointerCapture={(event) => {
+              if (event.target !== event.currentTarget || panDrag.current?.pointerId !== event.pointerId) return;
+              panDrag.current = undefined;
+              setPanning(false);
+            }}>
+            {sizeOk && <div className="gang-sheet" ref={sheet}
+              style={{ width: `min(${zoom}%, ${36 * zoom / 100}rem)`, aspectRatio: size.width + ' / ' + size.length }}>
               {!items.length && <p>Add artwork to start your sheet.</p>}
               {items.map((item) => {
                 const { width, height } = footprint(item);
                 return <button key={item.id} type="button" className="gang-art"
-                  aria-label={item.name + ', placement ' + item.id} aria-pressed={selectedId === item.id}
+                  aria-label={item.name + ', placement ' + item.id} aria-pressed={selectedId === item.id} disabled={panMode}
                   style={{ left: (item.x / size.width * 100) + '%', top: (item.y / size.length * 100) + '%',
                     width: (width / size.width * 100) + '%', height: (height / size.length * 100) + '%' }}
                   onClick={() => setSelectedId(item.id)} onPointerDown={(event) => startDrag(event, item)}
@@ -288,7 +361,7 @@ export default function GangSheetBuilderPage() {
               })}
               {selected && selectedFootprint && resizeCorners.map((corner) => {
                 return <button key={corner} type="button" className="gang-resize" data-corner={corner}
-                  aria-label={'Resize from ' + corner.replace('-', ' ')} disabled={busy}
+                  aria-label={'Resize from ' + corner.replace('-', ' ')} disabled={busy || panMode}
                   style={{
                     left: resizeHandlePosition(selected.x, selectedFootprint.width, size.width, corner.endsWith('right')),
                     top: resizeHandlePosition(selected.y, selectedFootprint.height, size.length, corner.startsWith('bottom')),
