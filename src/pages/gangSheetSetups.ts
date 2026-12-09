@@ -61,21 +61,29 @@ function isFields(value: unknown): value is StorefrontFields {
     && isFieldList(value.uploads, /^[1-9][0-9]*$/) && isFieldList(value.quantities, /^mq_[0-9]+$/);
 }
 
-function normalizeSetup(value: unknown): SavedGangSheetSetup | undefined {
+export function normalizeGangSheetSetup(value: unknown): SavedGangSheetSetup | undefined {
   if (!isRecord(value) || typeof value.id !== 'string' || !/^[a-zA-Z0-9-]+$/.test(value.id)
       || typeof value.name !== 'string' || !value.name.trim() || value.name.length > gangSheetSetupNameLimit
       || typeof value.updatedAt !== 'number' || !Number.isFinite(value.updatedAt) || !isSettings(value.settings)) return;
-  const verifiedKey = gangSheetVerificationKey(value.settings);
+  const { size, product, storefrontPage, checkoutEnabled, uploadField, quantityInput } = value.settings;
+  const settings = { size: { width: size.width, length: size.length }, product, storefrontPage, checkoutEnabled, uploadField, quantityInput };
+  const verifiedKey = gangSheetVerificationKey(settings);
+  const fields = gangSheetSetupContext(settings) && isFields(value.fields) ? value.fields : undefined;
   return {
-    id: value.id, name: value.name.trim(), updatedAt: value.updatedAt, settings: value.settings,
-    fields: gangSheetSetupContext(value.settings) && isFields(value.fields) ? value.fields : undefined,
+    id: value.id, name: value.name.trim(), updatedAt: value.updatedAt, settings,
+    fields: fields ? {
+      uploads: fields.uploads.map(({ id, label }) => ({ id, label })),
+      quantities: fields.quantities.map(({ id, label }) => ({ id, label })),
+      uploadField: fields.uploadField,
+      quantityInput: fields.quantityInput,
+    } : undefined,
     verifiedKey: verifiedKey && value.verifiedKey === verifiedKey ? verifiedKey : undefined,
   };
 }
 
 export function readGangSheetSetup(id: string) {
   try {
-    const setup = normalizeSetup(JSON.parse(localStorage.getItem(gangSheetSetupPrefix + id) ?? 'null'));
+    const setup = normalizeGangSheetSetup(JSON.parse(localStorage.getItem(gangSheetSetupPrefix + id) ?? 'null'));
     return setup?.id === id ? setup : undefined;
   } catch {
     return undefined;
@@ -98,8 +106,47 @@ export function listGangSheetSetups() {
 }
 
 export function saveGangSheetSetup(id: string, name: string, snapshot: GangSheetSetupSnapshot) {
-  const setup = normalizeSetup({ ...snapshot, id, name: name.trim(), updatedAt: Date.now() });
+  const setup = normalizeGangSheetSetup({ ...snapshot, id, name: name.trim(), updatedAt: Date.now() });
   if (!setup) throw new Error('Enter a setup name and valid sheet dimensions.');
   localStorage.setItem(gangSheetSetupPrefix + id, JSON.stringify(setup));
   return setup;
+}
+
+function setupContents({ name, settings, fields, verifiedKey }: SavedGangSheetSetup) {
+  return JSON.stringify([name, settings, fields, verifiedKey]);
+}
+
+export function restoreGangSheetSetups(setups: SavedGangSheetSetup[]) {
+  const contents = new Set(listGangSheetSetups().map(setupContents));
+  const added = new Map<string, string>();
+  let skipped = 0;
+
+  try {
+    for (const setup of setups) {
+      const content = setupContents(setup);
+      if (contents.has(content)) {
+        skipped += 1;
+        continue;
+      }
+
+      let id = setup.id;
+      let suffix = 1;
+      while (localStorage.getItem(gangSheetSetupPrefix + id) !== null) {
+        id = setup.id + '-import-' + suffix;
+        suffix += 1;
+      }
+      const key = gangSheetSetupPrefix + id;
+      const json = JSON.stringify({ ...setup, id });
+      localStorage.setItem(key, json);
+      added.set(key, json);
+      contents.add(content);
+    }
+  } catch (error) {
+    for (const [key, json] of Array.from(added)) {
+      if (localStorage.getItem(key) === json) localStorage.removeItem(key);
+    }
+    throw error;
+  }
+
+  return { imported: added.size, skipped };
 }
