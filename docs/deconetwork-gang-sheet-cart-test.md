@@ -38,3 +38,11 @@ Wrap the existing Cafe Blue builder iframe in this mount, give the iframe the ID
 ```
 
 On Cafe Blue, the bridge adds one sheet using the gang sheet product's existing M quantity control. It verifies the uploaded filename in the native cart before offering **View cart**. Review the actual retail price in the storefront's cart during rollout. To test the checkout flow without payment, use DecoNetwork's Testing mode.
+
+## Connect another DecoNetwork store
+
+1. Create a custom product for the sheet dimensions and set its price in DecoNetwork. Assign a File Upload field that accepts PNG and mark it required. Open the blank product on your storefront and copy its HTTPS URL.
+2. Open **Gang Sheet Builder → DecoNetwork setup**. Set the dimensions, paste the product URL, then select **Enable Add to Cart on my storefront**.
+3. If the product form has several file upload fields or quantity inputs, expand **Specify product fields**. On the storefront product page, inspect the upload input and the quantity box for the intended option. If their IDs are `fvalue_1016196` and `mq_2`, enter `1016196` and `mq_2` in the builder. The IDs vary by product.
+4. Copy the embed and paste it into a DecoNetwork **HTML Widget** on the same HTTPS storefront as the product. The public product form must support DecoNetwork's native Add to Cart and file upload controls. A different hostname, including a separate draft preview hostname, is a different storefront for this connection.
+5. Open the installed widget, upload sample artwork, click **Add to Cart**, then open **View cart**. Verify one sheet with the intended price and the PNG in its options. For a full Business Hub check, use the regular storefront while the fulfillment system is in Testing mode.
