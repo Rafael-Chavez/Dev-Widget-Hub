@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ChangeEvent } from 'react';
 import { createGangSheetSetupBackup, parseGangSheetSetupBackup } from './gangSheetSetupBackup';
-import { gangSheetSetupNameLimit, gangSheetSetupPrefix, listGangSheetSetups, readGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup } from './gangSheetSetups';
+import {
+  deleteGangSheetSetup, duplicateGangSheetSetup, gangSheetSetupNameLimit, gangSheetSetupPrefix, listGangSheetSetups,
+  readGangSheetSetup, renameGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup,
+} from './gangSheetSetups';
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 
 type Props = {
@@ -16,14 +19,20 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
   const [activeId, setActiveId] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [name, setName] = useState('');
+  const [renameName, setRenameName] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [importing, setImporting] = useState(false);
   const backupInput = useRef<HTMLInputElement>(null);
   const dimensions = snapshot.settings.size.width + ' × ' + snapshot.settings.size.length + ' in';
+  const selectedSetup = setups.find(setup => setup.id === selectedId);
 
   useEffect(() => {
     function refresh(event: StorageEvent) {
-      if (event.key === null || event.key.startsWith(gangSheetSetupPrefix)) setSetups(listGangSheetSetups());
+      if (event.key !== null && !event.key.startsWith(gangSheetSetupPrefix)) return;
+      const saved = listGangSheetSetups();
+      setSetups(saved);
+      setActiveId(id => saved.some(setup => setup.id === id) ? id : '');
+      setSelectedId(id => saved.some(setup => setup.id === id) ? id : '');
     }
     window.addEventListener('storage', refresh);
     return () => window.removeEventListener('storage', refresh);
@@ -36,6 +45,7 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
       setActiveId(id);
       setSelectedId(id);
       setName(setup.name);
+      setRenameName(null);
       setSetups(listGangSheetSetups());
       setMessage(setup.name + ' saved in this browser.');
     } catch {
@@ -43,17 +53,24 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
     }
   }
 
+  function setupUnavailable() {
+    setSetups(listGangSheetSetups());
+    setSelectedId('');
+    setRenameName(null);
+    if (activeId === selectedId) setActiveId('');
+    setMessage('That saved setup is unavailable.');
+  }
+
   function open() {
     const setup = readGangSheetSetup(selectedId);
     if (!setup) {
-      setSetups(listGangSheetSetups());
-      setSelectedId('');
-      setMessage('That saved setup is unavailable.');
+      setupUnavailable();
       return;
     }
     restore(setup);
     setActiveId(setup.id);
     setName(setup.name);
+    setRenameName(null);
     setMessage(setup.name + ' opened.');
   }
 
@@ -62,7 +79,66 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
     setActiveId('');
     setSelectedId('');
     setName('');
+    setRenameName(null);
     setMessage('New setup ready.');
+  }
+
+  function rename() {
+    if (!renameName?.trim()) return;
+    try {
+      const setup = renameGangSheetSetup(selectedId, renameName);
+      if (!setup) {
+        setupUnavailable();
+        return;
+      }
+      setSetups(listGangSheetSetups());
+      if (activeId === setup.id) setName(setup.name);
+      setRenameName(null);
+      setMessage('Setup renamed to ' + setup.name + '.');
+    } catch {
+      setMessage('The setup could not be renamed. Check that browser storage is available and try again.');
+    }
+  }
+
+  function duplicate() {
+    try {
+      const copy = duplicateGangSheetSetup(selectedId, window.crypto.randomUUID());
+      if (!copy) {
+        setupUnavailable();
+        return;
+      }
+      setSetups(listGangSheetSetups());
+      setSelectedId(copy.id);
+      setRenameName(null);
+      setMessage(copy.name + ' saved. Choose Open setup to edit it.');
+    } catch {
+      setMessage('The setup could not be duplicated. Check that browser storage is available and try again.');
+    }
+  }
+
+  function remove() {
+    const setup = readGangSheetSetup(selectedId);
+    if (!setup) {
+      setupUnavailable();
+      return;
+    }
+
+    const { width, length } = setup.settings.size;
+    if (!window.confirm(`Delete “${setup.name}” (${width} × ${length} in) from this browser?`)) return;
+
+    try {
+      const removed = deleteGangSheetSetup(setup);
+      const saved = listGangSheetSetups();
+      setSetups(saved);
+      if (!saved.some(value => value.id === setup.id)) {
+        setSelectedId('');
+        setRenameName(null);
+        if (activeId === setup.id) setActiveId('');
+      }
+      setMessage(removed ? setup.name + ' deleted.' : 'The saved setup changed. Review it before deleting.');
+    } catch {
+      setMessage('The setup could not be deleted. Check that browser storage is available and try again.');
+    }
   }
 
   function exportBackup() {
@@ -118,7 +194,10 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
     <legend>Saved setups</legend>
     {setups.length > 0 && <>
       <label htmlFor="gang-sheet-saved-setup">Saved DecoNetwork setups</label>
-      <select id="gang-sheet-saved-setup" value={selectedId} onChange={event => setSelectedId(event.target.value)}>
+      <select id="gang-sheet-saved-setup" value={selectedId} onChange={event => {
+        setSelectedId(event.target.value);
+        setRenameName(null);
+      }}>
         <option value="">Choose a saved setup</option>
         {setups.map(setup => <option key={setup.id} value={setup.id}>
           {setup.name} ({setup.settings.size.width} × {setup.settings.size.length} in)
@@ -127,7 +206,24 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
       <div className="gang-actions">
         <button type="button" onClick={open} disabled={!selectedId}>Open setup</button>
         <button type="button" onClick={startNew}>New setup</button>
+        <button type="button" disabled={!selectedSetup}
+          onClick={() => { setRenameName(selectedSetup?.name ?? null); setMessage(''); }}>Rename setup</button>
+        <button type="button" onClick={duplicate} disabled={!selectedId}>Duplicate setup</button>
+        <button type="button" onClick={remove} disabled={!selectedId}>Delete setup</button>
       </div>
+      {selectedSetup && renameName !== null && <>
+        <label>New setup name<input value={renameName} maxLength={gangSheetSetupNameLimit}
+          onChange={event => setRenameName(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && renameName.trim() !== selectedSetup.name) rename();
+            if (event.key === 'Escape') setRenameName(null);
+          }} /></label>
+        <div className="gang-actions">
+          <button type="button" disabled={!renameName.trim() || renameName.trim() === selectedSetup.name}
+            onClick={rename}>Save new name</button>
+          <button type="button" onClick={() => setRenameName(null)}>Cancel rename</button>
+        </div>
+      </>}
     </>}
     <label>Setup name<input value={name} maxLength={gangSheetSetupNameLimit}
       placeholder={canSave ? dimensions : 'Enter a setup name'} onChange={event => setName(event.target.value)} /></label>

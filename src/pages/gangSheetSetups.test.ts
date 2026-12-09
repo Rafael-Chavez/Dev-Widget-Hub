@@ -1,4 +1,7 @@
-import { gangSheetSetupPrefix, gangSheetVerificationKey, listGangSheetSetups, readGangSheetSetup, saveGangSheetSetup } from './gangSheetSetups';
+import {
+  deleteGangSheetSetup, duplicateGangSheetSetup, gangSheetSetupNameLimit, gangSheetSetupPrefix, gangSheetVerificationKey,
+  listGangSheetSetups, readGangSheetSetup, renameGangSheetSetup, saveGangSheetSetup,
+} from './gangSheetSetups';
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 
 const snapshot: GangSheetSetupSnapshot = {
@@ -50,4 +53,47 @@ test('ignores an unreadable setup and keeps other records available', () => {
   localStorage.setItem(gangSheetSetupPrefix + 'broken', '{');
   saveGangSheetSetup('working', 'Working setup', snapshot);
   expect(listGangSheetSetups().map(setup => setup.id)).toEqual(['working']);
+});
+
+test('removes only the selected saved setup when another setup has the same name', () => {
+  const duplicate = saveGangSheetSetup('remove', 'Standard sheet', snapshot);
+  const keep = saveGangSheetSetup('keep', 'Standard sheet', snapshot);
+  expect(deleteGangSheetSetup(duplicate)).toBe(true);
+  expect(readGangSheetSetup(duplicate.id)).toBeUndefined();
+  expect(listGangSheetSetups()).toEqual([keep]);
+});
+
+test('keeps a setup that changed after its deletion prompt was opened', () => {
+  const previous = saveGangSheetSetup('setup', 'Standard sheet', snapshot);
+  const current = saveGangSheetSetup('setup', 'Renamed sheet', snapshot);
+  expect(deleteGangSheetSetup(previous)).toBe(false);
+  expect(readGangSheetSetup(current.id)).toEqual(current);
+});
+
+test('renames a saved setup while preserving its field selections and verification', () => {
+  const verifiedKey = gangSheetVerificationKey(snapshot.settings);
+  saveGangSheetSetup('standard', 'Standard sheet', { ...snapshot, verifiedKey });
+  expect(renameGangSheetSetup('standard', '  Storefront sheet  ')).toMatchObject({
+    ...snapshot, id: 'standard', name: 'Storefront sheet', verifiedKey,
+  });
+  expect(readGangSheetSetup('standard')?.name).toBe('Storefront sheet');
+  expect(renameGangSheetSetup('missing', 'Unused')).toBeUndefined();
+});
+
+test('creates distinct duplicates and keeps verification scoped to the copied settings', () => {
+  const name = 'A'.repeat(gangSheetSetupNameLimit);
+  const verifiedKey = gangSheetVerificationKey(snapshot.settings);
+  const original = saveGangSheetSetup('standard', name, { ...snapshot, verifiedKey });
+  const copy = duplicateGangSheetSetup(original.id, 'copy');
+  const secondCopy = duplicateGangSheetSetup(original.id, 'second-copy');
+  expect(copy).toMatchObject({ ...snapshot, id: 'copy', verifiedKey });
+  expect(copy?.name).toBe(name.slice(0, -7) + ' (copy)');
+  expect(secondCopy?.name).toBe(name.slice(0, -9) + ' (copy 2)');
+  expect(() => duplicateGangSheetSetup(original.id, original.id)).toThrow(/already exists/);
+  if (!copy) throw new Error('Expected a copied setup');
+  const edited = saveGangSheetSetup(copy.id, 'Long copy', {
+    ...copy, settings: { ...copy.settings, size: { width: 22, length: 48 } },
+  });
+  expect(edited.verifiedKey).toBeUndefined();
+  expect(readGangSheetSetup(original.id)).toEqual(original);
 });
