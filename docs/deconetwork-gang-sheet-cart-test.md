@@ -17,7 +17,7 @@ The storefront script is scoped to the Detail ATL product `346243446` and requir
    ```
 
 3. Open the 22 × 24 product with `?gangSheetCartTest=1`. Set the intended product options and quantity on the native form. Upload sample artwork inside the builder and click **Add to Cart (test)**.
-4. Verify the expected product, quantity, and generated PNG filename in the cart. In DecoNetwork test mode, submit a test order. Open that order in Business Hub, find the 22 × 24 product, and inspect **Options** on that line. Download the PNG from **Upload your gang sheet PNG** and confirm it opens at 6600 × 7200 with the expected artwork.
+4. Verify the expected product, quantity, and generated PNG filename in the cart. To create a Business Hub record, submit a test order on the regular storefront while DecoNetwork's fulfillment system is in Testing mode. DecoNetwork's draft preview checkout does not place orders. In Business Hub, inspect **Options** on the 22 × 24 line, download the PNG from **Upload your gang sheet PNG**, and confirm it opens at 6600 × 7200 with the expected artwork.
 5. Remove the temporary template block after the test.
 
 The storefront origin and product ID are fixed to the existing Detail ATL setup. For a separate DecoNetwork test storefront or product, update both sides of the bridge to use that test environment's exact origin, product ID, and upload field. Keep the entire flow in a test environment through the Business Hub check.
