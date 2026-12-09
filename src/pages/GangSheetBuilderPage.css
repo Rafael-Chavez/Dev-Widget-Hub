@@ -35,9 +35,15 @@
 .gang-size { margin-bottom: 8px; color: var(--gang-muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
 .gang-note { color: var(--gang-muted); }
 .gang-warning { color: #982b19; }
+.gang-view-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 10px; }
+.gang-view-controls button[aria-pressed="true"] { background: var(--gang-accent); color: #fff; }
 .gang-stage { max-height: 38rem; overflow: auto; padding: 8px; background: #e8eef9; border-radius: 10px; }
+.gang-stage:focus-visible { outline: 2px solid var(--gang-accent); outline-offset: 2px; }
+.gang-stage[data-pan="true"] { cursor: grab; touch-action: none; user-select: none; }
+.gang-stage[data-panning="true"] { cursor: grabbing; }
+.gang-stage[data-pan="true"] :is(.gang-art, .gang-resize) { opacity: 1; pointer-events: none; }
 .gang-sheet {
-  position: relative; width: min(100%, 36rem); margin-inline: auto; overflow: hidden; outline: 1px solid #9aabc6;
+  position: relative; margin-inline: auto; overflow: hidden; outline: 1px solid #9aabc6;
   background-color: #fff;
   background-image: conic-gradient(#e4e9f1 25%, #fff 0 50%, #e4e9f1 0 75%, #fff 0);
   background-size: 20px 20px;
