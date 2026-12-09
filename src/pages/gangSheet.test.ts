@@ -1,8 +1,33 @@
-import { findPosition, fitsSheet, footprint, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, validSheet } from './gangSheet';
-import type { Placement } from './gangSheet';
+import { findPosition, fitsSheet, footprint, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, resizePlacement, validSheet } from './gangSheet';
+import type { Placement, ResizeCorner } from './gangSheet';
 
 const size = { width: 22, length: 24 };
 const first: Placement = { x: 0, y: 0, width: 3, height: 2, rotated: false };
+
+test.each<[ResizeCorner, number, number, number, number]>([
+  ['top-left', -3, -2, 1, 2],
+  ['top-right', 3, -2, 4, 2],
+  ['bottom-left', -3, 2, 1, 4],
+  ['bottom-right', 3, 2, 4, 4],
+])('resizes from %s around the opposite corner while preserving proportions', (corner, dx, dy, x, y) => {
+  const start = { ...first, x: 4, y: 4 };
+  expect(resizePlacement(start, corner, dx, dy, size)).toEqual({
+    x, y, width: 6, height: 4, rotated: false,
+  });
+});
+
+test('clamps rotated resizing at sheet edges and keeps artwork positive when dragged past its anchor', () => {
+  const start = { ...first, x: 3, y: 3, rotated: true };
+  const smallSheet = { width: 6, length: 10 };
+  const expanded = resizePlacement(start, 'bottom-right', 30, 30, smallSheet);
+  expect(expanded).toEqual({ x: 3, y: 3, width: 4.5, height: 3, rotated: true });
+  expect(fitsSheet(expanded, smallSheet)).toBe(true);
+  const shrunk = resizePlacement(start, 'top-left', 30, 30, smallSheet);
+  expect(shrunk.height).toBeCloseTo(0.01);
+  expect(shrunk.x + shrunk.height).toBeCloseTo(5);
+  expect(shrunk.y + shrunk.width).toBeCloseTo(6);
+  expect(fitsSheet(shrunk, smallSheet)).toBe(true);
+});
 
 test('uses rotated artwork bounds for collision, placement, and export validation', () => {
   const rotated = { ...first, x: 2, rotated: true };
