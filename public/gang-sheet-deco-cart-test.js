@@ -49,7 +49,11 @@
   if (!mount || mount.dataset.cartBridge || (!useNativeCart && mount.hasChildNodes())) return;
   mount.dataset.cartBridge = '1';
   let builderWindow;
-  status.textContent = useNativeCart ? '' : 'Test product only. Set the quantity on the product form before adding the sheet.';
+  const requestedHandoff = new URLSearchParams(location.search).get('gangSheetCheckout');
+  const directId = useNativeCart && /^[a-f0-9-]{36}$/.test(requestedHandoff ?? '') && window.opener
+    ? requestedHandoff : null;
+  status.textContent = directId ? 'Waiting for the finished PNG from Dev Widget Hub…'
+    : useNativeCart ? '' : 'Test product only. Set the quantity on the product form before adding the sheet.';
   mount.append(status);
   let busy = false;
   let cartRequested = false;
@@ -186,6 +190,7 @@
     if (!builderWindow || event.source !== builderWindow || event.origin !== builder.origin) return;
     const data = event.data;
     if (!data || data.productId !== productId) return;
+    if (directId && data.id !== directId) return;
     if (data.type === 'gang-sheet-cart:hello') {
       reply({ type: 'gang-sheet-cart:ready' });
       return;
@@ -200,12 +205,13 @@
       status.textContent = 'The product requires a PNG of up to 100 MB.';
     } else {
       busy = true;
-      status.textContent = useNativeCart ? '' : 'Uploading the PNG to the product…';
+      status.textContent = directId || !useNativeCart ? 'Uploading the PNG to the product…' : '';
       const productFrame = useNativeCart ? document.createElement('iframe') : null;
       try {
         await upload(png, id, productFrame ? await openProductFrame(productFrame) : document);
         ok = true;
-        status.textContent = useNativeCart ? '' : 'PNG upload confirmed. Check the test cart for the product and attachment.';
+        status.textContent = directId ? 'Sheet added. Opening your cart…'
+          : useNativeCart ? '' : 'PNG upload confirmed. Check the test cart for the product and attachment.';
       } catch (error) {
         status.textContent = error instanceof Error ? error.message : 'The test handoff stopped.';
       } finally {
@@ -214,7 +220,16 @@
       }
     }
     reply({ type: 'gang-sheet-cart:result', id, ok, checkCart: useNativeCart && cartRequested && !ok });
+    if (directId && ok) location.assign('/shop/verify');
   });
+
+  if (directId) {
+    builderWindow = window.opener;
+    const fallbackFrame = mount.querySelector('iframe');
+    if (fallbackFrame) fallbackFrame.hidden = true;
+    reply({ type: 'gang-sheet-cart:direct-ready', id: directId });
+    return;
+  }
 
   builder.search = new URLSearchParams({
     embed: '1',

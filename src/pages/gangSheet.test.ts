@@ -1,4 +1,4 @@
-import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetCartEmbed, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
+import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetCartEmbed, gangSheetCustomerLink, gangSheetEmbed, gangSheetStorefront, overlaps, pngWithPrintResolution, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem } from './gangSheet';
 
 const size = { width: 22, length: 24 };
@@ -25,6 +25,23 @@ test('rejects unsafe or incompatible merchant checkout configuration', () => {
   expect(gangSheetCartEmbed(origin, size, 'https://username@shop.example/blank_product/937', '', '')).toBe('');
   expect(gangSheetCartEmbed(origin, size, target, '51" other="', '')).toBe('');
   expect(gangSheetCartEmbed(origin, size, target, '', 'button')).toBe('');
+});
+
+test('builds a standalone checkout link for the installed storefront page', () => {
+  const shop = 'https://studio.example';
+  const product = shop + '/blank_product/584/Studio-Sheet';
+  const link = new URL(gangSheetCustomerLink('https://widgets.example', size, product,
+    shop + '/page/sheets?view=full&gangSheetCheckout=previous#editor'));
+  expect(Object.fromEntries(link.searchParams)).toEqual({
+    cart: 'direct', width: '22', length: '24', product, storefront: shop + '/page/sheets?view=full',
+  });
+  expect(gangSheetStorefront(product, 'https://other.example/page/sheets', size)).toBeNull();
+});
+
+test('uses the known Cafe Blue storefront for the existing 22 × 24 product', () => {
+  const product = 'https://www.detailatl.com/blank_product/346243446/DTF-Gang-Sheet-22-24-in-';
+  expect(gangSheetStorefront(product, '', size)?.url.pathname).toBe('/page/cafe-blue');
+  expect(gangSheetStorefront(product, '', { width: 8, length: 8 })).toBeNull();
 });
 
 test('snaps the dragged artwork to sheet edges inside the tolerance', () => {
