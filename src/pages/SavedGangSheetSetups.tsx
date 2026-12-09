@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react';
-import { gangSheetSetupNameLimit, gangSheetSetupPrefix, listGangSheetSetups, readGangSheetSetup, saveGangSheetSetup } from './gangSheetSetups';
+import { useEffect, useRef, useState } from 'react';
+import type { ChangeEvent } from 'react';
+import { createGangSheetSetupBackup, parseGangSheetSetupBackup } from './gangSheetSetupBackup';
+import { gangSheetSetupNameLimit, gangSheetSetupPrefix, listGangSheetSetups, readGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup } from './gangSheetSetups';
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 
 type Props = {
@@ -15,6 +17,8 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
   const [selectedId, setSelectedId] = useState('');
   const [name, setName] = useState('');
   const [message, setMessage] = useState('');
+  const [importing, setImporting] = useState(false);
+  const backupInput = useRef<HTMLInputElement>(null);
   const dimensions = snapshot.settings.size.width + ' × ' + snapshot.settings.size.length + ' in';
 
   useEffect(() => {
@@ -61,7 +65,56 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
     setMessage('New setup ready.');
   }
 
-  return <fieldset disabled={disabled}>
+  function exportBackup() {
+    const saved = listGangSheetSetups();
+    if (!saved.length) {
+      setMessage('There are no saved setups to export.');
+      return;
+    }
+    const url = URL.createObjectURL(new Blob([createGangSheetSetupBackup(saved)], { type: 'application/json' }));
+    const download = document.createElement('a');
+    download.href = url;
+    download.download = 'deconetwork-setups-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(download);
+    try {
+      download.click();
+      setMessage('Setup backup downloaded.');
+    } finally {
+      download.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  }
+
+  async function importBackup(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file || importing || disabled) return;
+    setImporting(true);
+    setMessage('');
+    try {
+      const contents = await file.text().catch(() => { throw new Error('Could not read the setup backup.'); });
+      const restored = parseGangSheetSetupBackup(contents);
+      if (!restored.length) {
+        setMessage('This backup contains no setups.');
+        return;
+      }
+      let result;
+      try {
+        result = restoreGangSheetSetups(restored);
+      } catch {
+        throw new Error('Could not restore the backup. Check that browser storage is available and has enough space.');
+      }
+      setSetups(listGangSheetSetups());
+      setMessage(`Imported ${result.imported} ${result.imported === 1 ? 'setup' : 'setups'}.` +
+        (result.skipped ? ` Skipped ${result.skipped} already saved in this browser.` : ''));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'Could not import the setup backup.');
+    } finally {
+      setImporting(false);
+    }
+  }
+
+  return <fieldset disabled={disabled || importing}>
     <legend>Saved setups</legend>
     {setups.length > 0 && <>
       <label htmlFor="gang-sheet-saved-setup">Saved DecoNetwork setups</label>
@@ -81,6 +134,12 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
     <div className="gang-actions">
       <button type="button" onClick={() => save(false)} disabled={!canSave}>{activeId ? 'Save changes' : 'Save setup'}</button>
       {activeId && <button type="button" onClick={() => save(true)} disabled={!canSave}>Save as new setup</button>}
+    </div>
+    <div className="gang-actions">
+      <button type="button" onClick={exportBackup} disabled={!setups.length}>Export JSON</button>
+      <button type="button" onClick={() => backupInput.current?.click()}>{importing ? 'Importing…' : 'Import JSON'}</button>
+      <input ref={backupInput} aria-label="DecoNetwork setup backup file" type="file" accept=".json,application/json"
+        hidden onChange={event => void importBackup(event)} />
     </div>
     <p className="gang-note">Setups are saved in this browser and include verified customer links.</p>
     <p className="gang-note" role="status">{message}</p>
