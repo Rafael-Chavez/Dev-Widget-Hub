@@ -1,0 +1,283 @@
+import { useEffect, useRef, useState } from 'react';
+import type { PointerEvent } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import {
+  arrangeItems, defaultSheet, findPosition, fitsSheet, footprint, gangSheetEmbed, overlaps, productUrl,
+  renderSheet, sheetDpi, validSheet,
+} from './gangSheet';
+import type { Placement, SheetItem, SheetSize } from './gangSheet';
+import './GangSheetBuilderPage.css';
+
+const maxItems = 40;
+const maxFileSize = 20 * 1024 * 1024;
+const roundPosition = (value: number) => Math.round(value * 1000) / 1000;
+
+function ArtworkNumber({ label, value, min = 0, onChange }: {
+  label: string; value: number; min?: number; onChange: (value: number) => void;
+}) {
+  const [input, setInput] = useState<string>();
+  return <label>{label}<input type="number" min={min} step="any" value={input ?? roundPosition(value)}
+    onChange={(event) => {
+      setInput(event.target.value);
+      const next = event.target.valueAsNumber;
+      if (Number.isFinite(next) && next >= min && next <= 1000) onChange(next);
+    }} onBlur={() => setInput(undefined)} /></label>;
+}
+
+export default function GangSheetBuilderPage() {
+  const [params] = useSearchParams();
+  const embedded = params.get('embed') === '1';
+  const requested = { width: Number(params.get('width')), length: Number(params.get('length')) };
+  const [size, setSize] = useState<SheetSize>(embedded || validSheet(requested) ? requested : defaultSheet);
+  const [product, setProduct] = useState(params.get('product') ?? '');
+  const [items, setItems] = useState<SheetItem[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [message, setMessage] = useState('');
+  const [copyMessage, setCopyMessage] = useState('');
+  const [uploading, setUploading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const sheet = useRef<HTMLDivElement>(null);
+  const nextId = useRef(0);
+  const urls = useRef(new Set<string>());
+  const mounted = useRef(false);
+  const drag = useRef<{ id: string; pointerId: number; x: number; y: number; startX: number; startY: number } | undefined>(undefined);
+  const embedCode = useRef<HTMLTextAreaElement>(null);
+  const selected = items.find(({ id }) => id === selectedId);
+  const checkout = productUrl(product);
+  const sizeOk = validSheet(size);
+  const invalid = items.some((item) => !fitsSheet(item, size));
+  const overlapping = items.some((item, index) => items.slice(index + 1).some((other) => overlaps(item, other)));
+  const busy = uploading || exporting;
+
+  useEffect(() => {
+    mounted.current = true;
+    const artworkUrls = urls.current;
+    return () => {
+      mounted.current = false;
+      artworkUrls.forEach((url) => URL.revokeObjectURL(url));
+      artworkUrls.clear();
+    };
+  }, []);
+
+  async function addArtwork(files: FileList) {
+    const available = maxItems - items.length;
+    const batch = Array.from(files).slice(0, available);
+    const notices = files.length > available ? ['The sheet can hold up to 40 placements.'] : [];
+    const uploaded: SheetItem[] = [];
+    setUploading(true);
+    for (const file of batch) {
+      if (!mounted.current) break;
+      if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > maxFileSize) {
+        notices.push(file.name + ' must be a PNG, JPEG, or WebP under 20 MB.');
+        continue;
+      }
+      const url = URL.createObjectURL(file);
+      urls.current.add(url);
+      const image = new Image();
+      image.src = url;
+      try {
+        await image.decode();
+        if (!mounted.current) break;
+        const ratio = image.naturalHeight / image.naturalWidth;
+        const width = Math.min(size.width, size.length / ratio, 4, image.naturalWidth / sheetDpi);
+        uploaded.push({
+          id: String(++nextId.current), image, name: file.name, width, height: width * ratio, rotated: false, x: 0, y: 0,
+        });
+      } catch {
+        URL.revokeObjectURL(url);
+        urls.current.delete(url);
+        notices.push('Could not open ' + file.name + '.');
+      }
+    }
+    if (!mounted.current) return;
+    setItems((previous) => {
+      const next = [...previous];
+      for (const item of uploaded) next.push({ ...item, ...findPosition(item, next, size) });
+      return next;
+    });
+    if (uploaded.length) setSelectedId(uploaded[0].id);
+    setUploading(false);
+    setMessage(notices.join(' '));
+  }
+
+  function moveItem(id: string, change: Partial<Placement>) {
+    setItems((previous) => previous.map((item) => item.id === id ? { ...item, ...change } : item));
+  }
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>, item: SheetItem) {
+    if (busy || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setSelectedId(item.id);
+    drag.current = { id: item.id, pointerId: event.pointerId, x: item.x, y: item.y, startX: event.clientX, startY: event.clientY };
+  }
+
+  function moveDrag(event: PointerEvent<HTMLButtonElement>, item: SheetItem) {
+    const active = drag.current;
+    const bounds = sheet.current?.getBoundingClientRect();
+    if (!active || active.pointerId !== event.pointerId || active.id !== item.id || !bounds) return;
+    const scale = size.width / bounds.width;
+    const { width, height } = footprint(item);
+    const x = Math.min(Math.max(0, size.width - width), Math.max(0, active.x + (event.clientX - active.startX) * scale));
+    const y = Math.min(Math.max(0, size.length - height), Math.max(0, active.y + (event.clientY - active.startY) * scale));
+    moveItem(item.id, { x, y });
+  }
+
+  function duplicate(item: SheetItem) {
+    const position = findPosition(item, items, size);
+    if (!position) {
+      setMessage('There is no free space for a copy at this size. Try moving or resizing the artwork.');
+      return;
+    }
+    const copy = { ...item, ...position, id: String(++nextId.current) };
+    setItems([...items, copy]);
+    setSelectedId(copy.id);
+    setMessage('');
+  }
+
+  function remove(item: SheetItem) {
+    const next = items.filter(({ id }) => id !== item.id);
+    if (!next.some(({ image }) => image === item.image)) {
+      URL.revokeObjectURL(item.image.src);
+      urls.current.delete(item.image.src);
+    }
+    setItems(next);
+    setSelectedId(next[0]?.id ?? '');
+  }
+
+  async function download() {
+    setExporting(true);
+    setMessage('');
+    try {
+      const blob = await renderSheet(size, items);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'gang-sheet-' + size.width + 'x' + size.length + 'in.png';
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      setMessage(checkout ? 'PNG downloaded. Attach it to the product before adding the sheet to your cart.' : 'PNG downloaded.');
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : 'The PNG could not be exported.');
+    } finally {
+      setExporting(false);
+    }
+  }
+
+  return (
+    <main className="gang-builder">
+      <header className="gang-heading">
+        {!embedded && <Link to="/">← Widget library</Link>}
+        <h1>Gang Sheet Builder</h1>
+        <p>{sizeOk ? size.width + ' × ' + size.length + ' in' : 'Set a valid sheet size'} · 300 DPI · Transparent PNG</p>
+      </header>
+      <div className="gang-workspace">
+        <section className="gang-panel" aria-label="Artwork controls">
+          <h2>Artwork</h2>
+          <fieldset disabled={busy || !sizeOk}>
+            <label>Add artwork<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={items.length >= maxItems}
+              onChange={(event) => {
+                if (event.target.files?.length) void addArtwork(event.target.files);
+                event.target.value = '';
+              }} /></label>
+            <p className="gang-note">PNG, JPEG, or WebP up to 20 MB each.</p>
+            {!!items.length && <>
+              <label>Selected artwork<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+                {items.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {item.name}</option>)}
+              </select></label>
+              <button type="button" onClick={() => {
+                const arranged = arrangeItems(items, size);
+                if (arranged) setItems(arranged);
+                setMessage(arranged ? 'Artwork arranged.' : 'Auto-arrange could not fit every piece. Try resizing or moving the artwork.');
+              }}>Auto-arrange</button>
+            </>}
+            {selected && <div key={selected.id} className="gang-selection">
+              <div className="gang-fields">
+                <ArtworkNumber label="Artwork width (in)" min={0.01} value={selected.width}
+                  onChange={(width) => moveItem(selected.id, { width, height: width * selected.image.naturalHeight / selected.image.naturalWidth })} />
+                <ArtworkNumber label="Artwork height (in)" min={0.01} value={selected.height}
+                  onChange={(height) => moveItem(selected.id, { height, width: height * selected.image.naturalWidth / selected.image.naturalHeight })} />
+                <ArtworkNumber label="Left position (in)" value={selected.x} onChange={(x) => moveItem(selected.id, { x })} />
+                <ArtworkNumber label="Top position (in)" value={selected.y} onChange={(y) => moveItem(selected.id, { y })} />
+              </div>
+              <p className="gang-note">{Math.round(selected.image.naturalWidth / selected.width)} effective DPI
+                {selected.image.naturalWidth / selected.width < sheetDpi ? ' · Below the 300 DPI output resolution' : ''}</p>
+              <div className="gang-actions">
+                <button type="button" onClick={() => moveItem(selected.id, { rotated: !selected.rotated })}>Rotate 90°</button>
+                <button type="button" onClick={() => duplicate(selected)} disabled={items.length >= maxItems}>Duplicate</button>
+                <button type="button" onClick={() => remove(selected)}>Remove</button>
+              </div>
+            </div>}
+          </fieldset>
+          <div className="gang-actions">
+            <button className="gang-primary" type="button" onClick={() => void download()}
+              disabled={busy || !sizeOk || !items.length || invalid || overlapping}>{exporting ? 'Generating PNG…' : 'Download print PNG'}</button>
+            {checkout && sizeOk && <a className="gang-button" href={checkout} target="_blank" rel="noopener noreferrer">Open DecoNetwork product ↗</a>}
+          </div>
+          {checkout && <p className="gang-note">Download the PNG, then attach it to the product using its file upload field before checkout.</p>}
+          {(invalid || overlapping) && <p className="gang-warning" role="status">
+            {invalid ? 'Artwork must stay inside the sheet. ' : ''}
+            {overlapping ? 'Separate overlapping artwork before downloading.' : ''}
+          </p>}
+          {message && <p role="status" className="gang-note">{message}</p>}
+        </section>
+
+        <section className="gang-panel" aria-label="Sheet preview">
+          <h2>Sheet preview</h2>
+          <div className="gang-stage">
+            {sizeOk && <div className="gang-sheet" ref={sheet} style={{ aspectRatio: size.width + ' / ' + size.length }}>
+              {!items.length && <p>Add artwork to start your sheet.</p>}
+              {items.map((item) => {
+                const { width, height } = footprint(item);
+                return <button key={item.id} type="button" className="gang-art"
+                  aria-label={item.name + ', placement ' + item.id} aria-pressed={selectedId === item.id}
+                  style={{ left: (item.x / size.width * 100) + '%', top: (item.y / size.length * 100) + '%',
+                    width: (width / size.width * 100) + '%', height: (height / size.length * 100) + '%' }}
+                  onClick={() => setSelectedId(item.id)} onPointerDown={(event) => startDrag(event, item)}
+                  onPointerMove={(event) => moveDrag(event, item)} onLostPointerCapture={() => { drag.current = undefined; }}>
+                  <img src={item.image.src} alt="" draggable={false}
+                    style={item.rotated ? { width: (item.width / width * 100) + '%', height: (item.height / height * 100) + '%',
+                      transform: 'translate(-50%, -50%) rotate(90deg)' } : undefined} />
+                </button>;
+              })}
+            </div>}
+          </div>
+        </section>
+      </div>
+
+      {!embedded && (
+        <section className="gang-panel gang-setup" aria-label="DecoNetwork setup">
+          <h2>DecoNetwork setup</h2>
+          <p>Use one custom product for the sheet size below. Add a required File Upload field that accepts PNG, then paste the product’s storefront link here.</p>
+          <fieldset disabled={busy}>
+            <div className="gang-fields">
+              <label>Sheet width (in)<input type="number" min="4" max="24" step="any" value={Number.isNaN(size.width) ? '' : size.width}
+                onChange={(event) => setSize({ ...size, width: event.target.valueAsNumber })} /></label>
+              <label>Sheet length (in)<input type="number" min="4" max="60" step="any" value={Number.isNaN(size.length) ? '' : size.length}
+                onChange={(event) => setSize({ ...size, length: event.target.valueAsNumber })} /></label>
+            </div>
+            {!sizeOk && <p className="gang-warning">Enter a width of 4–24 in and a length of 4–60 in.</p>}
+            <label>DecoNetwork product URL<input type="url" value={product} placeholder="https://your-store.example/…"
+              onChange={(event) => setProduct(event.target.value)} /></label>
+            {product.trim() && !checkout && <p className="gang-warning">Enter the product’s full HTTPS URL.</p>}
+          </fieldset>
+          {sizeOk && checkout && <>
+            <p>Paste this code into a DecoNetwork HTML Widget on a storefront page.</p>
+            <label>Embed code<textarea ref={embedCode} readOnly rows={3} value={gangSheetEmbed(window.location.origin, size, checkout)} /></label>
+            <button type="button" onClick={async () => {
+              if (!embedCode.current) return;
+              try {
+                await navigator.clipboard.writeText(embedCode.current.value);
+                setCopyMessage('Embed code copied.');
+              } catch {
+                embedCode.current.select();
+                setCopyMessage('Embed code selected. Copy it with your keyboard.');
+              }
+            }}>Copy embed code</button>
+            <p className="gang-note" role="status">{copyMessage}</p>
+          </>}
+          <p className="gang-note"><a href="https://help.deconetwork.com/hc/en-us/articles/235593407-Add-Custom-Product" target="_blank" rel="noreferrer">Create a custom product</a> · <a href="https://help.deconetwork.com/hc/en-us/articles/235609428-Using-Custom-Fields-in-Products" target="_blank" rel="noreferrer">Assign a custom field</a></p>
+        </section>
+      )}
+    </main>
+  );
+}
