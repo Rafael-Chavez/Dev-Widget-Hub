@@ -11,24 +11,25 @@ type Props = {
   quantityInput: string;
   setUploadField: (value: string) => void;
   setQuantityInput: (value: string) => void;
+  fields?: StorefrontFields;
+  setFields: (value?: StorefrontFields) => void;
+  verified: boolean;
+  setVerified: (value: boolean) => void;
   customerLink: string;
   disabled: boolean;
 };
 
 export default function GangSheetCheckoutGuide({
-  storefront, size, uploadField, quantityInput, setUploadField, setQuantityInput, customerLink, disabled,
+  storefront, size, uploadField, quantityInput, setUploadField, setQuantityInput,
+  fields, setFields, verified, setVerified, customerLink, disabled,
 }: Props) {
-  const [fields, setFields] = useState<StorefrontFields>();
   const [working, setWorking] = useState<'find' | 'test'>();
   const [message, setMessage] = useState('');
-  const [testedFields, setTestedFields] = useState('');
   const [checkCart, setCheckCart] = useState(false);
   const request = useRef<AbortController | undefined>(undefined);
   const link = useRef<HTMLInputElement>(null);
-  const selected = uploadField + '/' + quantityInput;
   const validated = !!fields?.uploads.some(field => field.id === uploadField) &&
     !!fields?.quantities.some(field => field.id === quantityInput);
-  const verified = validated && testedFields === selected;
   const busy = disabled || !!working;
 
   useEffect(() => () => request.current?.abort(), []);
@@ -40,7 +41,6 @@ export default function GangSheetCheckoutGuide({
     setWorking('find');
     setMessage('Waiting for the storefront to find the product fields…');
     setFields(undefined);
-    setTestedFields('');
     setCheckCart(false);
     try {
       const result = await discoverStorefrontFields(storefront.url, storefront.product.id, operation.signal);
@@ -67,14 +67,14 @@ export default function GangSheetCheckoutGuide({
     request.current = operation;
     setWorking('test');
     setMessage('Sending a sample PNG to the storefront cart…');
-    setTestedFields('');
+    setVerified(false);
     setCheckCart(false);
     try {
       const result = await sendSheetToStorefront(storefront.url, storefront.product.id,
         () => renderSetupTestSheet(size), operation.signal, { ...size, uploadField, quantityInput });
       if (operation.signal.aborted) return;
       setCheckCart(result.checkCart);
-      if (result.ok) setTestedFields(selected);
+      if (result.ok) setVerified(true);
       setMessage(result.ok ? 'The cart confirmed the sample PNG. Review the product and price in the cart, then remove the sample item.'
         : result.checkCart ? 'Check the storefront cart for the sample item before testing again.'
           : 'The test stopped. Check the storefront window for details.');
@@ -118,6 +118,7 @@ export default function GangSheetCheckoutGuide({
     </>}
     {storefront && (checkCart || verified) && <a className="gang-button" href={storefront.url.origin + '/shop/verify'} target="_blank" rel="noreferrer">Open storefront cart</a>}
     {verified && customerLink && <>
+      <p className="gang-note">Checkout was verified for these settings.</p>
       <label>Customer checkout link<input ref={link} readOnly value={customerLink} /></label>
       <button type="button" onClick={async () => {
         try {

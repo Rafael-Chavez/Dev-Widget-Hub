@@ -9,7 +9,11 @@ import {
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
 import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gangSheetHistory';
 import { sendSheetToStorefront } from './gangSheetStorefront';
+import type { StorefrontFields } from './gangSheetStorefront';
 import GangSheetCheckoutGuide from './GangSheetCheckoutGuide';
+import SavedGangSheetSetups from './SavedGangSheetSetups';
+import { gangSheetSetupContext, gangSheetVerificationKey } from './gangSheetSetups';
+import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
@@ -57,6 +61,9 @@ export default function GangSheetBuilderPage() {
   const [storefrontPage, setStorefrontPage] = useState(params.get('storefront') ?? '');
   const [uploadField, setUploadField] = useState('');
   const [quantityInput, setQuantityInput] = useState('');
+  const [discovery, setDiscovery] = useState<{ context: string; fields: StorefrontFields }>();
+  const [verifiedKey, setVerifiedKey] = useState<string>();
+  const [setupRevision, setSetupRevision] = useState(0);
   const [history, dispatch] = useReducer(gangSheetHistory, emptySheetHistory);
   const { items } = history;
   const [selectedId, setSelectedId] = useState('');
@@ -109,6 +116,28 @@ export default function GangSheetBuilderPage() {
     : gangSheetEmbed(window.location.origin, size, checkout) : '';
   const storefront = !embedded && checkoutEnabled ? gangSheetStorefront(product, storefrontPage, size) : null;
   const customerLink = storefront ? gangSheetCustomerLink(window.location.origin, size, product, storefrontPage) : '';
+  const setupSettings = { size, product, storefrontPage, checkoutEnabled, uploadField, quantityInput };
+  const setupContext = storefront ? gangSheetSetupContext(setupSettings) : '';
+  const checkoutKey = setupContext ? gangSheetVerificationKey(setupSettings) : '';
+  const fields = setupContext && discovery?.context === setupContext ? discovery.fields : undefined;
+  const verified = !!checkoutKey && verifiedKey === checkoutKey;
+
+  function restoreSetup(snapshot?: GangSheetSetupSnapshot) {
+    const settings = snapshot?.settings;
+    setSize(settings?.size ?? defaultSheet);
+    setProduct(settings?.product ?? '');
+    setStorefrontPage(settings?.storefrontPage ?? '');
+    setCheckoutEnabled(settings?.checkoutEnabled ?? false);
+    setUploadField(settings?.uploadField ?? '');
+    setQuantityInput(settings?.quantityInput ?? '');
+    setDiscovery(settings && snapshot?.fields ? { context: gangSheetSetupContext(settings), fields: snapshot.fields } : undefined);
+    setVerifiedKey(snapshot?.verifiedKey);
+    setSetupRevision(revision => revision + 1);
+    setCopyMessage('');
+    setCartComplete(false);
+    setCartOrigin('');
+    setMessage('');
+  }
   useEffect(() => {
     if (!useCart || !cartHost) return;
     const allowedParents = new Set(expectedOrigin ? [expectedOrigin]
@@ -568,6 +597,9 @@ export default function GangSheetBuilderPage() {
         <section id="deconetwork-setup" className="gang-panel gang-setup" aria-label="DecoNetwork setup">
           <h2>DecoNetwork setup</h2>
           <p>Use one custom product for the sheet size below. Add a required File Upload field that accepts PNG, then paste the product’s storefront link here.</p>
+          <SavedGangSheetSetups
+            snapshot={{ settings: setupSettings, fields, verifiedKey: verified ? verifiedKey : undefined }}
+            disabled={busy} canSave={sizeOk} restore={restoreSetup} />
           <fieldset disabled={busy}>
             <div className="gang-fields">
               <label>Sheet width (in)<input type="number" min="4" max="24" step="any" value={Number.isNaN(size.width) ? '' : size.width}
@@ -626,9 +658,12 @@ export default function GangSheetBuilderPage() {
             <p className="gang-note" role="status">{copyMessage}</p>
           </>}
           {checkoutEnabled && <GangSheetCheckoutGuide
-            key={storefront ? storefront.product.url + '|' + storefront.url.href + '|' + size.width + 'x' + size.length : 'no-storefront'}
+            key={setupContext + '|' + setupRevision}
             storefront={storefront} size={size} uploadField={uploadField} quantityInput={quantityInput}
-            setUploadField={setUploadField} setQuantityInput={setQuantityInput} customerLink={customerLink} disabled={busy} />}
+            setUploadField={setUploadField} setQuantityInput={setQuantityInput}
+            fields={fields} setFields={value => setDiscovery(value ? { context: setupContext, fields: value } : undefined)}
+            verified={verified} setVerified={value => setVerifiedKey(value ? checkoutKey : undefined)}
+            customerLink={customerLink} disabled={busy} />}
           <p className="gang-note"><a href="https://help.deconetwork.com/hc/en-us/articles/235593407-Add-Custom-Product" target="_blank" rel="noreferrer">Create a custom product</a> · <a href="https://help.deconetwork.com/hc/en-us/articles/235609428-Using-Custom-Fields-in-Products" target="_blank" rel="noreferrer">Assign a custom field</a></p>
         </section>
       )}
