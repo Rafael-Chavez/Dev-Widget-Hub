@@ -3,11 +3,12 @@ import type { PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   arrangeItems, decoCartProduct, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint,
-  gangSheetCartEmbed, gangSheetEmbed, overlaps, productUrl,
+  gangSheetCartEmbed, gangSheetCustomerLink, gangSheetEmbed, gangSheetStorefront, overlaps, productUrl,
   renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, snapArtwork, validSheet,
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
 import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gangSheetHistory';
+import { sendSheetToStorefront } from './gangSheetStorefront';
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
@@ -51,7 +52,8 @@ export default function GangSheetBuilderPage() {
   const requested = { width: Number(params.get('width')), length: Number(params.get('length')) };
   const [size, setSize] = useState<SheetSize>(embedded || validSheet(requested) ? requested : defaultSheet);
   const [product, setProduct] = useState(params.get('product') ?? '');
-  const [checkoutEnabled, setCheckoutEnabled] = useState(false);
+  const [checkoutEnabled, setCheckoutEnabled] = useState(params.get('cart') === 'direct');
+  const [storefrontPage, setStorefrontPage] = useState(params.get('storefront') ?? '');
   const [uploadField, setUploadField] = useState('');
   const [quantityInput, setQuantityInput] = useState('');
   const [history, dispatch] = useReducer(gangSheetHistory, emptySheetHistory);
@@ -65,6 +67,7 @@ export default function GangSheetBuilderPage() {
   const [cartPending, setCartPending] = useState(false);
   const [cartComplete, setCartComplete] = useState(false);
   const pendingCart = useRef<{ id: string; origin: string; timeout: number } | undefined>(undefined);
+  const storefrontRequest = useRef<AbortController | undefined>(undefined);
   const [zoom, setZoom] = useState(100);
   const [panMode, setPanMode] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -79,6 +82,7 @@ export default function GangSheetBuilderPage() {
   const drag = useRef<{ id: string; pointerId: number; x: number; y: number; startX: number; startY: number } | undefined>(undefined);
   const resizeDrag = useRef<{ item: SheetItem; corner: ResizeCorner; pointerId: number; startX: number; startY: number } | undefined>(undefined);
   const embedCode = useRef<HTMLTextAreaElement>(null);
+  const shareLink = useRef<HTMLInputElement>(null);
   const selected = items.find(({ id }) => id === selectedId);
   const selectedFootprint = selected && footprint(selected);
   const selectedDpi = selected ? selected.image.naturalWidth / selected.width : 0;
@@ -103,6 +107,8 @@ export default function GangSheetBuilderPage() {
   const suggestedEmbed = sizeOk && checkout ? checkoutEnabled
     ? gangSheetCartEmbed(window.location.origin, size, checkout, uploadField.trim(), quantityInput.trim())
     : gangSheetEmbed(window.location.origin, size, checkout) : '';
+  const storefront = !embedded && checkoutEnabled ? gangSheetStorefront(product, storefrontPage, size) : null;
+  const customerLink = storefront ? gangSheetCustomerLink(window.location.origin, size, product, storefrontPage) : '';
   useEffect(() => {
     if (!useCart || !cartHost) return;
     const allowedParents = new Set(expectedOrigin ? [expectedOrigin]
@@ -146,6 +152,7 @@ export default function GangSheetBuilderPage() {
     const artworkUrls = urls.current;
     return () => {
       mounted.current = false;
+      storefrontRequest.current?.abort();
       artworkUrls.forEach((url) => URL.revokeObjectURL(url));
       artworkUrls.clear();
     };
@@ -353,6 +360,28 @@ export default function GangSheetBuilderPage() {
     }
   }
 
+  async function addSheetFromBuilder() {
+    if (!storefront || busy || storefrontRequest.current || cartComplete || !items.length || invalid || overlapping) return;
+    const request = new AbortController();
+    storefrontRequest.current = request;
+    setCartOrigin(storefront.url.origin);
+    setCartPending(true);
+    setMessage('Opening the storefront and preparing the print PNG…');
+    try {
+      const result = await sendSheetToStorefront(storefront.url, storefront.product.id, () => renderSheet(size, items), request.signal);
+      if (!mounted.current) return;
+      setCartComplete(result.ok || result.checkCart);
+      setMessage(result.ok ? 'Your gang sheet and PNG are in the storefront cart.'
+        : result.checkCart ? 'Check the storefront cart before trying again.'
+          : 'The storefront could not add the sheet. Check the checkout window for details.');
+    } catch (error) {
+      if (mounted.current) setMessage(error instanceof Error ? error.message : 'The storefront could not open checkout.');
+    } finally {
+      storefrontRequest.current = undefined;
+      if (mounted.current) setCartPending(false);
+    }
+  }
+
   return (
     <main className="gang-builder" onKeyDown={(event) => {
       if (busy || event.altKey || !(event.ctrlKey || event.metaKey) ||
@@ -372,6 +401,7 @@ export default function GangSheetBuilderPage() {
         {!embedded && <Link to="/">← Widget library</Link>}
         <h1>Gang Sheet Builder</h1>
         <p>{sizeOk ? size.width + ' × ' + size.length + ' in' : 'Set a valid sheet size'} · 300 DPI · Transparent PNG</p>
+        {!embedded && !storefront && <a href="#deconetwork-setup">Set up DecoNetwork checkout</a>}
       </header>
       <div className="gang-workspace">
         <section className="gang-panel" aria-label="Artwork controls">
@@ -431,12 +461,18 @@ export default function GangSheetBuilderPage() {
               onClick={() => void addSheetToCart()} disabled={busy || !sizeOk || !items.length || invalid || overlapping}>
               {cartPending ? 'Sending PNG…' : isCartTest ? 'Add to Cart (test)' : 'Add to Cart'}
             </button>}
-            {useCart && isStoreCart && cartComplete && <a className="gang-button" href={cartOrigin + '/shop/verify'} target="_top">View cart</a>}
+            {storefront && !cartComplete && <button className="gang-primary" type="button"
+              onClick={() => void addSheetFromBuilder()} disabled={busy || !items.length || invalid || overlapping}>
+              {cartPending ? 'Sending PNG…' : 'Add to Cart'}
+            </button>}
+            {((useCart && isStoreCart) || !embedded) && cartComplete && cartOrigin &&
+              <a className="gang-button" href={cartOrigin + '/shop/verify'} target="_top">View cart</a>}
             <button className="gang-primary" type="button" onClick={() => void download()}
               disabled={busy || !sizeOk || !items.length || invalid || overlapping}>{exporting ? 'Generating PNG…' : 'Download print PNG'}</button>
-            {checkout && sizeOk && (!isStoreCart || !cartOrigin) && <a className="gang-button" href={checkout} target="_blank" rel="noopener noreferrer">Open DecoNetwork product ↗</a>}
+            {checkout && sizeOk && (!isStoreCart || !cartOrigin) && !storefront && <a className="gang-button" href={checkout} target="_blank" rel="noopener noreferrer">Open DecoNetwork product ↗</a>}
           </div>
-          {checkout && (!isStoreCart || !cartOrigin) && <p className="gang-note">Download the PNG, then attach it to the product using its file upload field before checkout.</p>}
+          {checkout && (!isStoreCart || !cartOrigin) && !storefront && <p className="gang-note">Download the PNG, then attach it to the product using its file upload field before checkout.</p>}
+          {storefront && <p className="gang-note">Add to Cart sends the print PNG to {storefront.url.hostname} and opens that store in a new tab.</p>}
           {(invalid || overlapping) && <p className="gang-warning" role="status">
             {invalid ? 'Artwork must stay inside the sheet. ' : ''}
             {overlapping ? 'Separate overlapping artwork before downloading.' : ''}
@@ -529,7 +565,7 @@ export default function GangSheetBuilderPage() {
       </div>
 
       {!embedded && (
-        <section className="gang-panel gang-setup" aria-label="DecoNetwork setup">
+        <section id="deconetwork-setup" className="gang-panel gang-setup" aria-label="DecoNetwork setup">
           <h2>DecoNetwork setup</h2>
           <p>Use one custom product for the sheet size below. Add a required File Upload field that accepts PNG, then paste the product’s storefront link here.</p>
           <fieldset disabled={busy}>
@@ -549,6 +585,11 @@ export default function GangSheetBuilderPage() {
             {checkoutEnabled && <>
               <p className="gang-note">Use the product’s HTTPS blank product link and install the embed on the same storefront. Each add attaches one sheet and opens access to that store’s cart.</p>
               {checkout && !decoCartProduct(checkout) && <p className="gang-warning">Use a product URL that contains /blank_product/ followed by the product number.</p>}
+              <label>Storefront page with the checkout embed<input type="url" value={storefrontPage}
+                placeholder={storefront?.url.href ?? 'https://your-store.example/page/gang-sheets'}
+                onChange={(event) => { setStorefrontPage(event.target.value); setCopyMessage(''); }} /></label>
+              <p className="gang-note">Enter the page where you installed the embed to enable Add to Cart here and generate a customer link.</p>
+              {storefrontPage.trim() && !storefront && checkout && <p className="gang-warning">Enter an HTTPS page on the same storefront as the product.</p>}
               <details>
                 <summary>Specify product fields</summary>
                 <p className="gang-note">Leave these blank if the product has one file upload and one quantity input. For products with more than one, enter the file field’s numeric ID and the quantity input ID for the option you want to sell.</p>
@@ -564,6 +605,18 @@ export default function GangSheetBuilderPage() {
               </details>
             </>}
           </fieldset>
+          {customerLink && <>
+            <label>Customer checkout link<input ref={shareLink} readOnly value={customerLink} /></label>
+            <button type="button" onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(customerLink);
+                setCopyMessage('Customer link copied.');
+              } catch {
+                shareLink.current?.select();
+                setCopyMessage('Customer link selected. Copy it with your keyboard.');
+              }
+            }}>Copy customer link</button>
+          </>}
           {suggestedEmbed && <>
             <p>Paste this code into a DecoNetwork HTML Widget on a storefront page.</p>
             <label>Embed code<textarea ref={embedCode} readOnly rows={checkoutEnabled ? 6 : 3} value={suggestedEmbed} /></label>

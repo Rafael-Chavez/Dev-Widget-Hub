@@ -40,6 +40,31 @@ export function decoCartProduct(value: string) {
   return id ? { id, url: url.origin + url.pathname, origin: url.origin } : null;
 }
 
+export function gangSheetStorefront(product: string, page: string, size: SheetSize) {
+  const target = decoCartProduct(product);
+  if (!target || !validSheet(size)) return null;
+  const cafeBlue = target.id === '346243446' && size.width === 22 && size.length === 24 &&
+    target.origin === 'https://www.detailatl.com' ? target.origin + '/page/cafe-blue' : '';
+  const storefront = productUrl(page.trim() || cafeBlue);
+  if (!storefront) return null;
+  const url = new URL(storefront);
+  if (url.origin !== target.origin) return null;
+  url.hash = '';
+  url.searchParams.delete('gangSheetCheckout');
+  return { product: target, url };
+}
+
+export function gangSheetCustomerLink(origin: string, size: SheetSize, product: string, page: string) {
+  const connection = gangSheetStorefront(product, page, size);
+  if (!connection) return '';
+  const url = new URL('/gang-sheet-builder', origin);
+  url.search = new URLSearchParams({
+    cart: 'direct', width: String(size.width), length: String(size.length),
+    product: connection.product.url, storefront: connection.url.href,
+  }).toString();
+  return url.href;
+}
+
 export function gangSheetCartEmbed(origin: string, size: SheetSize, product: string, field: string, quantity: string) {
   const target = decoCartProduct(product);
   if (!target || !validSheet(size) || (field && !/^[1-9][0-9]*$/.test(field)) ||
