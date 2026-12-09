@@ -112,6 +112,25 @@ export function saveGangSheetSetup(id: string, name: string, snapshot: GangSheet
   return setup;
 }
 
+export function renameGangSheetSetup(id: string, name: string) {
+  const setup = readGangSheetSetup(id);
+  return setup ? saveGangSheetSetup(id, name, setup) : undefined;
+}
+
+export function duplicateGangSheetSetup(id: string, copyId: string) {
+  const setup = readGangSheetSetup(id);
+  if (!setup) return undefined;
+  if (localStorage.getItem(gangSheetSetupPrefix + copyId) !== null) {
+    throw new Error('A setup with this ID already exists.');
+  }
+  const names = new Set(listGangSheetSetups().map(saved => saved.name));
+  for (let index = 1; ; index += 1) {
+    const suffix = index === 1 ? ' (copy)' : ' (copy ' + index + ')';
+    const name = setup.name.slice(0, gangSheetSetupNameLimit - suffix.length).trimEnd() + suffix;
+    if (!names.has(name)) return saveGangSheetSetup(copyId, name, setup);
+  }
+}
+
 export function deleteGangSheetSetup(setup: SavedGangSheetSetup) {
   const key = gangSheetSetupPrefix + setup.id;
   const raw = localStorage.getItem(key);
