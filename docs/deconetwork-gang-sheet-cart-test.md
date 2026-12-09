@@ -9,7 +9,7 @@ Run `npm start` and open `/gang-sheet-cart-test.html`. Upload sample artwork to 
 The storefront script is scoped to the Detail ATL product `346243446` and requires `?gangSheetCartTest=1` on the native product URL. It expects the product's existing file field `1016196`. The Cafe Blue iframe and regular builder continue to use the download workflow.
 
 1. Serve this branch from an HTTPS origin reachable by the test browser. Serve the app and the script on the same origin.
-2. In an approved DecoNetwork test environment, add this HTML to the native product template after its form. Replace `https://example.test` with the HTTPS origin for this branch.
+2. In an approved DecoNetwork test environment, add this HTML to the native product template after its form. Replace `https://example.test` with the HTTPS origin for this branch. The Detail ATL draft preview origin is also supported so the template can be exercised before publishing.
 
    ```html
    <div id="gang-sheet-cart-test"></div>

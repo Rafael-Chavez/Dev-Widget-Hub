@@ -5,7 +5,8 @@
   if (!script) return;
   const builder = new URL('/gang-sheet-builder', script.src);
   const productId = '346243446';
-  const isProductTest = location.origin === 'https://www.detailatl.com' &&
+  const stores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.secure-decoration.com'];
+  const isProductTest = stores.includes(location.origin) &&
     location.pathname.startsWith('/blank_product/' + productId + '/') &&
     new URLSearchParams(location.search).get('gangSheetCartTest') === '1';
   const isFixture = location.origin === builder.origin &&

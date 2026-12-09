@@ -10,6 +10,7 @@ import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gan
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
+const cartTestStores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.secure-decoration.com'];
 const maxFileSize = 20 * 1024 * 1024;
 const snapDistancePx = 8;
 const zoomOptions = [50, 75, 100, 125, 150, 200, 250, 300];
@@ -89,9 +90,9 @@ export default function GangSheetBuilderPage() {
     size.width === 22 && size.length === 24 && window.parent !== window;
   useEffect(() => {
     if (!isCartTest) return;
+    const allowedParents = new Set([...cartTestStores, window.location.origin]);
     function receiveCartMessage(event: MessageEvent) {
-      if (event.source !== window.parent ||
-          (event.origin !== 'https://www.detailatl.com' && event.origin !== window.location.origin)) return;
+      if (event.source !== window.parent || !allowedParents.has(event.origin)) return;
       const data = event.data;
       if (!data || data.productId !== '346243446') return;
       if (data.type === 'gang-sheet-cart:ready') setCartOrigin(event.origin);
@@ -105,7 +106,7 @@ export default function GangSheetBuilderPage() {
         : 'The automatic cart handoff stopped. Check the product page for details.');
     }
     window.addEventListener('message', receiveCartMessage);
-    new Set(['https://www.detailatl.com', window.location.origin]).forEach((origin) => {
+    allowedParents.forEach((origin) => {
       window.parent.postMessage({ type: 'gang-sheet-cart:hello', productId: '346243446' }, origin);
     });
     return () => {
