@@ -330,7 +330,7 @@ export default function GangSheetBuilderPage() {
         setCartPending(false);
         setCartComplete(isStoreCart);
         setMessage('The product page did not confirm the handoff. Check the cart before retrying.');
-      }, isStoreCart ? 100_000 : 65_000);
+      }, isStoreCart ? 110_000 : 65_000);
       pendingCart.current = { id, origin: cartOrigin, timeout };
       cartHost.postMessage({ type: 'gang-sheet-cart:add', id, productId: '346243446', png }, cartOrigin);
     } catch (error) {

@@ -51,16 +51,21 @@
   }
 
   async function confirmCart(filename) {
-    for (let attempt = 0; attempt < 8; attempt += 1) {
-      const response = await fetch('/shop/verify', {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: AbortSignal.timeout(3_000),
-      });
-      if (response.ok) {
-        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-        const cart = page.querySelector('main')?.textContent;
-        if (cart?.includes('DTF Gang Sheet - 22 * 24 in.') && cart.includes(filename)) return;
+    const deadline = Date.now() + 25_000;
+    while (Date.now() < deadline) {
+      try {
+        const response = await fetch('/shop/verify', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+          signal: AbortSignal.timeout(Math.min(8_000, Math.max(1, deadline - Date.now()))),
+        });
+        if (response.ok) {
+          const page = new DOMParser().parseFromString(await response.text(), 'text/html');
+          const cart = page.querySelector('main')?.textContent;
+          if (cart?.includes('DTF Gang Sheet - 22 * 24 in.') && cart.includes(filename)) return;
+        }
+      } catch {
+        // Retry the read while DecoNetwork finishes saving. The Add to Cart action is called once.
       }
       await new Promise(resolve => setTimeout(resolve, 800));
     }
