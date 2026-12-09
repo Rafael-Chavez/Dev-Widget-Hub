@@ -65,6 +65,27 @@ export function fitsSheet(item: Placement, size: SheetSize) {
     item.y + height <= size.length + 1e-7;
 }
 
+function placeResizedArtwork(item: Placement, size: SheetSize): Placement {
+  const { width, height } = footprint(item);
+  return {
+    ...item,
+    x: Math.max(0, Math.min(item.x, size.width - width)),
+    y: Math.max(0, Math.min(item.y, size.length - height)),
+  };
+}
+
+export function fitArtworkToSheet(item: Placement, size: SheetSize): Placement {
+  const { width, height } = footprint(item);
+  const scale = Math.min(size.width / width, size.length / height);
+  return placeResizedArtwork({ ...item, width: item.width * scale, height: item.height * scale }, size);
+}
+
+export function resetArtworkToPrintSize({ image, x, y, rotated }: SheetItem, size: SheetSize): Placement | undefined {
+  const reset = { x, y, rotated, width: image.naturalWidth / sheetDpi, height: image.naturalHeight / sheetDpi };
+  const placed = placeResizedArtwork(reset, size);
+  return fitsSheet(placed, size) ? placed : undefined;
+}
+
 export function overlaps(first: Placement, second: Placement) {
   const a = footprint(first);
   const b = footprint(second);

@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
-  arrangeItems, defaultSheet, findPosition, fitsSheet, footprint, gangSheetEmbed, overlaps, productUrl,
-  renderSheet, resizePlacement, sheetDpi, validSheet,
+  arrangeItems, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetEmbed, overlaps, productUrl,
+  renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, validSheet,
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize } from './gangSheet';
 import './GangSheetBuilderPage.css';
@@ -60,6 +60,7 @@ export default function GangSheetBuilderPage() {
   const embedCode = useRef<HTMLTextAreaElement>(null);
   const selected = items.find(({ id }) => id === selectedId);
   const selectedFootprint = selected && footprint(selected);
+  const selectedDpi = selected ? selected.image.naturalWidth / selected.width : 0;
   const checkout = productUrl(product);
   const sizeOk = validSheet(size);
   const invalid = items.some((item) => !fitsSheet(item, size));
@@ -231,8 +232,19 @@ export default function GangSheetBuilderPage() {
                 <ArtworkNumber label="Left position (in)" value={selected.x} onChange={(x) => moveItem(selected.id, { x })} />
                 <ArtworkNumber label="Top position (in)" value={selected.y} onChange={(y) => moveItem(selected.id, { y })} />
               </div>
-              <p className="gang-note">{Math.round(selected.image.naturalWidth / selected.width)} effective DPI
-                {selected.image.naturalWidth / selected.width < sheetDpi ? ' · Below the 300 DPI output resolution' : ''}</p>
+              <p className="gang-note">{Math.round(selectedDpi)} effective DPI
+                {selectedDpi < sheetDpi - 1e-7 ? ' · Below the 300 DPI output resolution' : ''}</p>
+              <div className="gang-actions">
+                <button type="button" onClick={() => {
+                  moveItem(selected.id, fitArtworkToSheet(selected, size));
+                  setMessage('');
+                }}>Fit to sheet</button>
+                <button type="button" onClick={() => {
+                  const reset = resetArtworkToPrintSize(selected, size);
+                  if (reset) moveItem(selected.id, reset);
+                  setMessage(reset ? '' : 'This artwork is too large for the sheet at 300 DPI. Use Fit to sheet to resize it.');
+                }}>Reset to 300 DPI size</button>
+              </div>
               <div className="gang-actions">
                 <button type="button" onClick={() => moveItem(selected.id, { rotated: !selected.rotated })}>Rotate 90°</button>
                 <button type="button" onClick={() => duplicate(selected)} disabled={items.length >= maxItems}>Duplicate</button>

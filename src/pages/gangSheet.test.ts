@@ -1,8 +1,26 @@
-import { findPosition, fitsSheet, footprint, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, resizePlacement, validSheet } from './gangSheet';
-import type { Placement, ResizeCorner } from './gangSheet';
+import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetEmbed, overlaps, pngWithPrintResolution, productUrl, resetArtworkToPrintSize, resizePlacement, validSheet } from './gangSheet';
+import type { Placement, ResizeCorner, SheetItem } from './gangSheet';
 
 const size = { width: 22, length: 24 };
 const first: Placement = { x: 0, y: 0, width: 3, height: 2, rotated: false };
+
+test('fits rotated artwork proportionally and moves it only enough to stay within the sheet', () => {
+  const item = { ...first, x: 4, y: 2, rotated: true };
+  const bounds = { width: 8, length: 9 };
+  const fitted = fitArtworkToSheet(item, bounds);
+  expect(fitted).toEqual({ x: 2, y: 0, width: 9, height: 6, rotated: true });
+  expect(fitsSheet(fitted, bounds)).toBe(true);
+});
+
+test('resets to original pixels at 300 DPI and declines if that exact size cannot fit', () => {
+  const image = { naturalWidth: 1800, naturalHeight: 600 } as HTMLImageElement;
+  const item: SheetItem = { ...first, x: 3, y: 4, rotated: true, image, id: 'art', name: 'art.png' };
+  expect(resetArtworkToPrintSize(item, { width: 4, length: 8 })).toEqual({
+    x: 2, y: 2, width: 6, height: 2, rotated: true,
+  });
+  expect(resetArtworkToPrintSize(item, { width: 4, length: 5 })).toBeUndefined();
+  expect(item).toMatchObject({ x: 3, y: 4, width: 3, height: 2 });
+});
 
 test.each<[ResizeCorner, number, number, number, number]>([
   ['top-left', -3, -2, 1, 2],
