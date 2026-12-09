@@ -8,6 +8,7 @@ import PricingTablePage from './pages/PricingTablePage';
 import FAQAccordionPage from './pages/FAQAccordionPage';
 import FAQEmbedTestPage from './pages/FAQEmbedTestPage';
 import BlogWidgetPage from './pages/BlogWidgetPage';
+import GangSheetBuilderPage from './pages/GangSheetBuilderPage';
 import AnnouncementBarPage from './pages/AnnouncementBarPage';
 import CountdownTimerPage from './pages/CountdownTimerPage';
 import GoogleReviewsPage from './pages/GoogleReviewsPage';
@@ -39,6 +40,7 @@ function App() {
         <Route path="/faq-accordion" element={<FAQAccordionPage />} />
         <Route path="/faq-accordion/test" element={<FAQEmbedTestPage />} />
         <Route path="/blog-widget" element={<BlogWidgetPage />} />
+        <Route path="/gang-sheet-builder" element={<GangSheetBuilderPage />} />
         <Route path="/announcement-bar" element={<AnnouncementBarPage />} />
         <Route path="/countdown-timer" element={<CountdownTimerPage />} />
         <Route path="/google-reviews" element={<GoogleReviewsPage />} />

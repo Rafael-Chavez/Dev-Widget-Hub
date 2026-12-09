@@ -1,0 +1,127 @@
+export const sheetDpi = 300;
+export const defaultSheet = { width: 22, length: 24 };
+export const maxSheetPixels = 130_000_000;
+
+export type SheetSize = typeof defaultSheet;
+export type Placement = { x: number; y: number; width: number; height: number; rotated: boolean };
+export type SheetItem = Placement & { id: string; image: HTMLImageElement; name: string };
+
+export function validSheet(size: SheetSize) {
+  return Number.isFinite(size.width) && Number.isFinite(size.length) &&
+    size.width >= 4 && size.width <= 24 && size.length >= 4 && size.length <= 60 &&
+    Math.round(size.width * sheetDpi) * Math.round(size.length * sheetDpi) <= maxSheetPixels;
+}
+
+export function productUrl(value: string) {
+  try {
+    const url = new URL(value.trim());
+    if (url.protocol === 'https:' && !url.username && !url.password) return url.href;
+  } catch {
+    // The product URL can be incomplete while being edited.
+  }
+  return '';
+}
+
+export function gangSheetEmbed(origin: string, size: SheetSize, product: string) {
+  const url = new URL('/gang-sheet-builder', origin);
+  url.search = new URLSearchParams({
+    embed: '1', width: String(size.width), length: String(size.length), product,
+  }).toString();
+  return '<iframe title="Gang Sheet Builder" src="' + url.href.replace(/&/g, '&amp;') +
+    '" width="100%" height="1000" style="border:0" loading="lazy"></iframe>';
+}
+
+export function footprint(item: Placement) {
+  return item.rotated ? { width: item.height, height: item.width } : { width: item.width, height: item.height };
+}
+
+export function fitsSheet(item: Placement, size: SheetSize) {
+  const { width, height } = footprint(item);
+  return item.x >= 0 && item.y >= 0 && item.x + width <= size.width + 1e-7 &&
+    item.y + height <= size.length + 1e-7;
+}
+
+export function overlaps(first: Placement, second: Placement) {
+  const a = footprint(first);
+  const b = footprint(second);
+  return first.x + 1e-7 < second.x + b.width && second.x + 1e-7 < first.x + a.width &&
+    first.y + 1e-7 < second.y + b.height && second.y + 1e-7 < first.y + a.height;
+}
+
+export function findPosition(item: Placement, placed: Placement[], size: SheetSize) {
+  const gap = 0.125;
+  const xs = [0, ...placed.map((other) => other.x + footprint(other).width + gap)].sort((a, b) => a - b);
+  const ys = [0, ...placed.map((other) => other.y + footprint(other).height + gap)].sort((a, b) => a - b);
+  for (const y of ys) {
+    for (const x of xs) {
+      const next = { ...item, x, y };
+      if (fitsSheet(next, size) && placed.every((other) => !overlaps(next, other))) return { x, y };
+    }
+  }
+  return undefined;
+}
+
+export function arrangeItems(items: SheetItem[], size: SheetSize): SheetItem[] | undefined {
+  const placed: SheetItem[] = [];
+  for (const item of items) {
+    const position = findPosition(item, placed, size);
+    if (!position) return undefined;
+    placed.push({ ...item, ...position });
+  }
+  return placed;
+}
+
+// Canvas PNGs typically have screen-resolution metadata. Replace the pHYs chunk with the print resolution.
+export function pngWithPrintResolution(bytes: Uint8Array): Blob {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const density = new Uint8Array(21);
+  const chunk = new DataView(density.buffer);
+  chunk.setUint32(0, 9);
+  chunk.setUint32(4, 0x70485973); // pHYs
+  chunk.setUint32(8, Math.round(sheetDpi / 0.0254));
+  chunk.setUint32(12, Math.round(sheetDpi / 0.0254));
+  density[16] = 1;
+  let crc = 0xffffffff;
+  for (const byte of Array.from(density.subarray(4, 17))) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
+  }
+  chunk.setUint32(17, (crc ^ 0xffffffff) >>> 0);
+
+  const parts: BlobPart[] = [bytes.subarray(0, 8)];
+  for (let offset = 8; offset + 12 <= bytes.length;) {
+    const end = offset + 12 + view.getUint32(offset);
+    const type = view.getUint32(offset + 4);
+    if (end > bytes.length) throw new Error('The PNG could not be encoded.');
+    if (type !== 0x70485973) parts.push(bytes.subarray(offset, end));
+    if (type === 0x49484452) parts.push(density); // After IHDR, before IDAT.
+    offset = end;
+  }
+  return new Blob(parts, { type: 'image/png' });
+}
+
+export async function renderSheet(size: SheetSize, items: SheetItem[]) {
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(size.width * sheetDpi);
+  canvas.height = Math.round(size.length * sheetDpi);
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('This browser could not allocate the sheet.');
+  context.imageSmoothingQuality = 'high';
+  try {
+    for (const item of items) {
+      context.save();
+      context.translate((item.x + (item.rotated ? item.height : 0)) * sheetDpi, item.y * sheetDpi);
+      if (item.rotated) context.rotate(Math.PI / 2);
+      context.drawImage(item.image, 0, 0, item.width * sheetDpi, item.height * sheetDpi);
+      context.restore();
+    }
+    const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob((result) => {
+      if (result) resolve(result);
+      else reject(new Error('This browser could not export a sheet this large.'));
+    }, 'image/png'));
+    return pngWithPrintResolution(new Uint8Array(await blob.arrayBuffer()));
+  } finally {
+    canvas.width = 1;
+    canvas.height = 1;
+  }
+}

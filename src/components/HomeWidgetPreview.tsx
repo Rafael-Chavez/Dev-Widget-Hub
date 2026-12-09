@@ -1,6 +1,14 @@
 import React from 'react';
 
 const previews = {
+  'gang-sheet-builder': (
+    <div className="grid w-32 rotate-[-4deg] grid-cols-3 gap-1.5 rounded-md border border-blue-200 bg-white p-2 shadow-sm">
+      <span className="col-span-2 flex h-10 items-center justify-center rounded bg-indigo-100 text-lg text-indigo-700">✦</span>
+      <span className="flex h-10 items-center justify-center rounded bg-amber-100 text-lg text-amber-700">●</span>
+      <span className="flex h-8 items-center justify-center rounded bg-teal-100 text-lg text-teal-700">◆</span>
+      <span className="col-span-2 flex h-8 items-center justify-center rounded bg-blue-100 text-lg text-blue-700">✷</span>
+    </div>
+  ),
   'blog-widget': (
     <div className="grid w-4/5 max-w-60 grid-cols-3 gap-1.5 rounded-lg bg-blue-50 p-2">
       <strong className="col-span-3 rounded bg-blue-900 px-2 py-2 text-xs text-white">The Weekend Edit</strong>
@@ -158,6 +166,10 @@ export const homeWidgets = [
   {
     id: 'image-hotspot', route: '/image-hotspot', category: 'website', collection: 'content', available: true,
     title: 'Image Hotspot', description: 'Add clickable details to an image or video.',
+  },
+  {
+    id: 'gang-sheet-builder', route: '/gang-sheet-builder', category: 'website', collection: 'content', available: true,
+    title: 'Gang Sheet Builder', description: 'Arrange artwork for print and send shoppers to your DecoNetwork product.',
   },
   {
     id: 'before-after-slider', route: '/before-after-slider', category: 'website', collection: 'content', available: true,
