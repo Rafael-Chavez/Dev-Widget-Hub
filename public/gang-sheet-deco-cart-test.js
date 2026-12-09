@@ -42,6 +42,9 @@
   const isFixture = location.origin === builder.origin &&
     location.pathname === '/gang-sheet-cart-test.html';
   const isCafeBlue = stores.includes(location.origin) && location.pathname === '/page/cafe-blue' && !popupOrigin;
+  const isCafeBlueProduct = isCafeBlue && productId === legacyProductId && width === 22 && length === 24;
+  const uploadField = merchant?.uploadField || (isCafeBlueProduct ? '1016196' : '');
+  const quantityInput = merchant?.quantityInput || (isCafeBlueProduct ? 'mq_2' : '');
   const useNativeCart = !!merchant || isCafeBlue;
   if (!merchant && !isProductTest && !isFixture && !isCafeBlue) return;
 
@@ -95,7 +98,7 @@
         if (response.ok) {
           const page = new DOMParser().parseFromString(await response.text(), 'text/html');
           const cart = page.querySelector('main')?.textContent;
-          if (cart?.includes(filename) && (!isCafeBlue || cart.includes('DTF Gang Sheet - 22 * 24 in.'))) return;
+          if (cart?.includes(filename) && (!isCafeBlueProduct || cart.includes('DTF Gang Sheet - 22 * 24 in.'))) return;
         }
       } catch {
         // Retry the read while DecoNetwork finishes saving. The Add to Cart action is called once.
@@ -109,7 +112,7 @@
     const available = merchant ? [...page.querySelectorAll('input[type="file"][id^="fvalue_"]')].filter(input => {
       const fieldId = /^fvalue_([1-9][0-9]*)$/.exec(input.id)?.[1];
       if (!fieldId || input.disabled || !input.form || !input.closest('#pt_foc_' + fieldId) ||
-          (merchant.uploadField && merchant.uploadField !== fieldId)) return false;
+          (uploadField && uploadField !== fieldId)) return false;
       const action = new URL(input.form.action);
       return action.origin === location.origin && action.pathname === '/designer/upload_file' &&
         action.searchParams.get('s_product_id') === productId && action.searchParams.get('field_id') === fieldId;
@@ -127,7 +130,7 @@
     if (useNativeCart) {
       const quantities = merchant ? [...page.querySelectorAll('input[id^="mq_"]')].filter(input =>
         /^mq_[0-9]+$/.test(input.id) && !input.disabled && input.type !== 'hidden' &&
-        (!merchant.quantityInput || merchant.quantityInput === input.id)) : [page.querySelector('#mq_2')];
+        (!quantityInput || quantityInput === input.id)) : [page.querySelector('#mq_2')];
       if (merchant && quantities.length !== 1) {
         throw new Error('Select one quantity input for this product in the builder’s storefront setup.');
       }
