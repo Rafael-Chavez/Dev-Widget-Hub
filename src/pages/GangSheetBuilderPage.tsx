@@ -10,7 +10,7 @@ import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gan
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
-const cartTestStores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.secure-decoration.com'];
+const cartStores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.secure-decoration.com'];
 const maxFileSize = 20 * 1024 * 1024;
 const snapDistancePx = 8;
 const zoomOptions = [50, 75, 100, 125, 150, 200, 250, 300];
@@ -59,7 +59,8 @@ export default function GangSheetBuilderPage() {
   const [exporting, setExporting] = useState(false);
   const [cartOrigin, setCartOrigin] = useState('');
   const [cartPending, setCartPending] = useState(false);
-  const pendingCart = useRef<{ id: string; timeout: number } | undefined>(undefined);
+  const [cartComplete, setCartComplete] = useState(false);
+  const pendingCart = useRef<{ id: string; origin: string; timeout: number } | undefined>(undefined);
   const [zoom, setZoom] = useState(100);
   const [panMode, setPanMode] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -87,24 +88,35 @@ export default function GangSheetBuilderPage() {
   const canRedo = history.redo.length > 0 && !pendingEdit;
 
   const cartHost: Window | null = window.parent !== window ? window.parent : window.opener;
-  const isCartTest = embedded && params.get('cartTest') === '1' &&
+  const isCartTest = params.get('cartTest') === '1';
+  const isStoreCart = params.get('cart') === '1' && !isCartTest;
+  const useCart = embedded && (isCartTest || isStoreCart) &&
     size.width === 22 && size.length === 24 && !!cartHost;
   useEffect(() => {
-    if (!isCartTest || !cartHost) return;
-    const allowedParents = new Set([...cartTestStores, window.location.origin]);
+    if (!useCart || !cartHost) return;
+    const allowedParents = new Set(isCartTest ? [...cartStores, window.location.origin] : cartStores);
     function receiveCartMessage(event: MessageEvent) {
       if (event.source !== cartHost || !allowedParents.has(event.origin)) return;
       const data = event.data;
       if (!data || data.productId !== '346243446') return;
       if (data.type === 'gang-sheet-cart:ready') setCartOrigin(event.origin);
       const request = pendingCart.current;
-      if (data.type !== 'gang-sheet-cart:result' || !request || data.id !== request.id) return;
+      if (data.type !== 'gang-sheet-cart:result' || !request || data.id !== request.id || event.origin !== request.origin) return;
       window.clearTimeout(request.timeout);
       pendingCart.current = undefined;
       setCartPending(false);
-      setMessage(data.ok
-        ? 'PNG attached. Check the cart to confirm your line item.'
-        : 'The automatic cart handoff stopped. Check the product page for details.');
+      if (isCartTest) {
+        setMessage(data.ok
+          ? 'PNG attached. Check the cart to confirm your line item.'
+          : 'The automatic cart handoff stopped. Check the product page for details.');
+      } else {
+        setCartComplete(data.ok === true || data.checkCart === true);
+        setMessage(data.ok === true
+          ? 'Your gang sheet and PNG are in the cart.'
+          : data.checkCart === true
+            ? 'We could not confirm the cart update. Check your cart before trying again.'
+            : 'We could not add your sheet. Try again, or download the PNG as a backup.');
+      }
     }
     window.addEventListener('message', receiveCartMessage);
     allowedParents.forEach((origin) => {
@@ -115,7 +127,7 @@ export default function GangSheetBuilderPage() {
       window.clearTimeout(pendingCart.current?.timeout);
       pendingCart.current = undefined;
     };
-  }, [isCartTest, cartHost]);
+  }, [useCart, isCartTest, cartHost]);
 
   useEffect(() => {
     mounted.current = true;
@@ -305,10 +317,10 @@ export default function GangSheetBuilderPage() {
     }
   }
 
-  async function addTestSheetToCart() {
-    if (busy || !cartHost || !cartOrigin || !sizeOk || !items.length || invalid || overlapping) return;
+  async function addSheetToCart() {
+    if (busy || cartComplete || !cartHost || !cartOrigin || !sizeOk || !items.length || invalid || overlapping) return;
     setCartPending(true);
-    setMessage('Preparing the print PNG for the test cart…');
+    setMessage('Preparing the print PNG…');
     try {
       const png = await renderSheet(size, items);
       if (!mounted.current) return;
@@ -316,15 +328,16 @@ export default function GangSheetBuilderPage() {
       const timeout = window.setTimeout(() => {
         pendingCart.current = undefined;
         setCartPending(false);
+        setCartComplete(isStoreCart);
         setMessage('The product page did not confirm the handoff. Check the cart before retrying.');
-      }, 65_000);
-      pendingCart.current = { id, timeout };
+      }, isStoreCart ? 100_000 : 65_000);
+      pendingCart.current = { id, origin: cartOrigin, timeout };
       cartHost.postMessage({ type: 'gang-sheet-cart:add', id, productId: '346243446', png }, cartOrigin);
     } catch (error) {
       window.clearTimeout(pendingCart.current?.timeout);
       pendingCart.current = undefined;
       setCartPending(false);
-      setMessage(error instanceof Error ? error.message : 'The PNG could not be sent to the test cart.');
+      setMessage(error instanceof Error ? error.message : 'The PNG could not be sent to the cart.');
     }
   }
 
@@ -402,15 +415,16 @@ export default function GangSheetBuilderPage() {
             </div>}
           </fieldset>
           <div className="gang-actions">
-            {isCartTest && cartOrigin && <button className="gang-primary" type="button"
-              onClick={() => void addTestSheetToCart()} disabled={busy || !sizeOk || !items.length || invalid || overlapping}>
-              {cartPending ? 'Sending PNG…' : 'Add to Cart (test)'}
+            {useCart && cartOrigin && !cartComplete && <button className="gang-primary" type="button"
+              onClick={() => void addSheetToCart()} disabled={busy || !sizeOk || !items.length || invalid || overlapping}>
+              {cartPending ? 'Sending PNG…' : isCartTest ? 'Add to Cart (test)' : 'Add to Cart'}
             </button>}
+            {useCart && isStoreCart && cartComplete && <a className="gang-button" href={cartOrigin + '/shop/verify'} target="_top">View cart</a>}
             <button className="gang-primary" type="button" onClick={() => void download()}
               disabled={busy || !sizeOk || !items.length || invalid || overlapping}>{exporting ? 'Generating PNG…' : 'Download print PNG'}</button>
-            {checkout && sizeOk && <a className="gang-button" href={checkout} target="_blank" rel="noopener noreferrer">Open DecoNetwork product ↗</a>}
+            {checkout && sizeOk && (!isStoreCart || !cartOrigin) && <a className="gang-button" href={checkout} target="_blank" rel="noopener noreferrer">Open DecoNetwork product ↗</a>}
           </div>
-          {checkout && <p className="gang-note">Download the PNG, then attach it to the product using its file upload field before checkout.</p>}
+          {checkout && (!isStoreCart || !cartOrigin) && <p className="gang-note">Download the PNG, then attach it to the product using its file upload field before checkout.</p>}
           {(invalid || overlapping) && <p className="gang-warning" role="status">
             {invalid ? 'Artwork must stay inside the sheet. ' : ''}
             {overlapping ? 'Separate overlapping artwork before downloading.' : ''}

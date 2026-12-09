@@ -23,3 +23,18 @@ The storefront script is scoped to the Detail ATL product `346243446` and requir
 The storefront origin and product ID are fixed to the existing Detail ATL setup. For a separate DecoNetwork test storefront or product, update both sides of the bridge to use that test environment's exact origin, product ID, and upload field. Keep the entire flow in a test environment through the Business Hub check.
 
 For an authenticated preview that blocks embeds, put the bridge JavaScript inline in the draft template using `<script data-builder-origin="https://example.test">` and the contents of `public/gang-sheet-deco-cart-test.js`. Use the signed-in preview origin in that attribute. The bridge opens the builder in a separate window and keeps the product page open for the upload and cart.
+
+## Cafe Blue installation
+
+Wrap the existing Cafe Blue builder iframe in this mount, give the iframe the ID shown below, and add the script. The iframe retains its original URL and download option if the bridge script is unavailable.
+
+```html
+<div id="cafe-blue-gang-sheet">
+  <iframe id="cafe-blue-gang-sheet-builder" title="Gang Sheet Builder"
+    src="https://dev-widget-hub.vercel.app/gang-sheet-builder?embed=1&amp;width=22&amp;length=24&amp;product=https%3A%2F%2Fwww.detailatl.com%2Fblank_product%2F346243446%2FDTF-Gang-Sheet-22-24-in-"
+    width="100%" height="1000" style="border:0" loading="lazy"></iframe>
+</div>
+<script src="https://dev-widget-hub.vercel.app/gang-sheet-deco-cart-test.js"></script>
+```
+
+On Cafe Blue, the bridge adds one sheet using the gang sheet product's existing M quantity control. It verifies the uploaded filename in the native cart before offering **View cart**. Review the actual retail price in the storefront's cart during rollout. To test the checkout flow without payment, use DecoNetwork's Testing mode.
