@@ -1,0 +1,25 @@
+# DecoNetwork gang sheet cart prototype
+
+## Test page
+
+Run `npm start` and open `/gang-sheet-cart-test.html`. Upload sample artwork to the builder, then click **Add to Cart (test)**. The simulated cart should show product `346243446` and offer a download for the attached 6600 × 7200 PNG. Reload the page and select **Simulate an upload failure** to exercise the failure path. The simulated cart should stay empty.
+
+## DecoNetwork test
+
+The storefront script is scoped to the Detail ATL product `346243446` and requires `?gangSheetCartTest=1` on the native product URL. It expects the product's existing file field `1016196`. The Cafe Blue iframe and regular builder continue to use the download workflow.
+
+1. Serve this branch from an HTTPS origin reachable by the test browser. Serve the app and the script on the same origin.
+2. In an approved DecoNetwork test environment, add this HTML to the native product template after its form. Replace `https://example.test` with the HTTPS origin for this branch. The Detail ATL draft preview origin is also supported so the template can be exercised before publishing.
+
+   ```html
+   <div id="gang-sheet-cart-test"></div>
+   <script src="https://example.test/gang-sheet-deco-cart-test.js"></script>
+   ```
+
+3. Open the 22 × 24 product with `?gangSheetCartTest=1`. Set the intended product options and quantity on the native form. Upload sample artwork inside the builder and click **Add to Cart (test)**.
+4. Verify the expected product, quantity, and generated PNG filename in the cart. To create a Business Hub record, submit a test order on the regular storefront while DecoNetwork's fulfillment system is in Testing mode. DecoNetwork's draft preview checkout does not place orders. In Business Hub, inspect **Options** on the 22 × 24 line, download the PNG from **Upload your gang sheet PNG**, and confirm it opens at 6600 × 7200 with the expected artwork.
+5. Remove the temporary template block after the test.
+
+The storefront origin and product ID are fixed to the existing Detail ATL setup. For a separate DecoNetwork test storefront or product, update both sides of the bridge to use that test environment's exact origin, product ID, and upload field. Keep the entire flow in a test environment through the Business Hub check.
+
+For an authenticated preview that blocks embeds, put the bridge JavaScript inline in the draft template using `<script data-builder-origin="https://example.test">` and the contents of `public/gang-sheet-deco-cart-test.js`. Use the signed-in preview origin in that attribute. The bridge opens the builder in a separate window and keeps the product page open for the upload and cart.

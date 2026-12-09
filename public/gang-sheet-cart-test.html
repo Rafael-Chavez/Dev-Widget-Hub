@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Gang Sheet Cart Test</title>
+    <style>
+      body { max-width: 1100px; margin: 24px auto; padding: 0 16px; font: 16px/1.5 system-ui, sans-serif; }
+      section { padding: 16px; background: #eef2ff; border-radius: 8px; }
+    </style>
+  </head>
+  <body>
+    <h1>Gang Sheet Cart Test</h1>
+    <p>This test page simulates the upload field and cart for the 22 × 24 in. product. It creates no DecoNetwork orders.</p>
+    <section aria-label="Simulated product and cart">
+      <h2>DTF Gang Sheet · 22 × 24 in.</h2>
+      <p>Product 346243446 · Upload field 1016196</p>
+      <label>Upload your gang sheet PNG
+        <span id="pt_foc_1016196"><input type="file" id="fvalue_1016196" accept="image/png"></span>
+      </label>
+      <label><input type="checkbox" id="reject-upload"> Simulate an upload failure</label>
+      <button type="button" id="add_to_cart_button">Add to mock cart</button>
+      <p id="mock-cart" role="status">Mock cart is empty.</p>
+      <a id="mock-cart-file" hidden>Download line-item PNG</a>
+    </section>
+    <div id="gang-sheet-cart-test"></div>
+    <script src="/gang-sheet-cart-test-fixture.js"></script>
+    <script src="/gang-sheet-deco-cart-test.js"></script>
+  </body>
+</html>

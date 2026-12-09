@@ -10,6 +10,7 @@ import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gan
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
+const cartTestStores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.secure-decoration.com'];
 const maxFileSize = 20 * 1024 * 1024;
 const snapDistancePx = 8;
 const zoomOptions = [50, 75, 100, 125, 150, 200, 250, 300];
@@ -56,6 +57,9 @@ export default function GangSheetBuilderPage() {
   const [copyMessage, setCopyMessage] = useState('');
   const [uploading, setUploading] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [cartOrigin, setCartOrigin] = useState('');
+  const [cartPending, setCartPending] = useState(false);
+  const pendingCart = useRef<{ id: string; timeout: number } | undefined>(undefined);
   const [zoom, setZoom] = useState(100);
   const [panMode, setPanMode] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -77,10 +81,41 @@ export default function GangSheetBuilderPage() {
   const sizeOk = validSheet(size);
   const invalid = items.some((item) => !fitsSheet(item, size));
   const overlapping = items.some((item, index) => items.slice(index + 1).some((other) => overlaps(item, other)));
-  const busy = uploading || exporting;
+  const busy = uploading || exporting || cartPending;
   const pendingEdit = hasPendingLayoutEdit(history);
   const canUndo = history.undo.length > 0 || pendingEdit;
   const canRedo = history.redo.length > 0 && !pendingEdit;
+
+  const cartHost: Window | null = window.parent !== window ? window.parent : window.opener;
+  const isCartTest = embedded && params.get('cartTest') === '1' &&
+    size.width === 22 && size.length === 24 && !!cartHost;
+  useEffect(() => {
+    if (!isCartTest || !cartHost) return;
+    const allowedParents = new Set([...cartTestStores, window.location.origin]);
+    function receiveCartMessage(event: MessageEvent) {
+      if (event.source !== cartHost || !allowedParents.has(event.origin)) return;
+      const data = event.data;
+      if (!data || data.productId !== '346243446') return;
+      if (data.type === 'gang-sheet-cart:ready') setCartOrigin(event.origin);
+      const request = pendingCart.current;
+      if (data.type !== 'gang-sheet-cart:result' || !request || data.id !== request.id) return;
+      window.clearTimeout(request.timeout);
+      pendingCart.current = undefined;
+      setCartPending(false);
+      setMessage(data.ok
+        ? 'PNG attached. Check the cart to confirm your line item.'
+        : 'The automatic cart handoff stopped. Check the product page for details.');
+    }
+    window.addEventListener('message', receiveCartMessage);
+    allowedParents.forEach((origin) => {
+      cartHost.postMessage({ type: 'gang-sheet-cart:hello', productId: '346243446' }, origin);
+    });
+    return () => {
+      window.removeEventListener('message', receiveCartMessage);
+      window.clearTimeout(pendingCart.current?.timeout);
+      pendingCart.current = undefined;
+    };
+  }, [isCartTest, cartHost]);
 
   useEffect(() => {
     mounted.current = true;
@@ -270,6 +305,29 @@ export default function GangSheetBuilderPage() {
     }
   }
 
+  async function addTestSheetToCart() {
+    if (busy || !cartHost || !cartOrigin || !sizeOk || !items.length || invalid || overlapping) return;
+    setCartPending(true);
+    setMessage('Preparing the print PNG for the test cart…');
+    try {
+      const png = await renderSheet(size, items);
+      if (!mounted.current) return;
+      const id = window.crypto.randomUUID();
+      const timeout = window.setTimeout(() => {
+        pendingCart.current = undefined;
+        setCartPending(false);
+        setMessage('The product page did not confirm the handoff. Check the cart before retrying.');
+      }, 65_000);
+      pendingCart.current = { id, timeout };
+      cartHost.postMessage({ type: 'gang-sheet-cart:add', id, productId: '346243446', png }, cartOrigin);
+    } catch (error) {
+      window.clearTimeout(pendingCart.current?.timeout);
+      pendingCart.current = undefined;
+      setCartPending(false);
+      setMessage(error instanceof Error ? error.message : 'The PNG could not be sent to the test cart.');
+    }
+  }
+
   return (
     <main className="gang-builder" onKeyDown={(event) => {
       if (busy || event.altKey || !(event.ctrlKey || event.metaKey) ||
@@ -344,6 +402,10 @@ export default function GangSheetBuilderPage() {
             </div>}
           </fieldset>
           <div className="gang-actions">
+            {isCartTest && cartOrigin && <button className="gang-primary" type="button"
+              onClick={() => void addTestSheetToCart()} disabled={busy || !sizeOk || !items.length || invalid || overlapping}>
+              {cartPending ? 'Sending PNG…' : 'Add to Cart (test)'}
+            </button>}
             <button className="gang-primary" type="button" onClick={() => void download()}
               disabled={busy || !sizeOk || !items.length || invalid || overlapping}>{exporting ? 'Generating PNG…' : 'Download print PNG'}</button>
             {checkout && sizeOk && <a className="gang-button" href={checkout} target="_blank" rel="noopener noreferrer">Open DecoNetwork product ↗</a>}
