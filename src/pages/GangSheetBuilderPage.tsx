@@ -3,14 +3,29 @@ import type { PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   arrangeItems, defaultSheet, findPosition, fitsSheet, footprint, gangSheetEmbed, overlaps, productUrl,
-  renderSheet, sheetDpi, validSheet,
+  renderSheet, resizePlacement, sheetDpi, validSheet,
 } from './gangSheet';
-import type { Placement, SheetItem, SheetSize } from './gangSheet';
+import type { Placement, ResizeCorner, SheetItem, SheetSize } from './gangSheet';
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
 const maxFileSize = 20 * 1024 * 1024;
 const roundPosition = (value: number) => Math.round(value * 1000) / 1000;
+const resizeCorners: ResizeCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
+const arrowMoves = new Map([
+  ['ArrowLeft', [-0.125, 0]], ['ArrowRight', [0.125, 0]],
+  ['ArrowUp', [0, -0.125]], ['ArrowDown', [0, 0.125]],
+]);
+
+function resizeHandlePosition(start: number, length: number, total: number, trailing: boolean) {
+  const edge = (start + (trailing ? length : 0)) / total * 100;
+  const midpoint = (start + length / 2) / total * 100;
+  // Leave a gap between opposing handles on artwork narrower than the pointer targets.
+  const center = `clamp(28px, ${midpoint}%, calc(100% - 28px))`;
+  const ideal = `calc(${edge}% - 13px)`;
+  const position = trailing ? `max(${ideal}, calc(${center} + 2px))` : `min(${ideal}, calc(${center} - 28px))`;
+  return `clamp(0px, ${position}, calc(100% - 26px))`;
+}
 
 function ArtworkNumber({ label, value, min = 0, onChange }: {
   label: string; value: number; min?: number; onChange: (value: number) => void;
@@ -41,8 +56,10 @@ export default function GangSheetBuilderPage() {
   const urls = useRef(new Set<string>());
   const mounted = useRef(false);
   const drag = useRef<{ id: string; pointerId: number; x: number; y: number; startX: number; startY: number } | undefined>(undefined);
+  const resizeDrag = useRef<{ item: SheetItem; corner: ResizeCorner; pointerId: number; startX: number; startY: number } | undefined>(undefined);
   const embedCode = useRef<HTMLTextAreaElement>(null);
   const selected = items.find(({ id }) => id === selectedId);
+  const selectedFootprint = selected && footprint(selected);
   const checkout = productUrl(product);
   const sizeOk = validSheet(size);
   const invalid = items.some((item) => !fitsSheet(item, size));
@@ -120,6 +137,21 @@ export default function GangSheetBuilderPage() {
     const x = Math.min(Math.max(0, size.width - width), Math.max(0, active.x + (event.clientX - active.startX) * scale));
     const y = Math.min(Math.max(0, size.length - height), Math.max(0, active.y + (event.clientY - active.startY) * scale));
     moveItem(item.id, { x, y });
+  }
+
+  function startResize(event: PointerEvent<HTMLButtonElement>, item: SheetItem, corner: ResizeCorner) {
+    if (busy || event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    resizeDrag.current = { item, corner, pointerId: event.pointerId, startX: event.clientX, startY: event.clientY };
+  }
+
+  function moveResize(event: PointerEvent<HTMLButtonElement>) {
+    const active = resizeDrag.current;
+    const bounds = sheet.current?.getBoundingClientRect();
+    if (!active || active.pointerId !== event.pointerId || !bounds?.width || !bounds.height || busy) return;
+    const dx = (event.clientX - active.startX) * size.width / bounds.width;
+    const dy = (event.clientY - active.startY) * size.length / bounds.height;
+    moveItem(active.item.id, resizePlacement(active.item, active.corner, dx, dy, size));
   }
 
   function duplicate(item: SheetItem) {
@@ -223,6 +255,9 @@ export default function GangSheetBuilderPage() {
 
         <section className="gang-panel" aria-label="Sheet preview">
           <h2>Sheet preview</h2>
+          {selectedFootprint && sizeOk && (
+            <p className="gang-size">Size on sheet <strong>{roundPosition(selectedFootprint.width)} × {roundPosition(selectedFootprint.height)} in</strong></p>
+          )}
           <div className="gang-stage">
             {sizeOk && <div className="gang-sheet" ref={sheet} style={{ aspectRatio: size.width + ' / ' + size.length }}>
               {!items.length && <p>Add artwork to start your sheet.</p>}
@@ -238,6 +273,24 @@ export default function GangSheetBuilderPage() {
                     style={item.rotated ? { width: (item.width / width * 100) + '%', height: (item.height / height * 100) + '%',
                       transform: 'translate(-50%, -50%) rotate(90deg)' } : undefined} />
                 </button>;
+              })}
+              {selected && selectedFootprint && resizeCorners.map((corner) => {
+                return <button key={corner} type="button" className="gang-resize" data-corner={corner}
+                  aria-label={'Resize from ' + corner.replace('-', ' ')} disabled={busy}
+                  style={{
+                    left: resizeHandlePosition(selected.x, selectedFootprint.width, size.width, corner.endsWith('right')),
+                    top: resizeHandlePosition(selected.y, selectedFootprint.height, size.length, corner.startsWith('bottom')),
+                  }}
+                  onPointerDown={(event) => startResize(event, selected, corner)} onPointerMove={moveResize}
+                  onLostPointerCapture={(event) => {
+                    if (resizeDrag.current?.pointerId === event.pointerId) resizeDrag.current = undefined;
+                  }}
+                  onKeyDown={(event) => {
+                    const delta = arrowMoves.get(event.key);
+                    if (!delta) return;
+                    event.preventDefault();
+                    moveItem(selected.id, resizePlacement(selected, corner, delta[0], delta[1], size));
+                  }} />;
               })}
             </div>}
           </div>

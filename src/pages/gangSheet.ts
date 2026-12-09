@@ -5,6 +5,7 @@ export const maxSheetPixels = 130_000_000;
 export type SheetSize = typeof defaultSheet;
 export type Placement = { x: number; y: number; width: number; height: number; rotated: boolean };
 export type SheetItem = Placement & { id: string; image: HTMLImageElement; name: string };
+export type ResizeCorner = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right';
 
 export function validSheet(size: SheetSize) {
   return Number.isFinite(size.width) && Number.isFinite(size.length) &&
@@ -33,6 +34,29 @@ export function gangSheetEmbed(origin: string, size: SheetSize, product: string)
 
 export function footprint(item: Placement) {
   return item.rotated ? { width: item.height, height: item.width } : { width: item.width, height: item.height };
+}
+
+export function resizePlacement(item: Placement, corner: ResizeCorner, dx: number, dy: number, size: SheetSize): Placement {
+  const { width, height } = footprint(item);
+  const left = corner.endsWith('left');
+  const top = corner.startsWith('top');
+  const minScale = Math.min(1, 0.01 / Math.min(width, height), size.width / width, size.length / height);
+  const minWidth = width * minScale;
+  const minHeight = height * minScale;
+  // Keep the opposite corner fixed unless the starting artwork is already outside the sheet.
+  const anchorX = left ? Math.min(size.width, Math.max(minWidth, item.x + width)) : Math.max(0, Math.min(size.width - minWidth, item.x));
+  const anchorY = top ? Math.min(size.length, Math.max(minHeight, item.y + height)) : Math.max(0, Math.min(size.length - minHeight, item.y));
+  const maxScale = Math.min((left ? anchorX : size.width - anchorX) / width, (top ? anchorY : size.length - anchorY) / height);
+  // Project the pointer movement onto the diagonal so either axis can drive the same proportional scale.
+  const change = ((left ? -dx : dx) * width + (top ? -dy : dy) * height) / (width * width + height * height);
+  const scale = Math.min(maxScale, Math.max(minScale, 1 + change));
+  return {
+    x: left ? Math.max(0, anchorX - width * scale) : anchorX,
+    y: top ? Math.max(0, anchorY - height * scale) : anchorY,
+    width: item.width * scale,
+    height: item.height * scale,
+    rotated: item.rotated,
+  };
 }
 
 export function fitsSheet(item: Placement, size: SheetSize) {

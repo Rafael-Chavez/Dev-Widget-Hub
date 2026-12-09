@@ -32,6 +32,7 @@
 .gang-selection { display: grid; gap: 8px; }
 .gang-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .gang-note, .gang-warning { margin-block: 8px 0; font-size: .85rem; }
+.gang-size { margin-bottom: 8px; color: var(--gang-muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
 .gang-note { color: var(--gang-muted); }
 .gang-warning { color: #982b19; }
 .gang-stage { max-height: 38rem; overflow: auto; padding: 8px; background: #e8eef9; border-radius: 10px; }
@@ -48,6 +49,13 @@
 }
 .gang-panel .gang-art[aria-pressed="true"] { z-index: 1; outline: 2px solid #436fc2; outline-offset: -2px; }
 .gang-panel .gang-art:active { cursor: grabbing; }
+.gang-panel .gang-resize {
+  position: absolute; z-index: 2; display: grid; place-items: center;
+  width: 26px; height: 26px; padding: 0; border: 0; background: transparent; touch-action: none;
+}
+.gang-resize::before { content: ''; width: 12px; height: 12px; border: 2px solid #244c9a; border-radius: 3px; background: #fff; }
+.gang-resize[data-corner="top-left"], .gang-resize[data-corner="bottom-right"] { cursor: nwse-resize; }
+.gang-resize[data-corner="top-right"], .gang-resize[data-corner="bottom-left"] { cursor: nesw-resize; }
 .gang-art img {
   position: absolute; left: 50%; top: 50%; width: 100%; height: 100%; max-width: none;
   transform: translate(-50%, -50%); pointer-events: none; user-select: none;
