@@ -108,15 +108,56 @@
     throw new Error('DecoNetwork did not confirm the new cart line. Check your cart before trying again.');
   }
 
-  async function upload(png, id, page) {
-    const available = merchant ? [...page.querySelectorAll('input[type="file"][id^="fvalue_"]')].filter(input => {
+  function uploadInputs(page) {
+    return [...page.querySelectorAll('input[type="file"][id^="fvalue_"]')].filter(input => {
       const fieldId = /^fvalue_([1-9][0-9]*)$/.exec(input.id)?.[1];
-      if (!fieldId || input.disabled || !input.form || !input.closest('#pt_foc_' + fieldId) ||
-          (uploadField && uploadField !== fieldId)) return false;
+      if (!fieldId || input.disabled || !input.form || !input.closest('#pt_foc_' + fieldId)) return false;
       const action = new URL(input.form.action);
       return action.origin === location.origin && action.pathname === '/designer/upload_file' &&
         action.searchParams.get('s_product_id') === productId && action.searchParams.get('field_id') === fieldId;
-    }) : [page.querySelector('#fvalue_1016196[type="file"]')];
+    });
+  }
+
+  function quantityInputs(page) {
+    return [...page.querySelectorAll('input[id^="mq_"]')].filter(input =>
+      /^mq_[0-9]+$/.test(input.id) && !input.disabled && input.type !== 'hidden');
+  }
+
+  function fieldLabel(input, nearby, fallback) {
+    return (input.getAttribute('aria-label') || input.labels?.[0]?.textContent ||
+      nearby?.textContent || fallback).replace(/\s+/g, ' ').trim().slice(0, 100) || fallback;
+  }
+
+  const setupId = new URLSearchParams(location.search).get('gangSheetSetup');
+  if (useNativeCart && /^[a-f0-9-]{36}$/.test(setupId ?? '') && window.opener) {
+    builderWindow = window.opener;
+    const fallbackFrame = mount.querySelector('iframe');
+    if (fallbackFrame) fallbackFrame.hidden = true;
+    const frame = document.createElement('iframe');
+    status.textContent = 'Finding the product’s upload and quantity fields…';
+    openProductFrame(frame).then(page => {
+      if (!page.getElementById('add_to_cart_button')) throw new Error('This product is missing its native Add to Cart control.');
+      const uploads = uploadInputs(page).map(input => {
+        const id = input.id.slice('fvalue_'.length);
+        const title = input.closest('#pt_foc_' + id)?.parentElement?.querySelector('h4');
+        return { id, label: fieldLabel(input, title, 'Upload field ' + id) };
+      });
+      const quantities = quantityInputs(page).map(input => ({
+        id: input.id,
+        label: fieldLabel(input, input.closest('li') || input.parentElement, 'Quantity ' + input.id),
+      }));
+      reply({ type: 'gang-sheet-cart:setup', id: setupId, uploads, quantities, uploadField, quantityInput });
+      status.textContent = 'Product fields sent to Dev Widget Hub.';
+    }).catch(error => {
+      status.textContent = error instanceof Error ? error.message : 'Could not read the product fields.';
+      reply({ type: 'gang-sheet-cart:setup', id: setupId, error: status.textContent });
+    }).finally(() => frame.remove());
+    return;
+  }
+
+  async function upload(png, id, page, test) {
+    const available = merchant ? uploadInputs(page).filter(input =>
+      !uploadField || input.id === 'fvalue_' + uploadField) : [page.querySelector('#fvalue_1016196[type="file"]')];
     if (merchant && available.length !== 1) {
       throw new Error('Select one PNG upload field for this product in the builder’s storefront setup.');
     }
@@ -128,9 +169,8 @@
       throw new Error('This product form already has an attachment. Clear it or use a fresh product page before testing.');
     }
     if (useNativeCart) {
-      const quantities = merchant ? [...page.querySelectorAll('input[id^="mq_"]')].filter(input =>
-        /^mq_[0-9]+$/.test(input.id) && !input.disabled && input.type !== 'hidden' &&
-        (!quantityInput || quantityInput === input.id)) : [page.querySelector('#mq_2')];
+      const quantities = merchant ? quantityInputs(page).filter(input =>
+        !quantityInput || quantityInput === input.id) : [page.querySelector('#mq_2')];
       if (merchant && quantities.length !== 1) {
         throw new Error('Select one quantity input for this product in the builder’s storefront setup.');
       }
@@ -153,7 +193,7 @@
       throw new Error('The PNG size does not match the configured product.');
     }
 
-    const name = 'gang-sheet-' + width + 'x' + length + '-' + id + '.png';
+    const name = 'gang-sheet-' + (test ? 'setup-test-' : '') + width + 'x' + length + '-' + id + '.png';
     const files = new DataTransfer();
     files.items.add(new File([png], name, { type: 'image/png' }));
     input.files = files.files;
@@ -211,7 +251,7 @@
       status.textContent = directId || !useNativeCart ? 'Uploading the PNG to the product…' : '';
       const productFrame = useNativeCart ? document.createElement('iframe') : null;
       try {
-        await upload(png, id, productFrame ? await openProductFrame(productFrame) : document);
+        await upload(png, id, productFrame ? await openProductFrame(productFrame) : document, !!directId && data.setupTest === true);
         ok = true;
         status.textContent = directId ? 'Sheet added. Opening your cart…'
           : useNativeCart ? '' : 'PNG upload confirmed. Check the test cart for the product and attachment.';
@@ -230,7 +270,7 @@
     builderWindow = window.opener;
     const fallbackFrame = mount.querySelector('iframe');
     if (fallbackFrame) fallbackFrame.hidden = true;
-    reply({ type: 'gang-sheet-cart:direct-ready', id: directId });
+    reply({ type: 'gang-sheet-cart:direct-ready', id: directId, uploadField, quantityInput, width, length });
     return;
   }
 
