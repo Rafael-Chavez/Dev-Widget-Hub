@@ -3,13 +3,14 @@ import type { PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   arrangeItems, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetEmbed, overlaps, productUrl,
-  renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, validSheet,
+  renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, snapArtwork, validSheet,
 } from './gangSheet';
-import type { Placement, ResizeCorner, SheetItem, SheetSize } from './gangSheet';
+import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
 import './GangSheetBuilderPage.css';
 
 const maxItems = 40;
 const maxFileSize = 20 * 1024 * 1024;
+const snapDistancePx = 8;
 const zoomOptions = [50, 75, 100, 125, 150, 200, 250, 300];
 const roundPosition = (value: number) => Math.round(value * 1000) / 1000;
 const resizeCorners: ResizeCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
@@ -55,6 +56,7 @@ export default function GangSheetBuilderPage() {
   const [zoom, setZoom] = useState(100);
   const [panMode, setPanMode] = useState(false);
   const [panning, setPanning] = useState(false);
+  const [snapGuides, setSnapGuides] = useState<SnapGuides>();
   const stage = useRef<HTMLDivElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const zoomAnchor = useRef<{ x: number; y: number } | undefined>(undefined);
@@ -181,12 +183,19 @@ export default function GangSheetBuilderPage() {
   function moveDrag(event: PointerEvent<HTMLButtonElement>, item: SheetItem) {
     const active = drag.current;
     const bounds = sheet.current?.getBoundingClientRect();
-    if (!active || active.pointerId !== event.pointerId || active.id !== item.id || !bounds) return;
+    if (!active || active.pointerId !== event.pointerId || active.id !== item.id || !bounds?.width || busy) return;
     const scale = size.width / bounds.width;
     const { width, height } = footprint(item);
     const x = Math.min(Math.max(0, size.width - width), Math.max(0, active.x + (event.clientX - active.startX) * scale));
     const y = Math.min(Math.max(0, size.length - height), Math.max(0, active.y + (event.clientY - active.startY) * scale));
-    moveItem(item.id, { x, y });
+    if (event.altKey) {
+      setSnapGuides(undefined);
+      moveItem(item.id, { x, y });
+      return;
+    }
+    const snapped = snapArtwork({ ...item, x, y }, items.filter(({ id }) => id !== item.id), size, snapDistancePx * scale);
+    setSnapGuides(snapped.guides);
+    moveItem(item.id, snapped.position);
   }
 
   function startResize(event: PointerEvent<HTMLButtonElement>, item: SheetItem, corner: ResizeCorner) {
@@ -353,12 +362,20 @@ export default function GangSheetBuilderPage() {
                   style={{ left: (item.x / size.width * 100) + '%', top: (item.y / size.length * 100) + '%',
                     width: (width / size.width * 100) + '%', height: (height / size.length * 100) + '%' }}
                   onClick={() => setSelectedId(item.id)} onPointerDown={(event) => startDrag(event, item)}
-                  onPointerMove={(event) => moveDrag(event, item)} onLostPointerCapture={() => { drag.current = undefined; }}>
+                  onPointerMove={(event) => moveDrag(event, item)} onLostPointerCapture={(event) => {
+                    if (drag.current?.pointerId !== event.pointerId) return;
+                    drag.current = undefined;
+                    setSnapGuides(undefined);
+                  }}>
                   <img src={item.image.src} alt="" draggable={false}
                     style={item.rotated ? { width: (item.width / width * 100) + '%', height: (item.height / height * 100) + '%',
                       transform: 'translate(-50%, -50%) rotate(90deg)' } : undefined} />
                 </button>;
               })}
+              {snapGuides?.x !== undefined && <span className="gang-guide gang-guide-x" aria-hidden="true"
+                style={{ left: `min(${snapGuides.x / size.width * 100}%, calc(100% - 1px))` }} />}
+              {snapGuides?.y !== undefined && <span className="gang-guide gang-guide-y" aria-hidden="true"
+                style={{ top: `min(${snapGuides.y / size.length * 100}%, calc(100% - 1px))` }} />}
               {selected && selectedFootprint && resizeCorners.map((corner) => {
                 return <button key={corner} type="button" className="gang-resize" data-corner={corner}
                   aria-label={'Resize from ' + corner.replace('-', ' ')} disabled={busy || panMode}
@@ -379,6 +396,7 @@ export default function GangSheetBuilderPage() {
               })}
             </div>}
           </div>
+          {selected && sizeOk && !panMode && <p className="gang-note">Hold Alt while dragging to skip snapping.</p>}
         </section>
       </div>
 
