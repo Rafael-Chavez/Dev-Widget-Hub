@@ -93,14 +93,20 @@ export default function GangSheetCheckoutGuide({
       {working === 'find' ? 'Finding fields…' : 'Find product fields'}
     </button>
     {fields && <div className="gang-fields">
-      <label>PNG upload field<select value={uploadField} onChange={event => { setUploadField(event.target.value); setMessage(''); }}>
-        <option value="">Choose a file upload field</option>
-        {fields.uploads.map(field => <option key={field.id} value={field.id}>{field.label}</option>)}
-      </select></label>
-      <label>Quantity option<select value={quantityInput} onChange={event => { setQuantityInput(event.target.value); setMessage(''); }}>
-        <option value="">Choose a quantity option</option>
-        {fields.quantities.map(field => <option key={field.id} value={field.id}>{field.label}</option>)}
-      </select></label>
+      <div>
+        <label htmlFor="gang-setup-upload">PNG upload field</label>
+        <select id="gang-setup-upload" value={uploadField} onChange={event => { setUploadField(event.target.value); setMessage(''); }}>
+          <option value="">Choose a file upload field</option>
+          {fields.uploads.map(field => <option key={field.id} value={field.id}>{field.label}</option>)}
+        </select>
+      </div>
+      <div>
+        <label htmlFor="gang-setup-quantity">Quantity option</label>
+        <select id="gang-setup-quantity" value={quantityInput} onChange={event => { setQuantityInput(event.target.value); setMessage(''); }}>
+          <option value="">Choose a quantity option</option>
+          {fields.quantities.map(field => <option key={field.id} value={field.id}>{field.label}</option>)}
+        </select>
+      </div>
     </div>}
     {validated && !verified && <>
       {(fields?.uploadField !== uploadField || fields?.quantityInput !== quantityInput) &&
