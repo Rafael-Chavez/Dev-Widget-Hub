@@ -1,0 +1,53 @@
+import { gangSheetSetupPrefix, gangSheetVerificationKey, listGangSheetSetups, readGangSheetSetup, saveGangSheetSetup } from './gangSheetSetups';
+import type { GangSheetSetupSnapshot } from './gangSheetSetups';
+
+const snapshot: GangSheetSetupSnapshot = {
+  settings: {
+    size: { width: 22, length: 24 },
+    product: 'https://print.example/blank_product/42/Gang-Sheet',
+    storefrontPage: 'https://print.example/page/gang-sheets',
+    checkoutEnabled: true,
+    uploadField: '123',
+    quantityInput: 'mq_8',
+  },
+  fields: {
+    uploads: [{ id: '123', label: 'Upload your PNG' }],
+    quantities: [{ id: 'mq_8', label: 'One sheet' }],
+    uploadField: '123',
+    quantityInput: 'mq_8',
+  },
+};
+
+beforeEach(() => localStorage.clear());
+
+test('reopens independent named setups with their selection labels and verified link settings', () => {
+  const verifiedKey = gangSheetVerificationKey(snapshot.settings);
+  saveGangSheetSetup('first', '  Standard sheet  ', { ...snapshot, verifiedKey });
+  saveGangSheetSetup('second', 'Long sheet', {
+    settings: { ...snapshot.settings, size: { width: 22, length: 48 }, product: 'https://print.example/blank_product/43/Long-Sheet' },
+  });
+  expect(readGangSheetSetup('first')).toMatchObject({ ...snapshot, name: 'Standard sheet', verifiedKey });
+  expect(readGangSheetSetup('second')?.settings.size.length).toBe(48);
+  expect(readGangSheetSetup('second')?.verifiedKey).toBeUndefined();
+  expect(listGangSheetSetups().map(setup => setup.id).sort()).toEqual(['first', 'second']);
+});
+
+test('does not restore checkout verification for a different size, product, page, or field', () => {
+  const verifiedKey = gangSheetVerificationKey(snapshot.settings);
+  for (const overrides of [
+    { size: { width: 22, length: 48 } },
+    { product: 'https://print.example/blank_product/43/Long-Sheet' },
+    { storefrontPage: 'https://print.example/page/other' },
+    { uploadField: '321' },
+    { quantityInput: 'mq_9' },
+  ]) {
+    saveGangSheetSetup('changed', 'Changed setup', { settings: { ...snapshot.settings, ...overrides }, verifiedKey });
+    expect(readGangSheetSetup('changed')?.verifiedKey).toBeUndefined();
+  }
+});
+
+test('ignores an unreadable setup and keeps other records available', () => {
+  localStorage.setItem(gangSheetSetupPrefix + 'broken', '{');
+  saveGangSheetSetup('working', 'Working setup', snapshot);
+  expect(listGangSheetSetups().map(setup => setup.id)).toEqual(['working']);
+});
