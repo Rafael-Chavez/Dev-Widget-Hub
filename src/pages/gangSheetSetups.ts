@@ -125,6 +125,13 @@ export function renameGangSheetSetup(id: string, name: string) {
   return setup ? saveGangSheetSetup(id, name, setup) : undefined;
 }
 
+export function verifySavedGangSheetSetup(id: string, testedKey: string) {
+  const setup = readGangSheetSetup(id);
+  if (!setup || !testedKey || gangSheetVerificationKey(setup.settings) !== testedKey) return false;
+  localStorage.setItem(gangSheetSetupPrefix + id, JSON.stringify({ ...setup, verifiedKey: testedKey }));
+  return true;
+}
+
 export function duplicateGangSheetSetup(id: string, copyId: string) {
   const setup = readGangSheetSetup(id);
   if (!setup) return undefined;

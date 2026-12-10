@@ -1,3 +1,5 @@
+import { renderSetupTestSheet } from './gangSheet';
+
 type StorefrontCartResult = { ok: boolean; checkCart: boolean };
 export type StorefrontField = { id: string; label: string };
 export type StorefrontFields = {
@@ -7,6 +9,10 @@ export type StorefrontFields = {
   quantityInput: string;
 };
 type SetupTest = { uploadField: string; quantityInput: string; width: number; length: number };
+
+export function testStorefrontCheckout(storefront: URL, productId: string, setup: SetupTest, signal: AbortSignal) {
+  return sendSheetToStorefront(storefront, productId, () => renderSetupTestSheet(setup), signal, setup);
+}
 
 export function discoverStorefrontFields(storefront: URL, productId: string, signal: AbortSignal) {
   const id = window.crypto.randomUUID();

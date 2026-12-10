@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { renderSetupTestSheet } from './gangSheet';
 import type { SheetSize } from './gangSheet';
-import { discoverStorefrontFields, sendSheetToStorefront } from './gangSheetStorefront';
+import { discoverStorefrontFields, testStorefrontCheckout } from './gangSheetStorefront';
 import type { StorefrontFields } from './gangSheetStorefront';
 
 type Props = {
@@ -70,8 +69,8 @@ export default function GangSheetCheckoutGuide({
     setVerified(false);
     setCheckCart(false);
     try {
-      const result = await sendSheetToStorefront(storefront.url, storefront.product.id,
-        () => renderSetupTestSheet(size), operation.signal, { ...size, uploadField, quantityInput });
+      const result = await testStorefrontCheckout(storefront.url, storefront.product.id,
+        { ...size, uploadField, quantityInput }, operation.signal);
       if (operation.signal.aborted) return;
       setCheckCart(result.checkCart);
       if (result.ok) setVerified(true);
