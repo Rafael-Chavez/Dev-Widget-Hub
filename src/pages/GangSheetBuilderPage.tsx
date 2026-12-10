@@ -9,7 +9,7 @@ import {
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
 import {
-  defaultGangSheetBranding, gangSheetAlignments, gangSheetHeadingColor, gangSheetTitleLimit, maxGangSheetEmbedHeight,
+  defaultGangSheetBranding, gangSheetAlignments, gangSheetContrastColor, gangSheetTitleLimit, maxGangSheetEmbedHeight,
   maxGangSheetLogoSize, maxGangSheetTitleFontSize, minGangSheetEmbedHeight, minGangSheetLogoSize, minGangSheetTitleFontSize,
   normalizeGangSheetBranding, prepareGangSheetLogo, readGangSheetBrandingFragment,
 } from './gangSheetBranding';
@@ -174,6 +174,12 @@ export default function GangSheetBuilderPage() {
   const showInstructions = !embedded || params.get('instructions') !== '0';
   const appearance = normalizeGangSheetBranding(branding);
   const customBackground = appearance.background !== defaultGangSheetBranding.background;
+  const automaticCartText = gangSheetContrastColor(appearance.cartButtonBackground);
+  const cartButtonStyle = {
+    backgroundColor: appearance.cartButtonBackground,
+    borderColor: appearance.cartButtonBackground,
+    color: appearance.cartButtonText ?? automaticCartText,
+  };
   const setupSettings = { size, product, storefrontPage, checkoutEnabled, showInstructions: showEmbedInstructions, branding: appearance,
     uploadField, quantityInput };
   const suggestedEmbed = gangSheetSetupEmbed(window.location.origin, setupSettings);
@@ -634,7 +640,7 @@ export default function GangSheetBuilderPage() {
       }
     }}>
       <header className={customBackground ? 'gang-heading gang-heading-custom' : 'gang-heading'}
-        style={customBackground ? { color: gangSheetHeadingColor(appearance.background) } : undefined}>
+        style={customBackground ? { color: gangSheetContrastColor(appearance.background) } : undefined}>
         {!embedded && <Link to="/">← Widget library</Link>}
         {appearance.logo && <img className="gang-brand-logo" src={appearance.logo} alt="" data-alignment={appearance.logoAlignment}
           style={{ height: appearance.logoSize, maxWidth: `min(100%, ${appearance.logoSize * 3}px)`,
@@ -694,11 +700,11 @@ export default function GangSheetBuilderPage() {
             </div>}
           </fieldset>
           <div className="gang-actions">
-            {useCart && cartOrigin && !cartComplete && <button className="gang-primary" type="button"
+            {useCart && cartOrigin && !cartComplete && <button type="button" style={cartButtonStyle}
               onClick={requestAddToCart} disabled={busy || !sizeOk || !items.length || invalid || overlapping}>
               {cartPending ? 'Sending PNG…' : isCartTest ? 'Add to Cart (test)' : 'Add to Cart'}
             </button>}
-            {storefront && !cartComplete && <button className="gang-primary" type="button"
+            {storefront && !cartComplete && <button type="button" style={cartButtonStyle}
               onClick={requestAddToCart} disabled={busy || !items.length || invalid || overlapping}>
               {cartPending ? 'Sending PNG…' : 'Add to Cart'}
             </button>}
@@ -898,6 +904,21 @@ export default function GangSheetBuilderPage() {
             {logoError && <p className="gang-warning" role="alert">{logoError}</p>}
           </fieldset>
           <fieldset disabled={busy}>
+            <legend>Add to Cart appearance</legend>
+            <div className="gang-fields">
+              <label>Button background color<input type="color" value={branding.cartButtonBackground}
+                onChange={(event) => { setBranding({ ...branding, cartButtonBackground: event.target.value }); setCopyMessage(''); }} /></label>
+              <label>Button text color<input type="color" value={branding.cartButtonText ?? automaticCartText}
+                disabled={branding.cartButtonText === null}
+                onChange={(event) => { setBranding({ ...branding, cartButtonText: event.target.value }); setCopyMessage(''); }} /></label>
+            </div>
+            <label className="gang-check"><input type="checkbox" checked={branding.cartButtonText === null}
+              onChange={(event) => {
+                setBranding({ ...branding, cartButtonText: event.target.checked ? null : automaticCartText }); setCopyMessage('');
+              }} />Use automatic text color</label>
+            <span className="gang-button gang-cart-sample" aria-hidden="true" style={cartButtonStyle}>Add to Cart</span>
+          </fieldset>
+          <fieldset disabled={busy}>
             <div className="gang-fields">
               <label>Sheet width (in)<input type="number" min="4" max="24" step="any" value={Number.isNaN(size.width) ? '' : size.width}
                 onChange={(event) => setSize({ ...size, width: event.target.valueAsNumber })} /></label>
@@ -994,7 +1015,7 @@ export default function GangSheetBuilderPage() {
             if (firstLowResolution) setSelectedId(firstLowResolution.item.id);
             artworkPicker.current?.focus();
           }}>{lowResolutionItems.length ? 'Go back to fix artwork' : 'Go back to artwork'}</button>
-          <button ref={dpiContinue} className="gang-primary" type="button" onClick={() => {
+          <button ref={dpiContinue} type="button" style={cartButtonStyle} onClick={() => {
             dpiWarning.current?.close();
             submitSheetToCart();
           }}>Continue to cart</button>
