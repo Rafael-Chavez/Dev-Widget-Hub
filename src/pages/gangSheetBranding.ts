@@ -1,18 +1,22 @@
 export const gangSheetTitleLimit = 80;
+export const minGangSheetTitleFontSize = 16;
+export const maxGangSheetTitleFontSize = 72;
 export const minGangSheetEmbedHeight = 600;
 export const maxGangSheetEmbedHeight = 1800;
 export const minGangSheetLogoSize = 24;
 export const maxGangSheetLogoSize = 128;
-export const gangSheetLogoAlignments = ['Left', 'Center', 'Right'] as const;
-export type GangSheetLogoAlignment = typeof gangSheetLogoAlignments[number];
+export const gangSheetAlignments = ['Left', 'Center', 'Right'] as const;
+type GangSheetAlignment = typeof gangSheetAlignments[number];
 const logoLengthLimit = 12_000;
 
 export const defaultGangSheetBranding = {
   title: 'Gang Sheet Builder',
+  titleFontSize: null as number | null,
+  titleAlignment: 'Left' as GangSheetAlignment,
   background: '#f0f4fb',
   logo: '',
   logoSize: 64,
-  logoAlignment: 'Left' as GangSheetLogoAlignment,
+  logoAlignment: 'Left' as GangSheetAlignment,
   embedHeight: 1000,
 };
 
@@ -25,23 +29,28 @@ function isLogo(source: unknown): source is string {
 
 export function normalizeGangSheetBranding(input: unknown): GangSheetBranding {
   if (!input || typeof input !== 'object') return defaultGangSheetBranding;
-  const { title, background, logo, logoSize, logoAlignment, embedHeight } = input as Partial<GangSheetBranding>;
+  const { title, titleFontSize, titleAlignment, background, logo, logoSize, logoAlignment, embedHeight } = input as Partial<GangSheetBranding>;
   return {
     title: (typeof title === 'string' && title.trim().slice(0, gangSheetTitleLimit)) || defaultGangSheetBranding.title,
+    titleFontSize: typeof titleFontSize === 'number' && Number.isInteger(titleFontSize) &&
+      titleFontSize >= minGangSheetTitleFontSize && titleFontSize <= maxGangSheetTitleFontSize ? titleFontSize : defaultGangSheetBranding.titleFontSize,
+    titleAlignment: titleAlignment && gangSheetAlignments.includes(titleAlignment) ? titleAlignment : defaultGangSheetBranding.titleAlignment,
     background: typeof background === 'string' && /^#[\da-f]{6}$/i.test(background) ? background : defaultGangSheetBranding.background,
     logo: isLogo(logo) ? logo : '',
     logoSize: typeof logoSize === 'number' && Number.isInteger(logoSize) &&
       logoSize >= minGangSheetLogoSize && logoSize <= maxGangSheetLogoSize ? logoSize : defaultGangSheetBranding.logoSize,
-    logoAlignment: logoAlignment && gangSheetLogoAlignments.includes(logoAlignment) ? logoAlignment : defaultGangSheetBranding.logoAlignment,
+    logoAlignment: logoAlignment && gangSheetAlignments.includes(logoAlignment) ? logoAlignment : defaultGangSheetBranding.logoAlignment,
     embedHeight: typeof embedHeight === 'number' && Number.isInteger(embedHeight) &&
       embedHeight >= minGangSheetEmbedHeight && embedHeight <= maxGangSheetEmbedHeight ? embedHeight : defaultGangSheetBranding.embedHeight,
   };
 }
 
 export function gangSheetBrandingFragment(branding: GangSheetBranding) {
-  const { title, background, logo, logoSize, logoAlignment } = normalizeGangSheetBranding(branding);
+  const { title, titleFontSize, titleAlignment, background, logo, logoSize, logoAlignment } = normalizeGangSheetBranding(branding);
   const params = new URLSearchParams();
   if (title !== defaultGangSheetBranding.title) params.set('name', title);
+  if (titleFontSize !== null) params.set('titleFontSize', String(titleFontSize));
+  if (titleAlignment !== defaultGangSheetBranding.titleAlignment) params.set('titleAlignment', titleAlignment);
   if (background !== defaultGangSheetBranding.background) params.set('background', background);
   if (logo) params.set('logo', logo);
   if (logoSize !== defaultGangSheetBranding.logoSize) params.set('logoSize', String(logoSize));
@@ -53,6 +62,7 @@ export function readGangSheetBrandingFragment(hash: string): GangSheetBranding {
   const params = new URLSearchParams(hash.slice(1));
   return normalizeGangSheetBranding({
     title: params.get('name'), background: params.get('background'), logo: params.get('logo'),
+    titleFontSize: Number(params.get('titleFontSize')), titleAlignment: params.get('titleAlignment'),
     logoSize: Number(params.get('logoSize')), logoAlignment: params.get('logoAlignment'),
   });
 }

@@ -8,8 +8,8 @@ import {
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
 import {
-  defaultGangSheetBranding, gangSheetHeadingColor, gangSheetLogoAlignments, gangSheetTitleLimit, maxGangSheetEmbedHeight,
-  maxGangSheetLogoSize, minGangSheetEmbedHeight, minGangSheetLogoSize,
+  defaultGangSheetBranding, gangSheetAlignments, gangSheetHeadingColor, gangSheetTitleLimit, maxGangSheetEmbedHeight,
+  maxGangSheetLogoSize, maxGangSheetTitleFontSize, minGangSheetEmbedHeight, minGangSheetLogoSize, minGangSheetTitleFontSize,
   normalizeGangSheetBranding, prepareGangSheetLogo, readGangSheetBrandingFragment,
 } from './gangSheetBranding';
 import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gangSheetHistory';
@@ -464,7 +464,7 @@ export default function GangSheetBuilderPage() {
         {appearance.logo && <img className="gang-brand-logo" src={appearance.logo} alt="" data-alignment={appearance.logoAlignment}
           style={{ height: appearance.logoSize, maxWidth: `min(100%, ${appearance.logoSize * 3}px)`,
             objectPosition: appearance.logoAlignment.toLowerCase() }} />}
-        <h1>{appearance.title}</h1>
+        <h1 data-alignment={appearance.titleAlignment} style={{ fontSize: appearance.titleFontSize ?? undefined }}>{appearance.title}</h1>
         <p>{sizeOk ? size.width + ' × ' + size.length + ' in' : 'Set a valid sheet size'} · 300 DPI · Transparent PNG</p>
         {!embedded && !storefront && <a href="#deconetwork-setup">Set up DecoNetwork checkout</a>}
       </header>
@@ -664,6 +664,22 @@ export default function GangSheetBuilderPage() {
               <label>Builder background color<input type="color" value={branding.background}
                 onChange={(event) => { setBranding({ ...branding, background: event.target.value }); setCopyMessage(''); }} /></label>
             </div>
+            <div className="gang-fields">
+              <label>Title font size (px)<input type="number" min={minGangSheetTitleFontSize} max={maxGangSheetTitleFontSize}
+                placeholder="Automatic" value={branding.titleFontSize ?? ''} aria-describedby="gang-title-size-note"
+                onChange={(event) => {
+                  setBranding({ ...branding, titleFontSize: event.target.value === '' ? null : event.target.valueAsNumber });
+                  setCopyMessage('');
+                }}
+                onBlur={() => setBranding(current => ({ ...current, titleFontSize: appearance.titleFontSize }))} /></label>
+              <label>Title alignment<select value={branding.titleAlignment} onChange={(event) => {
+                const titleAlignment = gangSheetAlignments[event.target.selectedIndex];
+                setBranding({ ...branding, titleAlignment }); setCopyMessage('');
+              }}>
+                {gangSheetAlignments.map(alignment => <option key={alignment}>{alignment}</option>)}
+              </select></label>
+            </div>
+            <p id="gang-title-size-note" className="gang-note">Enter 16–72 px or leave blank to size the title automatically.</p>
             <label>Upload logo<input type="file" accept="image/png,image/jpeg,image/webp"
               onChange={(event) => {
                 const file = event.target.files?.[0];
@@ -677,10 +693,10 @@ export default function GangSheetBuilderPage() {
                   value={branding.logoSize}
                   onChange={(event) => { setBranding({ ...branding, logoSize: event.target.valueAsNumber }); setCopyMessage(''); }} /></label>
                 <label>Logo alignment<select value={branding.logoAlignment} onChange={(event) => {
-                  const logoAlignment = gangSheetLogoAlignments[event.target.selectedIndex];
+                  const logoAlignment = gangSheetAlignments[event.target.selectedIndex];
                   setBranding({ ...branding, logoAlignment }); setCopyMessage('');
                 }}>
-                  {gangSheetLogoAlignments.map(alignment => <option key={alignment}>{alignment}</option>)}
+                  {gangSheetAlignments.map(alignment => <option key={alignment}>{alignment}</option>)}
                 </select></label>
               </div>
               <button type="button" onClick={() => {
