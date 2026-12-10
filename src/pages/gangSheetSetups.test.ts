@@ -1,6 +1,6 @@
 import {
   deleteGangSheetSetup, duplicateGangSheetSetup, gangSheetSetupNameLimit, gangSheetSetupPrefix, gangSheetVerificationKey,
-  listGangSheetSetups, readGangSheetSetup, renameGangSheetSetup, saveGangSheetSetup,
+  listGangSheetSetups, readGangSheetSetup, renameGangSheetSetup, saveGangSheetSetup, verifySavedGangSheetSetup,
 } from './gangSheetSetups';
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 
@@ -22,6 +22,26 @@ const snapshot: GangSheetSetupSnapshot = {
 };
 
 beforeEach(() => localStorage.clear());
+
+test('records a successful cart test for the matching saved checkout settings', () => {
+  const setup = saveGangSheetSetup('standard', 'Standard sheet', snapshot);
+  const testedKey = gangSheetVerificationKey(setup.settings);
+  expect(verifySavedGangSheetSetup(setup.id, testedKey)).toBe(true);
+  expect(readGangSheetSetup(setup.id)).toEqual({ ...setup, verifiedKey: testedKey });
+});
+
+test('does not verify changed checkout settings or recreate a deleted setup', () => {
+  const original = saveGangSheetSetup('standard', 'Standard sheet', snapshot);
+  const testedKey = gangSheetVerificationKey(original.settings);
+  const resized = saveGangSheetSetup(original.id, original.name, {
+    ...snapshot, settings: { ...snapshot.settings, size: { width: 22, length: 48 } },
+  });
+  expect(verifySavedGangSheetSetup(original.id, testedKey)).toBe(false);
+  expect(readGangSheetSetup(original.id)).toEqual(resized);
+  deleteGangSheetSetup(resized);
+  expect(verifySavedGangSheetSetup(original.id, testedKey)).toBe(false);
+  expect(readGangSheetSetup(original.id)).toBeUndefined();
+});
 
 test('reopens independent named setups with their selection labels and verified link settings', () => {
   const verifiedKey = gangSheetVerificationKey(snapshot.settings);
