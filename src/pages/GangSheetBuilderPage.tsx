@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
-import type { PointerEvent } from 'react';
+import type { PointerEvent, Ref } from 'react';
+import { flushSync } from 'react-dom';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   arrangeItems, decoCartProduct, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint,
@@ -46,11 +47,12 @@ function resizeHandlePosition(start: number, length: number, total: number, trai
   return `clamp(0px, ${position}, calc(100% - 26px))`;
 }
 
-function ArtworkNumber({ label, value, min = 0, onChange, onCommit }: {
-  label: string; value: number; min?: number; onChange: (value: number) => void; onCommit: () => void;
+function ArtworkNumber({ label, value, min = 0, inputRef, onChange, onCommit }: {
+  label: string; value: number; min?: number; inputRef?: Ref<HTMLInputElement>;
+  onChange: (value: number) => void; onCommit: () => void;
 }) {
   const [input, setInput] = useState<string>();
-  return <label>{label}<input type="number" min={min} step="any" value={input ?? roundPosition(value)}
+  return <label>{label}<input ref={inputRef} type="number" min={min} step="any" value={input ?? roundPosition(value)}
     onChange={(event) => {
       setInput(event.target.value);
       const next = event.target.valueAsNumber;
@@ -141,7 +143,10 @@ export default function GangSheetBuilderPage() {
   const resizeDrag = useRef<{ item: SheetItem; corner: ResizeCorner; pointerId: number; startX: number; startY: number } | undefined>(undefined);
   const embedCode = useRef<HTMLTextAreaElement>(null);
   const dpiWarning = useRef<HTMLDialogElement>(null);
+  const dpiGoBack = useRef<HTMLButtonElement>(null);
   const artworkPicker = useRef<HTMLSelectElement>(null);
+  const artworkWidthInput = useRef<HTMLInputElement>(null);
+  const selectedArtwork = useRef<HTMLButtonElement>(null);
   const selected = items.find(({ id }) => id === selectedId);
   const selectedFootprint = selected && footprint(selected);
   const lowResolutionItems = items.map((item, index) => ({ item, index, ...artworkResolution(item) }))
@@ -565,8 +570,29 @@ export default function GangSheetBuilderPage() {
   }
 
   function requestAddToCart() {
-    if (lowResolutionItems.length) dpiWarning.current?.showModal();
-    else submitSheetToCart();
+    if (lowResolutionItems.length) {
+      dpiWarning.current?.showModal();
+      dpiGoBack.current?.focus();
+    } else submitSheetToCart();
+  }
+
+  function editLowResolutionArtwork(id: string) {
+    dpiWarning.current?.close();
+    // Selection remounts the width input, so render the new placement before focusing it.
+    flushSync(() => {
+      setSelectedId(id);
+      setPanMode(false);
+    });
+    const viewport = stage.current;
+    const artwork = selectedArtwork.current?.getBoundingClientRect();
+    if (viewport && artwork) {
+      const frame = viewport.getBoundingClientRect();
+      viewport.scrollBy(
+        artwork.left + artwork.width / 2 - frame.left - viewport.clientWidth / 2,
+        artwork.top + artwork.height / 2 - frame.top - viewport.clientHeight / 2,
+      );
+    }
+    artworkWidthInput.current?.focus();
   }
 
   return (
@@ -616,7 +642,7 @@ export default function GangSheetBuilderPage() {
             </>}
             {selected && <div key={selected.id} className="gang-selection">
               <div className="gang-fields">
-                <ArtworkNumber label="Artwork width (in)" min={0.01} value={selected.width}
+                <ArtworkNumber label="Artwork width (in)" min={0.01} value={selected.width} inputRef={artworkWidthInput}
                   onChange={(width) => moveItem(selected.id, { width, height: width * selected.image.naturalHeight / selected.image.naturalWidth }, 'width')}
                   onCommit={() => dispatch({ type: 'finish', group: 'width' })} />
                 <ArtworkNumber label="Artwork height (in)" min={0.01} value={selected.height}
@@ -724,7 +750,7 @@ export default function GangSheetBuilderPage() {
               {!items.length && <p>Add artwork to start your sheet.</p>}
               {items.map((item) => {
                 const { width, height } = footprint(item);
-                return <button key={item.id} type="button" className="gang-art"
+                return <button key={item.id} type="button" className="gang-art" ref={selectedId === item.id ? selectedArtwork : undefined}
                   aria-label={item.name + ', placement ' + item.id} aria-pressed={selectedId === item.id} disabled={panMode}
                   style={{ left: (item.x / size.width * 100) + '%', top: (item.y / size.length * 100) + '%',
                     width: (width / size.width * 100) + '%', height: (height / size.length * 100) + '%' }}
@@ -923,15 +949,17 @@ export default function GangSheetBuilderPage() {
       <dialog ref={dpiWarning} className="gang-panel gang-dpi-dialog" aria-labelledby="gang-dpi-warning-title"
         aria-describedby="gang-dpi-warning-description">
         <h2 id="gang-dpi-warning-title">Some artwork is below {sheetDpi} DPI</h2>
-        <p id="gang-dpi-warning-description">These placements may print blurry or pixelated. Go back to make them smaller or use higher-resolution images.</p>
+        <p id="gang-dpi-warning-description">These placements may print blurry or pixelated. Edit an image to make it smaller, or go back to use a higher-resolution file.</p>
         <ul>
           {lowResolutionItems.map(({ item, index, displayedDpi }) => <li key={item.id}>
             <span>{index + 1}. {item.name}</span>
             <strong>{displayedDpi} DPI</strong>
+            <button type="button" aria-label={`Edit ${item.name}, placement ${index + 1}`}
+              onClick={() => editLowResolutionArtwork(item.id)}>Edit</button>
           </li>)}
         </ul>
         <div className="gang-actions">
-          <button type="button" onClick={() => {
+          <button ref={dpiGoBack} type="button" onClick={() => {
             dpiWarning.current?.close();
             const firstLowResolution = lowResolutionItems[0];
             if (firstLowResolution) setSelectedId(firstLowResolution.item.id);
