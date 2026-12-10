@@ -128,25 +128,99 @@ export function whatsappChatUrl(phone: string, message: string) {
 
 export interface WhatsAppAppearance {
   label: string;
+  welcome: string;
   position: 'inline' | 'bottom-left' | 'bottom-right';
   background: string;
   foreground: string;
 }
 
-export function whatsappChatEmbed(settings: WhatsAppAppearance, url: string) {
+export function whatsappChatEmbed(settings: WhatsAppAppearance, phone: string, message: string) {
   const label = escapeHtml(settings.label.trim() || 'Chat on WhatsApp');
-  const corner = settings.position === 'bottom-left' ? 'left:16px' : 'right:16px';
-  const placement = settings.position === 'inline' ? 'position:relative' :
-    `position:fixed;bottom:calc(16px + env(safe-area-inset-bottom, 0px));${corner};z-index:1000`;
+  const welcome = escapeHtml(settings.welcome.trim());
+  const url = whatsappChatUrl(phone, message);
+  const floating = settings.position !== 'inline';
+  const left = settings.position === 'bottom-left';
+  const corner = left ? 'left:16px' : 'right:16px';
+  const placement = floating
+    ? `position:fixed;bottom:calc(16px + env(safe-area-inset-bottom, 0px));${corner};z-index:1000`
+    : 'position:relative';
   const styling = `${placement};--dwh-chat-bg:${color(settings.background, '#166534')};--dwh-chat-ink:${color(settings.foreground, '#ffffff')}`;
   return `<!-- Dev Widget Hub WhatsApp Chat -->
 <style>
-.dwh-whatsapp { display:inline-flex; align-items:center; justify-content:center; gap:8px; box-sizing:border-box; min-height:44px; max-width:calc(100% - 32px); padding:10px 16px; border:1px solid transparent; border-radius:999px; background:var(--dwh-chat-bg); color:var(--dwh-chat-ink); font:650 1rem/1.25 system-ui,sans-serif; text-decoration:none; overflow-wrap:anywhere; box-shadow:0 3px 12px #0f172a22; }
-.dwh-whatsapp:focus-visible { outline:2px solid #2563eb; outline-offset:3px; }
+.dwh-whatsapp-widget { display:flex; flex-direction:column; align-items:flex-start; gap:8px; width:max-content; max-width:100%; color:#16231a; font:1rem/1.45 system-ui,sans-serif; }
+.dwh-whatsapp-widget.is-floating { max-width:calc(100% - 32px); }
+.dwh-whatsapp-widget.is-floating .dwh-whatsapp-panel { position:absolute; right:0; bottom:calc(100% + 8px); max-width:none; }
+.dwh-whatsapp-widget.is-left .dwh-whatsapp-panel { right:auto; left:0; }
+.dwh-whatsapp-widget *, .dwh-whatsapp-widget { box-sizing:border-box; }
+.dwh-whatsapp-widget :is(summary, button, textarea, a):focus-visible { outline:2px solid #2563eb; outline-offset:2px; }
+.dwh-whatsapp-launcher, .dwh-whatsapp-continue { display:inline-flex; align-items:center; justify-content:center; gap:8px; min-height:44px; max-width:100%; padding:9px 14px; border:1px solid transparent; background:var(--dwh-chat-bg); color:var(--dwh-chat-ink); font:650 .94rem/1.25 system-ui,sans-serif; text-decoration:none; overflow-wrap:anywhere; cursor:pointer; }
+.dwh-whatsapp-launcher { list-style:none; border-radius:999px; box-shadow:0 3px 12px #0f172a22; }
+.dwh-whatsapp-launcher::-webkit-details-marker { display:none; }
 .dwh-whatsapp-icon { display:inline-grid; place-items:center; flex:none; width:1.15em; height:.86em; border:2px solid currentColor; border-radius:.35em; font-size:1.1em; line-height:1; }
+.dwh-whatsapp-panel { width:min(21rem, calc(100vw - 32px)); max-width:100%; max-height:calc(100vh - 78px); max-height:calc(100dvh - 78px - env(safe-area-inset-bottom, 0px)); overflow:auto; border:1px solid #d8e1d9; border-radius:16px; padding:14px; background:#fff; color:#16231a; box-shadow:0 10px 32px #0f172a24; }
+.dwh-whatsapp-header { display:flex; gap:8px; align-items:center; justify-content:space-between; }
+.dwh-whatsapp-header h2 { margin:0; color:inherit; font:700 1rem/1.25 system-ui,sans-serif; }
+.dwh-whatsapp-panel p { margin:8px 0 12px; font-size:.9rem; white-space:pre-wrap; overflow-wrap:anywhere; }
+.dwh-whatsapp-shortcuts { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+.dwh-whatsapp-panel button:not(.dwh-whatsapp-continue) { border:1px solid #d8e1d9; border-radius:8px; background:#fff; color:inherit; font:600 .83rem/1.2 system-ui,sans-serif; padding:7px 9px; cursor:pointer; }
+.dwh-whatsapp-panel label { display:grid; gap:4px; color:inherit; font-size:.86rem; font-weight:650; }
+.dwh-whatsapp-panel textarea { width:100%; min-height:4rem; resize:vertical; border:1px solid #a9b9ae; border-radius:8px; padding:8px; background:#fff; color:inherit; font:400 .9rem/1.4 system-ui,sans-serif; }
+.dwh-whatsapp-continue { width:100%; margin-top:10px; border-radius:8px; }
+.dwh-whatsapp-continue:disabled { cursor:default; opacity:.65; }
 </style>
-${url ? `<a class="dwh-whatsapp" style="${styling}" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">` :
-    `<span class="dwh-whatsapp" style="${styling}">`}
-  <span class="dwh-whatsapp-icon" aria-hidden="true">···</span><span>${label}</span>
-${url ? '</a>' : '</span>'}`;
+<details class="dwh-whatsapp-widget${floating ? ' is-floating' : ''}${left ? ' is-left' : ''}" style="${styling}">
+  <summary class="dwh-whatsapp-launcher"><span class="dwh-whatsapp-icon" aria-hidden="true">···</span><span>${label}</span></summary>
+  <section class="dwh-whatsapp-panel" aria-label="WhatsApp chat">
+    <header class="dwh-whatsapp-header"><h2>WhatsApp chat</h2><button type="button" data-close-chat aria-label="Close WhatsApp chat">×</button></header>
+    ${welcome ? `<p>${welcome}</p>` : ''}
+    <div class="dwh-whatsapp-shortcuts">
+      <button type="button" data-message="Hi! I'd like to get a quote.">Get a quote</button>
+      <button type="button" data-message="Hi! I'd like to check my order. My order number is ">Check my order</button>
+    </div>
+    <label>Your message<textarea rows="3" maxlength="500">${escapeHtml(message.slice(0, 500))}</textarea></label>
+    ${url ? `<a class="dwh-whatsapp-continue" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Continue in WhatsApp</a>`
+      : '<button class="dwh-whatsapp-continue" type="button" disabled>Continue in WhatsApp</button>'}
+  </section>
+</details>
+<script>
+(() => {
+  const widget = document.currentScript?.previousElementSibling;
+  if (!widget?.matches('.dwh-whatsapp-widget')) return;
+  const launcher = widget.querySelector('summary');
+  const message = widget.querySelector('textarea');
+  const link = widget.querySelector('a.dwh-whatsapp-continue');
+  const destination = link && new URL(link.href);
+
+  function updateLink() {
+    if (!destination) return;
+    const text = message.value.trim();
+    if (text) destination.searchParams.set('text', text);
+    else destination.searchParams.delete('text');
+    link.href = destination.href;
+  }
+
+  function closePanel() {
+    widget.open = false;
+    launcher.focus();
+  }
+
+  widget.querySelector('[data-close-chat]').addEventListener('click', closePanel);
+  widget.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && widget.open) {
+      event.stopPropagation();
+      closePanel();
+    }
+  });
+  widget.querySelectorAll('[data-message]').forEach(button => {
+    button.addEventListener('click', () => {
+      message.value = button.dataset.message;
+      message.focus();
+      message.setSelectionRange(message.value.length, message.value.length);
+      updateLink();
+    });
+  });
+  message.addEventListener('input', updateLink);
+  updateLink();
+})();
+</script>`;
 }
