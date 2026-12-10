@@ -60,3 +60,28 @@ test('WhatsApp requires an international number and preserves the message and pl
   expect(embedCode()).toContain('Check my order');
   expect(screen.getByTitle('WhatsApp Chat preview')).toHaveAttribute('srcdoc', expect.stringContaining(embedCode()));
 });
+
+test('WhatsApp uses edited and added shortcuts in the preview and embed and removes deleted shortcuts', () => {
+  render(<WhatsAppChatPage />, { wrapper: MemoryRouter });
+  fireEvent.change(screen.getByLabelText('WhatsApp phone number'), { target: { value: '+1 202 555 0100' } });
+  const first = within(screen.getByRole('group', { name: 'Shortcut 1' }));
+  fireEvent.change(first.getByLabelText('Label'), { target: { value: 'Book <a visit>' } });
+  fireEvent.change(first.getByLabelText('Prefilled message'), { target: { value: 'Hi! Can I visit "Friday" & bring a friend?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove shortcut 2' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add shortcut' }));
+  const second = within(screen.getByRole('group', { name: 'Shortcut 2' }));
+  const readShortcuts = () => Array.from(new DOMParser().parseFromString(embedCode(), 'text/html').querySelectorAll('[data-message]'),
+    button => [button.textContent, button.getAttribute('data-message')]);
+  fireEvent.change(second.getByLabelText('Label'), { target: { value: 'Opening hours' } });
+  expect(readShortcuts()).toEqual([['Book <a visit>', 'Hi! Can I visit "Friday" & bring a friend?']]);
+  fireEvent.change(second.getByLabelText('Prefilled message'), { target: { value: 'When are you open?' } });
+  expect(readShortcuts()).toEqual([
+    ['Book <a visit>', 'Hi! Can I visit "Friday" & bring a friend?'],
+    ['Opening hours', 'When are you open?'],
+  ]);
+  expect(screen.getByTitle('WhatsApp Chat preview')).toHaveAttribute('srcdoc', expect.stringContaining(embedCode()));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove shortcut 2' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Remove shortcut 1' }));
+  expect(readShortcuts()).toEqual([]);
+  expect(embedCode()).toContain('Your message');
+});

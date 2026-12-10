@@ -1,17 +1,24 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import StandaloneWidgetBuilder, { widgetField } from '../components/StandaloneWidgetBuilder';
-import { whatsappChatEmbed, whatsappChatUrl } from './standaloneWidgetEmbeds';
-import type { WhatsAppAppearance } from './standaloneWidgetEmbeds';
+import { whatsappChatEmbed, whatsappChatUrl, whatsAppMessageLimit, whatsAppShortcutLabelLimit } from './standaloneWidgetEmbeds';
+import type { WhatsAppAppearance, WhatsAppShortcut } from './standaloneWidgetEmbeds';
+
+const defaultShortcuts = [
+  { id: 1, label: 'Get a quote', message: "Hi! I'd like to get a quote." },
+  { id: 2, label: 'Check my order', message: "Hi! I'd like to check my order. My order number is " },
+];
 
 export default function WhatsAppChatPage() {
   const [phone, setPhone] = useState('');
   const [message, setMessage] = useState('Hi! I have a question.');
+  const [shortcuts, setShortcuts] = useState(defaultShortcuts);
+  const nextShortcutId = useRef(defaultShortcuts.length + 1);
   const [appearance, setAppearance] = useState<WhatsAppAppearance>({
     label: 'Chat on WhatsApp', welcome: 'Hi! How can we help?', position: 'bottom-right', background: '#166534', foreground: '#ffffff',
   });
   const url = whatsappChatUrl(phone, message);
   const invalidPhone = Boolean(phone.trim()) && !url;
-  const panel = whatsappChatEmbed(appearance, phone, message);
+  const panel = whatsappChatEmbed(appearance, phone, message, shortcuts);
   const embed = url ? panel : '';
   const preview = `<main style="padding:24px;color:#0f172a;font:1rem/1.5 system-ui">
     <h1 style="margin:0;font-size:1.25rem">Contact us</h1>
@@ -21,6 +28,10 @@ export default function WhatsAppChatPage() {
 
   function update<Key extends keyof WhatsAppAppearance>(key: Key, value: WhatsAppAppearance[Key]) {
     setAppearance((current) => ({ ...current, [key]: value }));
+  }
+
+  function updateShortcut(id: number, key: keyof WhatsAppShortcut, value: string) {
+    setShortcuts(current => current.map(shortcut => shortcut.id === id ? { ...shortcut, [key]: value } : shortcut));
   }
 
   return (
@@ -42,9 +53,32 @@ export default function WhatsAppChatPage() {
               onChange={(event) => update('welcome', event.target.value)} />
           </label>
           <label className="grid gap-1 font-medium">Prefilled message (optional)
-            <textarea className={widgetField} value={message} rows={3} maxLength={500}
+            <textarea className={widgetField} value={message} rows={3} maxLength={whatsAppMessageLimit}
               onChange={(event) => setMessage(event.target.value)} />
           </label>
+          <fieldset className="space-y-2">
+            <legend className="font-semibold">Shortcuts</legend>
+            <p className="text-slate-600">Add a label and a prefilled message to show a shortcut in the chat panel.</p>
+            {shortcuts.map((shortcut, index) => <fieldset key={shortcut.id} className="space-y-2 rounded-lg border border-slate-200 p-3">
+              <legend className="px-1 font-medium">Shortcut {index + 1}</legend>
+              <label className="grid gap-1 font-medium">Label
+                <input className={widgetField} value={shortcut.label} maxLength={whatsAppShortcutLabelLimit}
+                  onChange={(event) => updateShortcut(shortcut.id, 'label', event.target.value)} />
+              </label>
+              <label className="grid gap-1 font-medium">Prefilled message
+                <textarea className={widgetField} value={shortcut.message} rows={2} maxLength={whatsAppMessageLimit}
+                  onChange={(event) => updateShortcut(shortcut.id, 'message', event.target.value)} />
+              </label>
+              <button type="button" className="rounded-lg px-2 py-1 font-semibold text-slate-700 hover:bg-slate-100"
+                aria-label={`Remove shortcut ${index + 1}`}
+                onClick={() => setShortcuts(current => current.filter(entry => entry.id !== shortcut.id))}>Remove</button>
+            </fieldset>)}
+            <button type="button" className="rounded-lg border border-slate-300 px-3 py-2 font-semibold hover:bg-slate-50"
+              onClick={() => {
+                const id = nextShortcutId.current++;
+                setShortcuts(current => [...current, { id, label: '', message: '' }]);
+              }}>Add shortcut</button>
+          </fieldset>
           <label className="grid gap-1 font-medium">Button label
             <input className={widgetField} value={appearance.label} maxLength={48} onChange={(event) => update('label', event.target.value)} />
           </label>
