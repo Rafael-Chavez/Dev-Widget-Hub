@@ -1,4 +1,4 @@
-import { gangSheetStorefront, validSheet } from './gangSheet';
+import { gangSheetCartEmbed, gangSheetEmbed, gangSheetStorefront, productUrl, validSheet } from './gangSheet';
 import type { SheetSize } from './gangSheet';
 import type { StorefrontFields } from './gangSheetStorefront';
 
@@ -23,6 +23,14 @@ export type SavedGangSheetSetup = GangSheetSetupSnapshot & {
   name: string;
   updatedAt: number;
 };
+
+export function gangSheetSetupEmbed(origin: string, settings: GangSheetSetupSettings) {
+  const { size, product, checkoutEnabled, uploadField, quantityInput } = settings;
+  const checkout = productUrl(product);
+  if (!validSheet(size) || !checkout) return '';
+  return checkoutEnabled ? gangSheetCartEmbed(origin, size, checkout, uploadField.trim(), quantityInput.trim())
+    : gangSheetEmbed(origin, size, checkout);
+}
 
 export function gangSheetSetupContext(settings: GangSheetSetupSettings) {
   const connection = settings.checkoutEnabled && gangSheetStorefront(settings.product, settings.storefrontPage, settings.size);
