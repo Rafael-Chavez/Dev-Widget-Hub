@@ -49,6 +49,8 @@
 .gang-note { color: var(--gang-muted); }
 .gang-warning { color: #982b19; }
 .gang-view-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin-bottom: 10px; }
+.gang-zoom-controls { display: flex; align-items: end; gap: 6px; }
+.gang-zoom-controls button { min-width: 36px; min-height: 38px; }
 .gang-view-controls button[aria-pressed="true"] { background: var(--gang-accent); color: #fff; }
 .gang-stage {
   --gang-stage-max-height: 38rem;
@@ -58,6 +60,7 @@
   background: #e8eef9; border-radius: 10px;
 }
 .gang-stage:focus-visible { outline: 2px solid var(--gang-accent); outline-offset: 2px; }
+.gang-fit-limit { max-height: var(--gang-stage-fit-inner-height); }
 .gang-stage[data-pan="true"] { cursor: grab; touch-action: none; user-select: none; }
 .gang-stage[data-panning="true"] { cursor: grabbing; }
 .gang-stage[data-pan="true"] :is(.gang-art, .gang-resize) { opacity: 1; pointer-events: none; }
