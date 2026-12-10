@@ -42,6 +42,11 @@
 .gang-builder :is(button, a, input, select, textarea):focus-visible { outline: 2px solid var(--gang-accent); outline-offset: 2px; }
 .gang-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .gang-selection { display: grid; gap: 8px; }
+.gang-dpi { display: grid; gap: 4px; }
+.gang-dpi-label { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; font-size: .85rem; font-variant-numeric: tabular-nums; }
+.gang-dpi-label span { color: var(--gang-muted); }
+.gang-dpi-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--gang-line); }
+.gang-dpi-track span { display: block; min-width: 4px; height: 100%; border-radius: inherit; }
 .gang-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .gang-history { margin-bottom: 10px; }
 .gang-note, .gang-warning { margin-block: 8px 0; font-size: .85rem; }

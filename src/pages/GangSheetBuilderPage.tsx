@@ -59,6 +59,28 @@ function ArtworkNumber({ label, value, min = 0, onChange, onCommit }: {
     onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></label>;
 }
 
+function ArtworkResolution({ dpi }: { dpi: number }) {
+  const roundedDpi = Math.floor(dpi + 1e-7);
+  const displayedDpi = roundedDpi || '<1';
+  const belowTarget = roundedDpi < sheetDpi;
+  const meterValue = Math.min(dpi, sheetDpi);
+  const fillPercent = meterValue / sheetDpi * 100;
+  const redDpi = 75;
+  const hue = 130 * Math.max(0, (meterValue - redDpi) / (sheetDpi - redDpi));
+
+  return <div className="gang-dpi">
+    <div className="gang-dpi-label">
+      <strong>{displayedDpi} DPI</strong>
+      <span>{belowTarget ? `Below the ${sheetDpi} DPI target` : 'Effective resolution'}</span>
+    </div>
+    <div className="gang-dpi-track" role="meter" aria-label="Effective artwork resolution"
+      aria-valuemin={0} aria-valuemax={sheetDpi} aria-valuenow={meterValue}
+      aria-valuetext={`${displayedDpi} DPI, ${belowTarget ? 'below' : 'meets or exceeds'} the ${sheetDpi} DPI target`}>
+      <span style={{ width: fillPercent + '%', backgroundColor: `hsl(${hue} 75% 32%)` }} />
+    </div>
+  </div>;
+}
+
 export default function GangSheetBuilderPage() {
   const [params] = useSearchParams();
   const { hash } = useLocation();
@@ -588,8 +610,7 @@ export default function GangSheetBuilderPage() {
                 <ArtworkNumber label="Top position (in)" value={selected.y} onChange={(y) => moveItem(selected.id, { y }, 'top')}
                   onCommit={() => dispatch({ type: 'finish', group: 'top' })} />
               </div>
-              <p className="gang-note">{Math.round(selectedDpi)} effective DPI
-                {selectedDpi < sheetDpi - 1e-7 ? ' · Below the 300 DPI output resolution' : ''}</p>
+              <ArtworkResolution dpi={selectedDpi} />
               <div className="gang-actions">
                 <button type="button" onClick={() => {
                   moveItem(selected.id, fitArtworkToSheet(selected, size));
