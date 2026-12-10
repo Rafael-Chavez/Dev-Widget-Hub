@@ -110,6 +110,7 @@ export default function GangSheetBuilderPage() {
   const { items } = history;
   const [selectedId, setSelectedId] = useState('');
   const [message, setMessage] = useState('');
+  const [dpiResetStatus, setDpiResetStatus] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
   const [uploading, setUploading] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -144,6 +145,7 @@ export default function GangSheetBuilderPage() {
   const embedCode = useRef<HTMLTextAreaElement>(null);
   const dpiWarning = useRef<HTMLDialogElement>(null);
   const dpiGoBack = useRef<HTMLButtonElement>(null);
+  const dpiContinue = useRef<HTMLButtonElement>(null);
   const artworkPicker = useRef<HTMLSelectElement>(null);
   const artworkWidthInput = useRef<HTMLInputElement>(null);
   const selectedArtwork = useRef<HTMLButtonElement>(null);
@@ -430,6 +432,13 @@ export default function GangSheetBuilderPage() {
       previous.map((item) => item.id === id ? { ...item, ...change } : item) });
   }
 
+  function resetArtworkDpi(item: SheetItem) {
+    const reset = resetArtworkToPrintSize(item, size);
+    if (!reset) return false;
+    moveItem(item.id, reset);
+    return true;
+  }
+
   function navigateHistory(type: 'undo' | 'redo') {
     if (drag.current || resizeDrag.current) return;
     dispatch({ type });
@@ -571,9 +580,23 @@ export default function GangSheetBuilderPage() {
 
   function requestAddToCart() {
     if (lowResolutionItems.length) {
+      setDpiResetStatus('');
       dpiWarning.current?.showModal();
       dpiGoBack.current?.focus();
     } else submitSheetToCart();
+  }
+
+  function resetLowResolutionArtwork(item: SheetItem) {
+    let didReset = false;
+    // The corrected row disappears, so move focus after the list has updated.
+    flushSync(() => {
+      didReset = resetArtworkDpi(item);
+      setDpiResetStatus(didReset ? `${item.name} was resized to ${sheetDpi} DPI.`
+        : `${item.name} is too large for this sheet at ${sheetDpi} DPI.`);
+    });
+    if (!didReset) return;
+    const nextReset = dpiWarning.current?.querySelector<HTMLButtonElement>('.gang-dpi-reset');
+    (nextReset ?? dpiContinue.current)?.focus();
   }
 
   function editLowResolutionArtwork(id: string) {
@@ -660,9 +683,7 @@ export default function GangSheetBuilderPage() {
                   setMessage('');
                 }}>Fit to sheet</button>
                 <button type="button" onClick={() => {
-                  const reset = resetArtworkToPrintSize(selected, size);
-                  if (reset) moveItem(selected.id, reset);
-                  setMessage(reset ? '' : 'This artwork is too large for the sheet at 300 DPI. Use Fit to sheet to resize it.');
+                  setMessage(resetArtworkDpi(selected) ? '' : 'This artwork is too large for the sheet at 300 DPI. Use Fit to sheet to resize it.');
                 }}>Reset to 300 DPI size</button>
               </div>
               <div className="gang-actions">
@@ -948,24 +969,32 @@ export default function GangSheetBuilderPage() {
       )}
       <dialog ref={dpiWarning} className="gang-panel gang-dpi-dialog" aria-labelledby="gang-dpi-warning-title"
         aria-describedby="gang-dpi-warning-description">
-        <h2 id="gang-dpi-warning-title">Some artwork is below {sheetDpi} DPI</h2>
-        <p id="gang-dpi-warning-description">These placements may print blurry or pixelated. Edit an image to make it smaller, or go back to use a higher-resolution file.</p>
-        <ul>
+        <h2 id="gang-dpi-warning-title">{lowResolutionItems.length
+          ? `Some artwork is below ${sheetDpi} DPI` : `All artwork meets the ${sheetDpi} DPI target`}</h2>
+        <p id="gang-dpi-warning-description">{lowResolutionItems.length
+          ? 'These placements may print blurry or pixelated. Reset an image to its 300 DPI print size or edit it to choose a different size.'
+          : 'You can continue to the cart with the updated sheet.'}</p>
+        {lowResolutionItems.length > 0 && <ul>
           {lowResolutionItems.map(({ item, index, displayedDpi }) => <li key={item.id}>
             <span>{index + 1}. {item.name}</span>
             <strong>{displayedDpi} DPI</strong>
-            <button type="button" aria-label={`Edit ${item.name}, placement ${index + 1}`}
-              onClick={() => editLowResolutionArtwork(item.id)}>Edit</button>
+            <div className="gang-actions">
+              <button type="button" aria-label={`Edit ${item.name}, placement ${index + 1}`}
+                onClick={() => editLowResolutionArtwork(item.id)}>Edit</button>
+              <button className="gang-dpi-reset" type="button" aria-label={`Reset to ${sheetDpi} DPI for ${item.name}, placement ${index + 1}`}
+                onClick={() => resetLowResolutionArtwork(item)}>Reset to {sheetDpi} DPI</button>
+            </div>
           </li>)}
-        </ul>
+        </ul>}
+        <p className="gang-dpi-reset-status" role="status">{dpiResetStatus}</p>
         <div className="gang-actions">
           <button ref={dpiGoBack} type="button" onClick={() => {
             dpiWarning.current?.close();
             const firstLowResolution = lowResolutionItems[0];
             if (firstLowResolution) setSelectedId(firstLowResolution.item.id);
             artworkPicker.current?.focus();
-          }}>Go back to fix artwork</button>
-          <button className="gang-primary" type="button" onClick={() => {
+          }}>{lowResolutionItems.length ? 'Go back to fix artwork' : 'Go back to artwork'}</button>
+          <button ref={dpiContinue} className="gang-primary" type="button" onClick={() => {
             dpiWarning.current?.close();
             submitSheetToCart();
           }}>Continue to cart</button>
