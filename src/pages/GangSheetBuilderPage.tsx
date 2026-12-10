@@ -91,11 +91,19 @@ export default function GangSheetBuilderPage() {
   const storefrontRequest = useRef<AbortController | undefined>(undefined);
   const [manualZoom, setManualZoom] = useState<CanvasZoom>();
   const [defaultZoom, setDefaultZoom] = useState<CanvasZoom>(100);
+  const [fitPercent, setFitPercent] = useState(100);
   const zoom = manualZoom ?? defaultZoom;
+  const currentZoomPercent = zoom === 'fit' ? fitPercent : zoom;
+  const zoomSteps: { value: CanvasZoom; percent: number }[] = zoomOptions.map(percent => ({ value: percent, percent }));
+  zoomSteps.push({ value: 'fit', percent: fitPercent });
+  zoomSteps.sort((a, b) => a.percent - b.percent);
+  const nextZoomIn = zoomSteps.find(step => step.percent > currentZoomPercent + 0.1);
+  const nextZoomOut = [...zoomSteps].reverse().find(step => step.percent < currentZoomPercent - 0.1);
   const [panMode, setPanMode] = useState(false);
   const [panning, setPanning] = useState(false);
   const [snapGuides, setSnapGuides] = useState<SnapGuides>();
   const stage = useRef<HTMLDivElement>(null);
+  const fitLimit = useRef<HTMLSpanElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
   const zoomAnchor = useRef<{ x: number; y: number } | undefined>(undefined);
   const panDrag = useRef<{ pointerId: number; x: number; y: number; scrollLeft: number; scrollTop: number } | undefined>(undefined);
@@ -209,27 +217,35 @@ export default function GangSheetBuilderPage() {
 
   useLayoutEffect(() => {
     const viewport = stage.current;
-    if (!viewport || !sizeOk || manualZoom !== undefined) return;
+    const limit = fitLimit.current;
+    if (!viewport || !limit || !sizeOk) return;
 
-    const updateDefaultZoom = () => {
+    const updateZoomLimits = () => {
       const style = getComputedStyle(viewport);
       const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
       // Measure the space at 100% even while a fitted sheet has no scrollbar.
       const innerWidth = viewport.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       const innerHeight = parseFloat(style.maxHeight) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
       const sheetWidth = Math.min(innerWidth, maxSheetViewWidthRem * rootFontSize);
-      setDefaultZoom(sheetWidth * size.length / size.width > innerHeight ? 'fit' : 100);
+      if (!Number.isFinite(sheetWidth) || sheetWidth <= 0) return;
+      const fullHeight = sheetWidth * size.length / size.width;
+      setDefaultZoom(fullHeight > innerHeight ? 'fit' : 100);
+      // Use the same viewport height limit as the fitted sheet to order the zoom steps.
+      const fittedHeightLimit = parseFloat(getComputedStyle(limit).maxHeight);
+      if (Number.isFinite(fittedHeightLimit)) {
+        setFitPercent(Math.min(100, fittedHeightLimit / fullHeight * 100));
+      }
     };
 
-    updateDefaultZoom();
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateDefaultZoom) : undefined;
+    updateZoomLimits();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateZoomLimits) : undefined;
     observer?.observe(viewport);
-    window.addEventListener('resize', updateDefaultZoom);
+    window.addEventListener('resize', updateZoomLimits);
     return () => {
       observer?.disconnect();
-      window.removeEventListener('resize', updateDefaultZoom);
+      window.removeEventListener('resize', updateZoomLimits);
     };
-  }, [manualZoom, sizeOk, size.width, size.length]);
+  }, [sizeOk, size.width, size.length]);
 
   useLayoutEffect(() => {
     const anchor = zoomAnchor.current;
@@ -588,15 +604,21 @@ export default function GangSheetBuilderPage() {
           </div>
           {sizeOk && (
             <div className="gang-view-controls" role="group" aria-label="Canvas controls">
-              <label>Zoom
-                <select value={zoom} onChange={(event) => {
-                  const value = event.target.value;
-                  changeZoom(value === 'fit' ? value : Number(value));
-                }}>
-                  <option value="fit">Fit to view</option>
-                  {zoomOptions.map((level) => <option key={level} value={level}>{level}%</option>)}
-                </select>
-              </label>
+              <div className="gang-zoom-controls">
+                <button type="button" aria-label="Zoom out" disabled={!nextZoomOut}
+                  onClick={() => nextZoomOut && changeZoom(nextZoomOut.value)}>−</button>
+                <label>Zoom
+                  <select value={zoom} onChange={(event) => {
+                    const value = event.target.value;
+                    changeZoom(value === 'fit' ? value : Number(value));
+                  }}>
+                    <option value="fit">Fit to view</option>
+                    {zoomOptions.map((level) => <option key={level} value={level}>{level}%</option>)}
+                  </select>
+                </label>
+                <button type="button" aria-label="Zoom in" disabled={!nextZoomIn}
+                  onClick={() => nextZoomIn && changeZoom(nextZoomIn.value)}>+</button>
+              </div>
               <button type="button" aria-pressed={panMode} onClick={() => setPanMode((active) => !active)}>Pan</button>
               <button type="button" onClick={() => {
                 zoomAnchor.current = undefined;
@@ -617,6 +639,7 @@ export default function GangSheetBuilderPage() {
               panDrag.current = undefined;
               setPanning(false);
             }}>
+            <span hidden className="gang-fit-limit" ref={fitLimit} />
             {sizeOk && <div className="gang-sheet" ref={sheet}
               style={{
                 width: zoom === 'fit'
