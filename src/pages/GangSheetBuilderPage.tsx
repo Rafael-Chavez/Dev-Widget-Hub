@@ -26,6 +26,7 @@ const cartStores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.se
 const maxFileSize = 20 * 1024 * 1024;
 const snapDistancePx = 8;
 const zoomOptions = [50, 75, 100, 125, 150, 200, 250, 300];
+type CanvasZoom = number | 'fit';
 const roundPosition = (value: number) => Math.round(value * 1000) / 1000;
 const resizeCorners: ResizeCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
 const arrowMoves = new Map([
@@ -87,7 +88,7 @@ export default function GangSheetBuilderPage() {
   const [cartComplete, setCartComplete] = useState(false);
   const pendingCart = useRef<{ id: string; origin: string; timeout: number } | undefined>(undefined);
   const storefrontRequest = useRef<AbortController | undefined>(undefined);
-  const [zoom, setZoom] = useState(100);
+  const [zoom, setZoom] = useState<CanvasZoom>(100);
   const [panMode, setPanMode] = useState(false);
   const [panning, setPanning] = useState(false);
   const [snapGuides, setSnapGuides] = useState<SnapGuides>();
@@ -214,8 +215,15 @@ export default function GangSheetBuilderPage() {
     viewport.scrollTop += bounds.top + bounds.height * anchor.y - frame.top - viewport.clientHeight / 2;
   }, [zoom]);
 
-  function changeZoom(next: number) {
+  function changeZoom(next: CanvasZoom) {
     const viewport = stage.current;
+    if (next === 'fit') {
+      zoomAnchor.current = undefined;
+      setPanMode(false);
+      viewport?.scrollTo(0, 0);
+      setZoom(next);
+      return;
+    }
     const bounds = sheet.current?.getBoundingClientRect();
     if (viewport && bounds?.width && bounds.height) {
       const frame = viewport.getBoundingClientRect();
@@ -554,7 +562,11 @@ export default function GangSheetBuilderPage() {
           {sizeOk && (
             <div className="gang-view-controls" role="group" aria-label="Canvas controls">
               <label>Zoom
-                <select value={zoom} onChange={(event) => changeZoom(Number(event.target.value))}>
+                <select value={zoom} onChange={(event) => {
+                  const value = event.target.value;
+                  changeZoom(value === 'fit' ? value : Number(value));
+                }}>
+                  <option value="fit">Fit to view</option>
                   {zoomOptions.map((level) => <option key={level} value={level}>{level}%</option>)}
                 </select>
               </label>
@@ -579,7 +591,12 @@ export default function GangSheetBuilderPage() {
               setPanning(false);
             }}>
             {sizeOk && <div className="gang-sheet" ref={sheet}
-              style={{ width: `min(${zoom}%, ${36 * zoom / 100}rem)`, aspectRatio: size.width + ' / ' + size.length }}>
+              style={{
+                width: zoom === 'fit'
+                  ? `min(100%, 36rem, calc(var(--gang-stage-fit-inner-height) * ${size.width / size.length}))`
+                  : `min(${zoom}%, ${36 * zoom / 100}rem)`,
+                aspectRatio: size.width + ' / ' + size.length,
+              }}>
               {!items.length && <p>Add artwork to start your sheet.</p>}
               {items.map((item) => {
                 const { width, height } = footprint(item);
@@ -633,7 +650,7 @@ export default function GangSheetBuilderPage() {
           <ol>
             <li>Choose <strong>Add artwork</strong> to upload your PNG, JPEG, or WebP files.</li>
             <li>Drag artwork to position it. Use the corner handles to resize it or <strong>Auto-arrange</strong> to place the pieces for you.</li>
-            <li>Check the print sizes and make sure every piece fits inside the sheet without overlapping.</li>
+            <li>Choose <strong>Fit to view</strong> in the Zoom menu to see the whole sheet. Check the print sizes and make sure the pieces fit without overlapping.</li>
             <li>Choose <strong>Add to Cart</strong> if available, or <strong>Download print PNG</strong> to save the finished sheet.</li>
           </ol>
           {!embedded && params.get('cart') !== 'direct' && <>
