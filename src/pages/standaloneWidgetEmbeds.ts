@@ -134,9 +134,21 @@ export interface WhatsAppAppearance {
   foreground: string;
 }
 
-export function whatsappChatEmbed(settings: WhatsAppAppearance, phone: string, message: string) {
+export interface WhatsAppShortcut {
+  label: string;
+  message: string;
+}
+
+export const whatsAppMessageLimit = 500;
+export const whatsAppShortcutLabelLimit = 48;
+
+export function whatsappChatEmbed(settings: WhatsAppAppearance, phone: string, message: string, shortcuts: WhatsAppShortcut[]) {
   const label = escapeHtml(settings.label.trim() || 'Chat on WhatsApp');
   const welcome = escapeHtml(settings.welcome.trim());
+  const shortcutButtons = shortcuts
+    .filter(shortcut => shortcut.label.trim() && shortcut.message.trim())
+    .map(shortcut => `<button type="button" data-message="${escapeHtml(shortcut.message.slice(0, whatsAppMessageLimit))}">${escapeHtml(shortcut.label.trim().slice(0, whatsAppShortcutLabelLimit))}</button>`)
+    .join('\n');
   const url = whatsappChatUrl(phone, message);
   const floating = settings.position !== 'inline';
   const left = settings.position === 'bottom-left';
@@ -163,6 +175,7 @@ export function whatsappChatEmbed(settings: WhatsAppAppearance, phone: string, m
 .dwh-whatsapp-header h2 { margin:0; color:inherit; font:700 1rem/1.25 system-ui,sans-serif; }
 .dwh-whatsapp-panel p { margin:8px 0 12px; font-size:.9rem; white-space:pre-wrap; overflow-wrap:anywhere; }
 .dwh-whatsapp-shortcuts { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px; }
+.dwh-whatsapp-shortcuts button { max-width:100%; overflow-wrap:anywhere; }
 .dwh-whatsapp-panel button:not(.dwh-whatsapp-continue) { border:1px solid #d8e1d9; border-radius:8px; background:#fff; color:inherit; font:600 .83rem/1.2 system-ui,sans-serif; padding:7px 9px; cursor:pointer; }
 .dwh-whatsapp-panel label { display:grid; gap:4px; color:inherit; font-size:.86rem; font-weight:650; }
 .dwh-whatsapp-panel textarea { width:100%; min-height:4rem; resize:vertical; border:1px solid #a9b9ae; border-radius:8px; padding:8px; background:#fff; color:inherit; font:400 .9rem/1.4 system-ui,sans-serif; }
@@ -174,11 +187,8 @@ export function whatsappChatEmbed(settings: WhatsAppAppearance, phone: string, m
   <section class="dwh-whatsapp-panel" aria-label="WhatsApp chat">
     <header class="dwh-whatsapp-header"><h2>WhatsApp chat</h2><button type="button" data-close-chat aria-label="Close WhatsApp chat">×</button></header>
     ${welcome ? `<p>${welcome}</p>` : ''}
-    <div class="dwh-whatsapp-shortcuts">
-      <button type="button" data-message="Hi! I'd like to get a quote.">Get a quote</button>
-      <button type="button" data-message="Hi! I'd like to check my order. My order number is ">Check my order</button>
-    </div>
-    <label>Your message<textarea rows="3" maxlength="500">${escapeHtml(message.slice(0, 500))}</textarea></label>
+    ${shortcutButtons ? `<div class="dwh-whatsapp-shortcuts">${shortcutButtons}</div>` : ''}
+    <label>Your message<textarea rows="3" maxlength="${whatsAppMessageLimit}">${escapeHtml(message.slice(0, whatsAppMessageLimit))}</textarea></label>
     ${url ? `<a class="dwh-whatsapp-continue" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Continue in WhatsApp</a>`
       : '<button class="dwh-whatsapp-continue" type="button" disabled>Continue in WhatsApp</button>'}
   </section>
