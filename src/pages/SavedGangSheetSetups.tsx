@@ -22,8 +22,8 @@ type CheckoutFilter = typeof checkoutFilters[number];
 
 function verifiedCustomerLink(setup?: SavedGangSheetSetup) {
   if (!setup?.verifiedKey) return '';
-  const { size, product, storefrontPage } = setup.settings;
-  return gangSheetCustomerLink(window.location.origin, size, product, storefrontPage);
+  const { size, product, storefrontPage, branding } = setup.settings;
+  return gangSheetCustomerLink(window.location.origin, size, product, storefrontPage, branding);
 }
 
 function checkoutStatus(setup: SavedGangSheetSetup): Exclude<CheckoutFilter, 'All'> {

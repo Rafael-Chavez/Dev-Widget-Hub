@@ -1,12 +1,16 @@
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
   arrangeItems, decoCartProduct, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint,
   gangSheetCustomerLink, gangSheetStorefront, overlaps, productUrl,
   renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, snapArtwork, validSheet,
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
+import {
+  defaultGangSheetBranding, gangSheetHeadingColor, gangSheetTitleLimit, maxGangSheetEmbedHeight, minGangSheetEmbedHeight,
+  normalizeGangSheetBranding, prepareGangSheetLogo, readGangSheetBrandingFragment,
+} from './gangSheetBranding';
 import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gangSheetHistory';
 import { sendSheetToStorefront } from './gangSheetStorefront';
 import type { StorefrontFields } from './gangSheetStorefront';
@@ -53,7 +57,12 @@ function ArtworkNumber({ label, value, min = 0, onChange, onCommit }: {
 
 export default function GangSheetBuilderPage() {
   const [params] = useSearchParams();
+  const { hash } = useLocation();
   const embedded = params.get('embed') === '1';
+  const [branding, setBranding] = useState(() => embedded || params.get('cart') === 'direct'
+    ? readGangSheetBrandingFragment(hash) : defaultGangSheetBranding);
+  const [preparingLogo, setPreparingLogo] = useState(false);
+  const [logoError, setLogoError] = useState('');
   const requested = { width: Number(params.get('width')), length: Number(params.get('length')) };
   const [size, setSize] = useState<SheetSize>(embedded || validSheet(requested) ? requested : defaultSheet);
   const [product, setProduct] = useState(params.get('product') ?? '');
@@ -113,10 +122,13 @@ export default function GangSheetBuilderPage() {
   const useCart = embedded && !!cartHost && (merchantCart
     ? !!merchant && sizeOk : (isCartTest || isStoreCart) && size.width === 22 && size.length === 24);
   const showInstructions = !embedded || params.get('instructions') !== '0';
-  const setupSettings = { size, product, storefrontPage, checkoutEnabled, showInstructions: showEmbedInstructions, uploadField, quantityInput };
+  const appearance = normalizeGangSheetBranding(branding);
+  const customBackground = appearance.background !== defaultGangSheetBranding.background;
+  const setupSettings = { size, product, storefrontPage, checkoutEnabled, showInstructions: showEmbedInstructions, branding: appearance,
+    uploadField, quantityInput };
   const suggestedEmbed = gangSheetSetupEmbed(window.location.origin, setupSettings);
   const storefront = !embedded && checkoutEnabled ? gangSheetStorefront(product, storefrontPage, size) : null;
-  const customerLink = storefront ? gangSheetCustomerLink(window.location.origin, size, product, storefrontPage) : '';
+  const customerLink = storefront ? gangSheetCustomerLink(window.location.origin, size, product, storefrontPage, appearance) : '';
   const setupContext = storefront ? gangSheetSetupContext(setupSettings) : '';
   const checkoutKey = setupContext ? gangSheetVerificationKey(setupSettings) : '';
   const fields = setupContext && discovery?.context === setupContext ? discovery.fields : undefined;
@@ -129,6 +141,8 @@ export default function GangSheetBuilderPage() {
     setStorefrontPage(settings?.storefrontPage ?? '');
     setCheckoutEnabled(settings?.checkoutEnabled ?? false);
     setShowEmbedInstructions(settings?.showInstructions ?? true);
+    setBranding(settings?.branding ?? defaultGangSheetBranding);
+    setLogoError('');
     setUploadField(settings?.uploadField ?? '');
     setQuantityInput(settings?.quantityInput ?? '');
     setDiscovery(settings && snapshot?.fields ? { context: gangSheetSetupContext(settings), fields: snapshot.fields } : undefined);
@@ -210,6 +224,22 @@ export default function GangSheetBuilderPage() {
       };
     }
     setZoom(next);
+  }
+
+  async function uploadLogo(file: File) {
+    setPreparingLogo(true);
+    setLogoError('');
+    try {
+      const logo = await prepareGangSheetLogo(file);
+      if (mounted.current) {
+        setBranding(current => ({ ...current, logo }));
+        setCopyMessage('');
+      }
+    } catch (error) {
+      if (mounted.current) setLogoError(error instanceof Error ? error.message : 'Could not open this logo.');
+    } finally {
+      if (mounted.current) setPreparingLogo(false);
+    }
   }
 
   function startPan(event: PointerEvent<HTMLDivElement>) {
@@ -413,7 +443,7 @@ export default function GangSheetBuilderPage() {
   }
 
   return (
-    <main className="gang-builder" onKeyDown={(event) => {
+    <main className="gang-builder" style={customBackground ? { background: appearance.background } : undefined} onKeyDown={(event) => {
       if (busy || event.altKey || !(event.ctrlKey || event.metaKey) ||
           (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
       const key = event.key.toLowerCase();
@@ -427,9 +457,11 @@ export default function GangSheetBuilderPage() {
         navigateHistory('redo');
       }
     }}>
-      <header className="gang-heading">
+      <header className={customBackground ? 'gang-heading gang-heading-custom' : 'gang-heading'}
+        style={customBackground ? { color: gangSheetHeadingColor(appearance.background) } : undefined}>
         {!embedded && <Link to="/">← Widget library</Link>}
-        <h1>Gang Sheet Builder</h1>
+        {appearance.logo && <img className="gang-brand-logo" src={appearance.logo} alt="" />}
+        <h1>{appearance.title}</h1>
         <p>{sizeOk ? size.width + ' × ' + size.length + ' in' : 'Set a valid sheet size'} · 300 DPI · Transparent PNG</p>
         {!embedded && !storefront && <a href="#deconetwork-setup">Set up DecoNetwork checkout</a>}
       </header>
@@ -620,7 +652,31 @@ export default function GangSheetBuilderPage() {
           <p>Use one custom product for the sheet size below. Add a required File Upload field that accepts PNG, then paste the product’s storefront link here.</p>
           <SavedGangSheetSetups
             snapshot={{ settings: setupSettings, fields, verifiedKey: verified ? verifiedKey : undefined }}
-            disabled={busy} canSave={sizeOk} restore={restoreSetup} />
+            disabled={busy || preparingLogo} canSave={sizeOk} restore={restoreSetup} />
+          <fieldset disabled={busy || preparingLogo}>
+            <legend>Builder appearance</legend>
+            <div className="gang-fields">
+              <label>Builder name<input value={branding.title} maxLength={gangSheetTitleLimit}
+                onChange={(event) => { setBranding({ ...branding, title: event.target.value }); setCopyMessage(''); }} /></label>
+              <label>Builder background color<input type="color" value={branding.background}
+                onChange={(event) => { setBranding({ ...branding, background: event.target.value }); setCopyMessage(''); }} /></label>
+            </div>
+            <label>Upload logo<input type="file" accept="image/png,image/jpeg,image/webp"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                if (file) void uploadLogo(file);
+                event.target.value = '';
+              }} /></label>
+            <p className="gang-note">PNG, JPEG, or WebP up to 5 MB. The logo appears above the sheet preview.</p>
+            {branding.logo && <button type="button" onClick={() => {
+              setBranding({ ...branding, logo: '' }); setLogoError(''); setCopyMessage('');
+            }}>Remove logo</button>}
+            <label>Embed height ({branding.embedHeight} px)<input type="range" min={minGangSheetEmbedHeight} max={maxGangSheetEmbedHeight}
+              step={10} value={branding.embedHeight}
+              onChange={(event) => { setBranding({ ...branding, embedHeight: event.target.valueAsNumber }); setCopyMessage(''); }} /></label>
+            {preparingLogo && <p className="gang-note" role="status">Preparing logo…</p>}
+            {logoError && <p className="gang-warning" role="alert">{logoError}</p>}
+          </fieldset>
           <fieldset disabled={busy}>
             <div className="gang-fields">
               <label>Sheet width (in)<input type="number" min="4" max="24" step="any" value={Number.isNaN(size.width) ? '' : size.width}
@@ -669,7 +725,7 @@ export default function GangSheetBuilderPage() {
           {suggestedEmbed && <>
             <p>Paste this code into a DecoNetwork HTML Widget on a storefront page. After changing embed settings, copy the updated code and publish it again.</p>
             <label>Embed code<textarea ref={embedCode} readOnly rows={checkoutEnabled ? 6 : 3} value={suggestedEmbed} /></label>
-            <button type="button" onClick={async () => {
+            <button type="button" disabled={preparingLogo} onClick={async () => {
               if (!embedCode.current) return;
               try {
                 await navigator.clipboard.writeText(embedCode.current.value);

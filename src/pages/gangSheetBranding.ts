@@ -1,0 +1,82 @@
+export const gangSheetTitleLimit = 80;
+export const minGangSheetEmbedHeight = 600;
+export const maxGangSheetEmbedHeight = 1800;
+const logoLengthLimit = 12_000;
+
+export const defaultGangSheetBranding = {
+  title: 'Gang Sheet Builder',
+  background: '#f0f4fb',
+  logo: '',
+  embedHeight: 1000,
+};
+
+export type GangSheetBranding = typeof defaultGangSheetBranding;
+
+function isLogo(source: unknown): source is string {
+  return typeof source === 'string' && source.length <= logoLengthLimit &&
+    /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(source);
+}
+
+export function normalizeGangSheetBranding(input: unknown): GangSheetBranding {
+  if (!input || typeof input !== 'object') return defaultGangSheetBranding;
+  const { title, background, logo, embedHeight } = input as Partial<GangSheetBranding>;
+  return {
+    title: (typeof title === 'string' && title.trim().slice(0, gangSheetTitleLimit)) || defaultGangSheetBranding.title,
+    background: typeof background === 'string' && /^#[\da-f]{6}$/i.test(background) ? background : defaultGangSheetBranding.background,
+    logo: isLogo(logo) ? logo : '',
+    embedHeight: typeof embedHeight === 'number' && Number.isInteger(embedHeight) &&
+      embedHeight >= minGangSheetEmbedHeight && embedHeight <= maxGangSheetEmbedHeight ? embedHeight : defaultGangSheetBranding.embedHeight,
+  };
+}
+
+export function gangSheetBrandingFragment(branding: GangSheetBranding) {
+  const { title, background, logo } = normalizeGangSheetBranding(branding);
+  const params = new URLSearchParams();
+  if (title !== defaultGangSheetBranding.title) params.set('name', title);
+  if (background !== defaultGangSheetBranding.background) params.set('background', background);
+  if (logo) params.set('logo', logo);
+  return params.toString();
+}
+
+export function readGangSheetBrandingFragment(hash: string): GangSheetBranding {
+  const params = new URLSearchParams(hash.slice(1));
+  return normalizeGangSheetBranding({
+    title: params.get('name'), background: params.get('background'), logo: params.get('logo'),
+  });
+}
+
+export function gangSheetHeadingColor(background: string) {
+  const channels = [1, 3, 5].map(offset => {
+    const channel = parseInt(background.slice(offset, offset + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  return luminance > 0.179 ? '#000' : '#fff';
+}
+
+export async function prepareGangSheetLogo(file: File) {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+    throw new Error('Choose a PNG, JPEG, or WebP up to 5 MB.');
+  }
+  const source = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    image.src = source;
+    await image.decode().catch(() => { throw new Error('Could not open this logo. Choose a readable PNG, JPEG, or WebP.'); });
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    if (context) {
+      for (const maxEdge of [256, 192, 144, 96, 64]) {
+        const scale = Math.min(1, maxEdge / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        context.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const logo = canvas.toDataURL('image/webp', 0.8);
+        if (isLogo(logo)) return logo;
+      }
+    }
+    throw new Error('Could not prepare this logo for the embed. Try a smaller image.');
+  } finally {
+    URL.revokeObjectURL(source);
+  }
+}

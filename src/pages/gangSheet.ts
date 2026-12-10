@@ -1,3 +1,6 @@
+import { defaultGangSheetBranding, gangSheetBrandingFragment, normalizeGangSheetBranding } from './gangSheetBranding';
+import type { GangSheetBranding } from './gangSheetBranding';
+
 export const sheetDpi = 300;
 export const defaultSheet = { width: 22, length: 24 };
 export const maxSheetPixels = 130_000_000;
@@ -23,14 +26,18 @@ export function productUrl(value: string) {
   return '';
 }
 
-export function gangSheetEmbed(origin: string, size: SheetSize, product: string, showInstructions = true) {
+const escapeAttribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+export function gangSheetEmbed(origin: string, size: SheetSize, product: string, showInstructions = true, branding = defaultGangSheetBranding) {
   const url = new URL('/gang-sheet-builder', origin);
   url.search = new URLSearchParams({
     embed: '1', width: String(size.width), length: String(size.length), product,
   }).toString();
   if (!showInstructions) url.searchParams.set('instructions', '0');
-  return '<iframe title="Gang Sheet Builder" src="' + url.href.replace(/&/g, '&amp;') +
-    '" width="100%" height="1000" style="border:0" loading="lazy"></iframe>';
+  const appearance = normalizeGangSheetBranding(branding);
+  url.hash = gangSheetBrandingFragment(appearance);
+  return '<iframe title="' + escapeAttribute(appearance.title) + '" src="' + escapeAttribute(url.href) +
+    '" width="100%" height="' + appearance.embedHeight + '" style="border:0" loading="lazy"></iframe>';
 }
 
 export function decoCartProduct(value: string) {
@@ -56,7 +63,7 @@ export function gangSheetStorefront(product: string, page: string, size: SheetSi
   return { product: target, url };
 }
 
-export function gangSheetCustomerLink(origin: string, size: SheetSize, product: string, page: string) {
+export function gangSheetCustomerLink(origin: string, size: SheetSize, product: string, page: string, branding = defaultGangSheetBranding) {
   const connection = gangSheetStorefront(product, page, size);
   if (!connection) return '';
   const url = new URL('/gang-sheet-builder', origin);
@@ -64,14 +71,15 @@ export function gangSheetCustomerLink(origin: string, size: SheetSize, product: 
     cart: 'direct', width: String(size.width), length: String(size.length),
     product: connection.product.url, storefront: connection.url.href,
   }).toString();
+  url.hash = gangSheetBrandingFragment(branding);
   return url.href;
 }
 
-export function gangSheetCartEmbed(origin: string, size: SheetSize, product: string, field: string, quantity: string, showInstructions = true) {
+export function gangSheetCartEmbed(origin: string, size: SheetSize, product: string, field: string, quantity: string,
+  showInstructions = true, branding: GangSheetBranding = defaultGangSheetBranding) {
   const target = decoCartProduct(product);
   if (!target || !validSheet(size) || (field && !/^[1-9][0-9]*$/.test(field)) ||
       (quantity && !/^mq_[0-9]+$/.test(quantity))) return '';
-  const escapeAttribute = (value: string) => value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
   const attributes = [
     'data-gang-sheet-checkout',
     'data-product="' + escapeAttribute(target.url) + '"',
@@ -83,7 +91,7 @@ export function gangSheetCartEmbed(origin: string, size: SheetSize, product: str
   if (!showInstructions) attributes.push('data-instructions="0"');
 
   const script = escapeAttribute(new URL('/gang-sheet-deco-cart-test.js', origin).href);
-  return '<div ' + attributes.join(' ') + '>\n  ' + gangSheetEmbed(origin, size, target.url, showInstructions) +
+  return '<div ' + attributes.join(' ') + '>\n  ' + gangSheetEmbed(origin, size, target.url, showInstructions, branding) +
     '\n</div>\n<script src="' + script + '"></script>';
 }
 
