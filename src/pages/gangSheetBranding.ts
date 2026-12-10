@@ -14,6 +14,8 @@ export const defaultGangSheetBranding = {
   titleFontSize: null as number | null,
   titleAlignment: 'Left' as GangSheetAlignment,
   background: '#f0f4fb',
+  cartButtonBackground: '#166534',
+  cartButtonText: null as string | null,
   logo: '',
   logoSize: 64,
   logoAlignment: 'Left' as GangSheetAlignment,
@@ -27,15 +29,22 @@ function isLogo(source: unknown): source is string {
     /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(source);
 }
 
+function isHexColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[\da-f]{6}$/i.test(value);
+}
+
 export function normalizeGangSheetBranding(input: unknown): GangSheetBranding {
   if (!input || typeof input !== 'object') return defaultGangSheetBranding;
-  const { title, titleFontSize, titleAlignment, background, logo, logoSize, logoAlignment, embedHeight } = input as Partial<GangSheetBranding>;
+  const { title, titleFontSize, titleAlignment, background, cartButtonBackground, cartButtonText,
+    logo, logoSize, logoAlignment, embedHeight } = input as Partial<GangSheetBranding>;
   return {
     title: (typeof title === 'string' && title.trim().slice(0, gangSheetTitleLimit)) || defaultGangSheetBranding.title,
     titleFontSize: typeof titleFontSize === 'number' && Number.isInteger(titleFontSize) &&
       titleFontSize >= minGangSheetTitleFontSize && titleFontSize <= maxGangSheetTitleFontSize ? titleFontSize : defaultGangSheetBranding.titleFontSize,
     titleAlignment: titleAlignment && gangSheetAlignments.includes(titleAlignment) ? titleAlignment : defaultGangSheetBranding.titleAlignment,
-    background: typeof background === 'string' && /^#[\da-f]{6}$/i.test(background) ? background : defaultGangSheetBranding.background,
+    background: isHexColor(background) ? background : defaultGangSheetBranding.background,
+    cartButtonBackground: isHexColor(cartButtonBackground) ? cartButtonBackground : defaultGangSheetBranding.cartButtonBackground,
+    cartButtonText: isHexColor(cartButtonText) ? cartButtonText : defaultGangSheetBranding.cartButtonText,
     logo: isLogo(logo) ? logo : '',
     logoSize: typeof logoSize === 'number' && Number.isInteger(logoSize) &&
       logoSize >= minGangSheetLogoSize && logoSize <= maxGangSheetLogoSize ? logoSize : defaultGangSheetBranding.logoSize,
@@ -46,12 +55,15 @@ export function normalizeGangSheetBranding(input: unknown): GangSheetBranding {
 }
 
 export function gangSheetBrandingFragment(branding: GangSheetBranding) {
-  const { title, titleFontSize, titleAlignment, background, logo, logoSize, logoAlignment } = normalizeGangSheetBranding(branding);
+  const { title, titleFontSize, titleAlignment, background, cartButtonBackground, cartButtonText,
+    logo, logoSize, logoAlignment } = normalizeGangSheetBranding(branding);
   const params = new URLSearchParams();
   if (title !== defaultGangSheetBranding.title) params.set('name', title);
   if (titleFontSize !== null) params.set('titleFontSize', String(titleFontSize));
   if (titleAlignment !== defaultGangSheetBranding.titleAlignment) params.set('titleAlignment', titleAlignment);
   if (background !== defaultGangSheetBranding.background) params.set('background', background);
+  if (cartButtonBackground !== defaultGangSheetBranding.cartButtonBackground) params.set('cartBg', cartButtonBackground);
+  if (cartButtonText) params.set('cartText', cartButtonText);
   if (logo) params.set('logo', logo);
   if (logoSize !== defaultGangSheetBranding.logoSize) params.set('logoSize', String(logoSize));
   if (logoAlignment !== defaultGangSheetBranding.logoAlignment) params.set('logoAlignment', logoAlignment);
@@ -62,18 +74,19 @@ export function readGangSheetBrandingFragment(hash: string): GangSheetBranding {
   const params = new URLSearchParams(hash.slice(1));
   return normalizeGangSheetBranding({
     title: params.get('name'), background: params.get('background'), logo: params.get('logo'),
+    cartButtonBackground: params.get('cartBg'), cartButtonText: params.get('cartText'),
     titleFontSize: Number(params.get('titleFontSize')), titleAlignment: params.get('titleAlignment'),
     logoSize: Number(params.get('logoSize')), logoAlignment: params.get('logoAlignment'),
   });
 }
 
-export function gangSheetHeadingColor(background: string) {
+export function gangSheetContrastColor(background: string) {
   const channels = [1, 3, 5].map(offset => {
     const channel = parseInt(background.slice(offset, offset + 2), 16) / 255;
     return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
   });
   const luminance = 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
-  return luminance > 0.179 ? '#000' : '#fff';
+  return luminance > 0.179 ? '#000000' : '#ffffff';
 }
 
 export async function prepareGangSheetLogo(file: File) {
