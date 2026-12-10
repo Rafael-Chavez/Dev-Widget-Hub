@@ -1,5 +1,7 @@
 import { gangSheetCartEmbed, gangSheetEmbed, gangSheetStorefront, productUrl, validSheet } from './gangSheet';
 import type { SheetSize } from './gangSheet';
+import { normalizeGangSheetBranding } from './gangSheetBranding';
+import type { GangSheetBranding } from './gangSheetBranding';
 import type { StorefrontFields } from './gangSheetStorefront';
 
 export const gangSheetSetupPrefix = 'decostudio.gangSheetSetup.v1.';
@@ -11,6 +13,7 @@ export type GangSheetSetupSettings = {
   storefrontPage: string;
   checkoutEnabled: boolean;
   showInstructions: boolean;
+  branding: GangSheetBranding;
   uploadField: string;
   quantityInput: string;
 };
@@ -26,11 +29,11 @@ export type SavedGangSheetSetup = GangSheetSetupSnapshot & {
 };
 
 export function gangSheetSetupEmbed(origin: string, settings: GangSheetSetupSettings) {
-  const { size, product, checkoutEnabled, showInstructions, uploadField, quantityInput } = settings;
+  const { size, product, checkoutEnabled, showInstructions, branding, uploadField, quantityInput } = settings;
   const checkout = productUrl(product);
   if (!validSheet(size) || !checkout) return '';
-  return checkoutEnabled ? gangSheetCartEmbed(origin, size, checkout, uploadField.trim(), quantityInput.trim(), showInstructions)
-    : gangSheetEmbed(origin, size, checkout, showInstructions);
+  return checkoutEnabled ? gangSheetCartEmbed(origin, size, checkout, uploadField.trim(), quantityInput.trim(), showInstructions, branding)
+    : gangSheetEmbed(origin, size, checkout, showInstructions, branding);
 }
 
 export function gangSheetSetupContext(settings: GangSheetSetupSettings) {
@@ -50,7 +53,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function isSettings(value: unknown): value is Omit<GangSheetSetupSettings, 'showInstructions'> & { showInstructions?: boolean } {
+function isSettings(value: unknown): value is Omit<GangSheetSetupSettings, 'showInstructions' | 'branding'> & {
+  showInstructions?: boolean;
+  branding?: unknown;
+} {
   return isRecord(value) && isRecord(value.size)
     && typeof value.size.width === 'number' && typeof value.size.length === 'number'
     && validSheet({ width: value.size.width, length: value.size.length })
@@ -75,8 +81,11 @@ export function normalizeGangSheetSetup(value: unknown): SavedGangSheetSetup | u
   if (!isRecord(value) || typeof value.id !== 'string' || !/^[a-zA-Z0-9-]+$/.test(value.id)
       || typeof value.name !== 'string' || !value.name.trim() || value.name.length > gangSheetSetupNameLimit
       || typeof value.updatedAt !== 'number' || !Number.isFinite(value.updatedAt) || !isSettings(value.settings)) return;
-  const { size, product, storefrontPage, checkoutEnabled, showInstructions = true, uploadField, quantityInput } = value.settings;
-  const settings = { size: { width: size.width, length: size.length }, product, storefrontPage, checkoutEnabled, showInstructions, uploadField, quantityInput };
+  const { size, product, storefrontPage, checkoutEnabled, showInstructions = true, branding, uploadField, quantityInput } = value.settings;
+  const settings = {
+    size: { width: size.width, length: size.length }, product, storefrontPage, checkoutEnabled, showInstructions, uploadField, quantityInput,
+    branding: normalizeGangSheetBranding(branding),
+  };
   const verifiedKey = gangSheetVerificationKey(settings);
   const fields = gangSheetSetupContext(settings) && isFields(value.fields) ? value.fields : undefined;
   return {

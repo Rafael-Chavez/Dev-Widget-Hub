@@ -63,3 +63,5 @@ Select a saved setup and click **Test Add to Cart** to test its published embed 
 The saved setup picker shows **Verified** or **Needs testing** for each setup. Filter the picker with **All**, **Verified**, or **Needs testing**. A successful cart test updates the setup’s status and filter membership.
 
 Use **Show instructions in the embed** to control whether the storefront builder displays the artwork steps. Save the setup to keep the setting in this browser and in JSON backups. Copy the new embed code and republish the HTML Widget to apply the change to an existing page.
+
+Use **Builder appearance** to set the customer-facing title, background color, logo, and embed height. The sheet width and length below control the print dimensions. Save the setup, then copy the updated embed or customer link to share the branded builder.

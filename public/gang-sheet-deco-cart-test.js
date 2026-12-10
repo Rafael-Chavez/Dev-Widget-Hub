@@ -298,8 +298,15 @@
   } else {
     const frame = (merchant ? mount.querySelector('iframe') : isCafeBlue && mount.querySelector('#cafe-blue-gang-sheet-builder')) ||
       document.createElement('iframe');
-    frame.title = useNativeCart ? 'Gang Sheet Builder' : 'Gang Sheet Builder cart test';
-    frame.style = useNativeCart ? 'width:100%;height:1000px;border:0' : 'width:100%;height:1100px;border:0';
+    if (merchant) {
+      const branding = frame.getAttribute('src')?.split('#', 2)[1];
+      if (branding) builder.hash = branding;
+    }
+    const embedHeight = merchant ? Number(frame.getAttribute('height')) : 0;
+    const height = Number.isInteger(embedHeight) && embedHeight >= 600 && embedHeight <= 1800
+      ? embedHeight : useNativeCart ? 1000 : 1100;
+    frame.title = merchant && frame.title ? frame.title : useNativeCart ? 'Gang Sheet Builder' : 'Gang Sheet Builder cart test';
+    frame.style = 'width:100%;height:' + height + 'px;border:0';
     frame.src = builder.href;
     if (!frame.isConnected) mount.append(frame);
     builderWindow = frame.contentWindow;

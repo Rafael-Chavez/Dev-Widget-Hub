@@ -1,4 +1,5 @@
 import { gangSheetCustomerLink } from './gangSheet';
+import { defaultGangSheetBranding, readGangSheetBrandingFragment } from './gangSheetBranding';
 import { createGangSheetSetupBackup, parseGangSheetSetupBackup } from './gangSheetSetupBackup';
 import { gangSheetSetupEmbed, gangSheetSetupPrefix, gangSheetVerificationKey, listGangSheetSetups, readGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup } from './gangSheetSetups';
 import type { GangSheetSetupSettings, SavedGangSheetSetup } from './gangSheetSetups';
@@ -9,6 +10,7 @@ const settings: GangSheetSetupSettings = {
   storefrontPage: 'https://shop.example/page/gang-sheets',
   checkoutEnabled: true,
   showInstructions: false,
+  branding: { title: 'Studio & Co. "Custom"', background: '#273c54', logo: 'data:image/webp;base64,TG9nbw==', embedHeight: 1200 },
   uploadField: '123',
   quantityInput: 'mq_8',
 };
@@ -37,24 +39,34 @@ test('restores the same settings, verified link, and unfinished setup in an empt
   const imported = readGangSheetSetup('standard');
   expect(imported).toEqual(setup);
   if (!imported) throw new Error('Expected a restored setup');
-  const link = ({ size, product, storefrontPage }: GangSheetSetupSettings) =>
-    gangSheetCustomerLink('https://widgets.example', size, product, storefrontPage);
+  const link = ({ size, product, storefrontPage, branding }: GangSheetSetupSettings) =>
+    gangSheetCustomerLink('https://widgets.example', size, product, storefrontPage, branding);
   expect(link(imported.settings)).toBe(link(settings));
+  expect(readGangSheetBrandingFragment(new URL(link(imported.settings)).hash)).toEqual({
+    ...settings.branding, embedHeight: defaultGangSheetBranding.embedHeight,
+  });
 });
 
-test('defaults old backups to visible instructions and keeps checkout verification', () => {
-  const legacy = createGangSheetSetupBackup([setup]).replace(/^.*"showInstructions": false,\r?\n/m, '');
-  const [parsed] = parseGangSheetSetupBackup(legacy);
+test('defaults old backups to the standard appearance and keeps checkout verification', () => {
+  const legacy = JSON.parse(createGangSheetSetupBackup([setup]));
+  delete legacy.setups[0].settings.branding;
+  delete legacy.setups[0].settings.showInstructions;
+  const [parsed] = parseGangSheetSetupBackup(JSON.stringify(legacy));
   expect(parsed.settings.showInstructions).toBe(true);
+  expect(parsed.settings.branding).toEqual(defaultGangSheetBranding);
   expect(parsed.verifiedKey).toBe(setup.verifiedKey);
 });
 
-test('copies the saved instruction visibility into both types of embeds', () => {
+test('copies the saved appearance and instruction visibility into both types of embeds', () => {
   for (const checkoutEnabled of [true, false]) {
     const host = document.createElement('div');
     host.innerHTML = gangSheetSetupEmbed('https://widgets.example', { ...settings, checkoutEnabled });
-    const frame = host.querySelector('iframe');
-    expect(frame && new URL(frame.src).searchParams.get('instructions')).toBe('0');
+    const frame = host.querySelector('iframe')!;
+    const url = new URL(frame.src);
+    expect(url.searchParams.get('instructions')).toBe('0');
+    expect(frame.title).toBe(settings.branding.title);
+    expect(frame.height).toBe(String(settings.branding.embedHeight));
+    expect(readGangSheetBrandingFragment(url.hash)).toEqual({ ...settings.branding, embedHeight: defaultGangSheetBranding.embedHeight });
     expect(host.querySelector('[data-gang-sheet-checkout]')?.getAttribute('data-instructions'))
       .toBe(checkoutEnabled ? '0' : undefined);
   }

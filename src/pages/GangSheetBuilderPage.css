@@ -11,10 +11,13 @@
 }
 .gang-heading, .gang-workspace, .gang-setup { max-width: 78rem; margin-inline: auto; }
 .gang-heading { margin-bottom: 20px; }
-.gang-heading h1 { font-size: clamp(1.9rem, 5vw, 3.25rem); line-height: 1.1; letter-spacing: -.04em; }
+.gang-heading h1 { font-size: clamp(1.9rem, 5vw, 3.25rem); line-height: 1.1; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.gang-brand-logo { display: block; max-width: min(100%, 12rem); max-height: 4rem; margin-block: 8px; object-fit: contain; }
 .gang-builder h1, .gang-builder h2, .gang-builder p { margin-top: 0; }
 .gang-builder h2 { margin-bottom: 8px; font-size: 1.05rem; font-weight: 700; }
 .gang-heading a, .gang-note a { color: var(--gang-accent); text-decoration: underline; }
+.gang-heading.gang-heading-custom a { color: inherit; }
+.gang-heading.gang-heading-custom a:focus-visible { outline-color: currentColor; }
 .gang-workspace { display: grid; grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr); gap: 16px; align-items: start; }
 .gang-panel { min-width: 0; padding: 16px; border: 1px solid var(--gang-line); border-radius: 16px; background: #fff; }
 .gang-panel > :last-child { margin-bottom: 0; }
@@ -85,6 +88,7 @@
 .gang-checkout-status[data-verified="true"] { background: #daf2e4; color: #155334; }
 .gang-panel label.gang-check { display: flex; align-items: center; gap: 8px; }
 .gang-check input { width: auto; }
+.gang-setup input[type="color"] { min-height: 2.5rem; padding: 3px; }
 .gang-setup textarea { margin-bottom: 8px; }
 @media (min-width: 1080px) {
   .gang-workspace-with-instructions { grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr) minmax(15rem, 18rem); }

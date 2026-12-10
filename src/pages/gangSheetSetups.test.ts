@@ -3,6 +3,7 @@ import {
   listGangSheetSetups, readGangSheetSetup, renameGangSheetSetup, saveGangSheetSetup, verifySavedGangSheetSetup,
 } from './gangSheetSetups';
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
+import { defaultGangSheetBranding } from './gangSheetBranding';
 
 const snapshot: GangSheetSetupSnapshot = {
   settings: {
@@ -11,6 +12,7 @@ const snapshot: GangSheetSetupSnapshot = {
     storefrontPage: 'https://print.example/page/gang-sheets',
     checkoutEnabled: true,
     showInstructions: true,
+    branding: defaultGangSheetBranding,
     uploadField: '123',
     quantityInput: 'mq_8',
   },
