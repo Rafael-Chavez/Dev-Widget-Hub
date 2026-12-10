@@ -56,4 +56,4 @@ To remove a saved setup from this browser, select it under **Saved setups**, cho
 
 Use **Rename setup** to update the selected setup’s name. To reuse its settings for a different size, choose **Duplicate setup**, then **Open setup** to edit the new copy. Give the copy a product and sheet size that match, publish its embed, and test its checkout before sharing the updated customer link.
 
-To copy a verified link directly from the picker, select a saved setup and click **Copy customer link**.
+Select a saved setup and click **Copy embed code** to copy its embed directly from the picker. **Copy customer link** is available for verified setups.
