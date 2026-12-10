@@ -71,6 +71,12 @@
   transform: translate(-50%, -50%); pointer-events: none; user-select: none;
 }
 .gang-setup { margin-top: 16px; }
+.gang-saved-picker-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.gang-checkout-status {
+  border-radius: 999px; padding: 2px 8px; font-size: .75rem; font-weight: 650;
+  background: #fff0cc; color: #623b08;
+}
+.gang-checkout-status[data-verified="true"] { background: #daf2e4; color: #155334; }
 .gang-panel label.gang-check { display: flex; align-items: center; gap: 8px; }
 .gang-check input { width: auto; }
 .gang-setup textarea { margin-bottom: 8px; }

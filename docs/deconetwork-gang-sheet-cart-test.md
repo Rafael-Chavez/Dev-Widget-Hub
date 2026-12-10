@@ -59,3 +59,5 @@ Use **Rename setup** to update the selected setup’s name. To reuse its setting
 Select a saved setup and click **Copy embed code** to copy its embed directly from the picker. **Copy customer link** is available for verified setups.
 
 Select a saved setup and click **Test Add to Cart** to test its published embed directly from the picker. The test adds one labeled sample sheet and stops at the cart. Review the item and remove it after testing. A successful test saves verification for the same checkout settings and enables **Copy customer link**.
+
+The saved setup picker shows **Verified** or **Needs testing** for each setup. A successful cart test updates its status.
