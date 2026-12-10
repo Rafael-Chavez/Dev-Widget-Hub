@@ -281,6 +281,7 @@
     [useNativeCart ? 'cart' : 'cartTest']: merchant ? 'merchant' : '1',
   });
   if (useNativeCart) builder.searchParams.set('product', new URL(productPath, location.origin).href);
+  if (merchant?.instructions === '0') builder.searchParams.set('instructions', '0');
   if (popupOrigin) {
     const open = document.createElement('button');
     open.type = 'button';

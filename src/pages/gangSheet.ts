@@ -23,11 +23,12 @@ export function productUrl(value: string) {
   return '';
 }
 
-export function gangSheetEmbed(origin: string, size: SheetSize, product: string) {
+export function gangSheetEmbed(origin: string, size: SheetSize, product: string, showInstructions = true) {
   const url = new URL('/gang-sheet-builder', origin);
   url.search = new URLSearchParams({
     embed: '1', width: String(size.width), length: String(size.length), product,
   }).toString();
+  if (!showInstructions) url.searchParams.set('instructions', '0');
   return '<iframe title="Gang Sheet Builder" src="' + url.href.replace(/&/g, '&amp;') +
     '" width="100%" height="1000" style="border:0" loading="lazy"></iframe>';
 }
@@ -66,7 +67,7 @@ export function gangSheetCustomerLink(origin: string, size: SheetSize, product: 
   return url.href;
 }
 
-export function gangSheetCartEmbed(origin: string, size: SheetSize, product: string, field: string, quantity: string) {
+export function gangSheetCartEmbed(origin: string, size: SheetSize, product: string, field: string, quantity: string, showInstructions = true) {
   const target = decoCartProduct(product);
   if (!target || !validSheet(size) || (field && !/^[1-9][0-9]*$/.test(field)) ||
       (quantity && !/^mq_[0-9]+$/.test(quantity))) return '';
@@ -79,9 +80,10 @@ export function gangSheetCartEmbed(origin: string, size: SheetSize, product: str
   ];
   if (field) attributes.push('data-upload-field="' + field + '"');
   if (quantity) attributes.push('data-quantity-input="' + quantity + '"');
+  if (!showInstructions) attributes.push('data-instructions="0"');
 
   const script = escapeAttribute(new URL('/gang-sheet-deco-cart-test.js', origin).href);
-  return '<div ' + attributes.join(' ') + '>\n  ' + gangSheetEmbed(origin, size, target.url) +
+  return '<div ' + attributes.join(' ') + '>\n  ' + gangSheetEmbed(origin, size, target.url, showInstructions) +
     '\n</div>\n<script src="' + script + '"></script>';
 }
 

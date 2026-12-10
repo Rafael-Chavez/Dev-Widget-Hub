@@ -61,3 +61,5 @@ Select a saved setup and click **Copy embed code** to copy its embed directly fr
 Select a saved setup and click **Test Add to Cart** to test its published embed directly from the picker. The test adds one labeled sample sheet and stops at the cart. Review the item and remove it after testing. A successful test saves verification for the same checkout settings and enables **Copy customer link**.
 
 The saved setup picker shows **Verified** or **Needs testing** for each setup. Filter the picker with **All**, **Verified**, or **Needs testing**. A successful cart test updates the setup’s status and filter membership.
+
+Use **Show instructions in the embed** to control whether the storefront builder displays the artwork steps. Save the setup to keep the setting in this browser and in JSON backups. Copy the new embed code and republish the HTML Widget to apply the change to an existing page.

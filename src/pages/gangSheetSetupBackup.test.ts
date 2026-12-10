@@ -1,6 +1,6 @@
 import { gangSheetCustomerLink } from './gangSheet';
 import { createGangSheetSetupBackup, parseGangSheetSetupBackup } from './gangSheetSetupBackup';
-import { gangSheetSetupPrefix, gangSheetVerificationKey, listGangSheetSetups, readGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup } from './gangSheetSetups';
+import { gangSheetSetupEmbed, gangSheetSetupPrefix, gangSheetVerificationKey, listGangSheetSetups, readGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup } from './gangSheetSetups';
 import type { GangSheetSetupSettings, SavedGangSheetSetup } from './gangSheetSetups';
 
 const settings: GangSheetSetupSettings = {
@@ -8,6 +8,7 @@ const settings: GangSheetSetupSettings = {
   product: 'https://shop.example/blank_product/42/Gang-Sheet',
   storefrontPage: 'https://shop.example/page/gang-sheets',
   checkoutEnabled: true,
+  showInstructions: false,
   uploadField: '123',
   quantityInput: 'mq_8',
 };
@@ -39,6 +40,24 @@ test('restores the same settings, verified link, and unfinished setup in an empt
   const link = ({ size, product, storefrontPage }: GangSheetSetupSettings) =>
     gangSheetCustomerLink('https://widgets.example', size, product, storefrontPage);
   expect(link(imported.settings)).toBe(link(settings));
+});
+
+test('defaults old backups to visible instructions and keeps checkout verification', () => {
+  const legacy = createGangSheetSetupBackup([setup]).replace(/^.*"showInstructions": false,\r?\n/m, '');
+  const [parsed] = parseGangSheetSetupBackup(legacy);
+  expect(parsed.settings.showInstructions).toBe(true);
+  expect(parsed.verifiedKey).toBe(setup.verifiedKey);
+});
+
+test('copies the saved instruction visibility into both types of embeds', () => {
+  for (const checkoutEnabled of [true, false]) {
+    const host = document.createElement('div');
+    host.innerHTML = gangSheetSetupEmbed('https://widgets.example', { ...settings, checkoutEnabled });
+    const frame = host.querySelector('iframe');
+    expect(frame && new URL(frame.src).searchParams.get('instructions')).toBe('0');
+    expect(host.querySelector('[data-gang-sheet-checkout]')?.getAttribute('data-instructions'))
+      .toBe(checkoutEnabled ? '0' : undefined);
+  }
 });
 
 test('keeps a changed local setup and only imports the differing backup once', () => {

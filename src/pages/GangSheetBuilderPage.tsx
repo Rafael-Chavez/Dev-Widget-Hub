@@ -58,6 +58,7 @@ export default function GangSheetBuilderPage() {
   const [size, setSize] = useState<SheetSize>(embedded || validSheet(requested) ? requested : defaultSheet);
   const [product, setProduct] = useState(params.get('product') ?? '');
   const [checkoutEnabled, setCheckoutEnabled] = useState(params.get('cart') === 'direct');
+  const [showEmbedInstructions, setShowEmbedInstructions] = useState(true);
   const [storefrontPage, setStorefrontPage] = useState(params.get('storefront') ?? '');
   const [uploadField, setUploadField] = useState('');
   const [quantityInput, setQuantityInput] = useState('');
@@ -111,7 +112,8 @@ export default function GangSheetBuilderPage() {
   const cartProductId = merchantCart ? merchant?.id : '346243446';
   const useCart = embedded && !!cartHost && (merchantCart
     ? !!merchant && sizeOk : (isCartTest || isStoreCart) && size.width === 22 && size.length === 24);
-  const setupSettings = { size, product, storefrontPage, checkoutEnabled, uploadField, quantityInput };
+  const showInstructions = !embedded || params.get('instructions') !== '0';
+  const setupSettings = { size, product, storefrontPage, checkoutEnabled, showInstructions: showEmbedInstructions, uploadField, quantityInput };
   const suggestedEmbed = gangSheetSetupEmbed(window.location.origin, setupSettings);
   const storefront = !embedded && checkoutEnabled ? gangSheetStorefront(product, storefrontPage, size) : null;
   const customerLink = storefront ? gangSheetCustomerLink(window.location.origin, size, product, storefrontPage) : '';
@@ -126,6 +128,7 @@ export default function GangSheetBuilderPage() {
     setProduct(settings?.product ?? '');
     setStorefrontPage(settings?.storefrontPage ?? '');
     setCheckoutEnabled(settings?.checkoutEnabled ?? false);
+    setShowEmbedInstructions(settings?.showInstructions ?? true);
     setUploadField(settings?.uploadField ?? '');
     setQuantityInput(settings?.quantityInput ?? '');
     setDiscovery(settings && snapshot?.fields ? { context: gangSheetSetupContext(settings), fields: snapshot.fields } : undefined);
@@ -430,7 +433,7 @@ export default function GangSheetBuilderPage() {
         <p>{sizeOk ? size.width + ' × ' + size.length + ' in' : 'Set a valid sheet size'} · 300 DPI · Transparent PNG</p>
         {!embedded && !storefront && <a href="#deconetwork-setup">Set up DecoNetwork checkout</a>}
       </header>
-      <div className="gang-workspace">
+      <div className={showInstructions ? 'gang-workspace gang-workspace-with-instructions' : 'gang-workspace'}>
         <section className="gang-panel" aria-label="Artwork controls">
           <h2>Artwork</h2>
           <fieldset disabled={busy || !sizeOk}>
@@ -590,7 +593,7 @@ export default function GangSheetBuilderPage() {
           {selected && sizeOk && !panMode && <p className="gang-note">Hold Alt while dragging to skip snapping.</p>}
         </section>
 
-        <aside className="gang-panel gang-instructions" aria-labelledby="gang-instructions-heading">
+        {showInstructions && <aside className="gang-panel gang-instructions" aria-labelledby="gang-instructions-heading">
           <h2 id="gang-instructions-heading">How to build your sheet</h2>
           <ol>
             <li>Choose <strong>Add artwork</strong> to upload your PNG, JPEG, or WebP files.</li>
@@ -608,7 +611,7 @@ export default function GangSheetBuilderPage() {
               <li>Click <strong>Save setup</strong> and share the verified <strong>customer link</strong>.</li>
             </ol>
           </>}
-        </aside>
+        </aside>}
       </div>
 
       {!embedded && (
@@ -634,6 +637,9 @@ export default function GangSheetBuilderPage() {
                 setCopyMessage('');
               }} /></label>
             {product.trim() && !checkout && <p className="gang-warning">Enter the product’s full HTTPS URL.</p>}
+            <label className="gang-check"><input type="checkbox" checked={showEmbedInstructions}
+              onChange={(event) => { setShowEmbedInstructions(event.target.checked); setCopyMessage(''); }} />
+              Show instructions in the embed</label>
             <label className="gang-check"><input type="checkbox" checked={checkoutEnabled}
               onChange={(event) => { setCheckoutEnabled(event.target.checked); setCopyMessage(''); }} />
               Enable Add to Cart on my storefront</label>
@@ -661,7 +667,7 @@ export default function GangSheetBuilderPage() {
             </>}
           </fieldset>
           {suggestedEmbed && <>
-            <p>Paste this code into a DecoNetwork HTML Widget on a storefront page.</p>
+            <p>Paste this code into a DecoNetwork HTML Widget on a storefront page. After changing embed settings, copy the updated code and publish it again.</p>
             <label>Embed code<textarea ref={embedCode} readOnly rows={checkoutEnabled ? 6 : 3} value={suggestedEmbed} /></label>
             <button type="button" onClick={async () => {
               if (!embedCode.current) return;

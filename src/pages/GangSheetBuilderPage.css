@@ -87,7 +87,7 @@
 .gang-check input { width: auto; }
 .gang-setup textarea { margin-bottom: 8px; }
 @media (min-width: 1080px) {
-  .gang-workspace { grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr) minmax(15rem, 18rem); }
+  .gang-workspace-with-instructions { grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr) minmax(15rem, 18rem); }
   .gang-instructions { grid-column: auto; }
 }
 @media (max-width: 680px) {

@@ -10,6 +10,7 @@ const snapshot: GangSheetSetupSnapshot = {
     product: 'https://print.example/blank_product/42/Gang-Sheet',
     storefrontPage: 'https://print.example/page/gang-sheets',
     checkoutEnabled: true,
+    showInstructions: true,
     uploadField: '123',
     quantityInput: 'mq_8',
   },
