@@ -11,7 +11,8 @@ const settings: GangSheetSetupSettings = {
   checkoutEnabled: true,
   showInstructions: false,
   branding: {
-    title: 'Studio & Co. "Custom"', background: '#273c54', logo: 'data:image/webp;base64,TG9nbw==',
+    title: 'Studio & Co. "Custom"', titleFontSize: 46, titleAlignment: 'Center',
+    background: '#273c54', logo: 'data:image/webp;base64,TG9nbw==',
     logoSize: 100, logoAlignment: 'Right', embedHeight: 1200,
   },
   uploadField: '123',
@@ -81,6 +82,15 @@ test('keeps the logo in older backups and applies the default size and alignment
   delete legacy.setups[0].settings.branding.logoAlignment;
   const [parsed] = parseGangSheetSetupBackup(JSON.stringify(legacy));
   expect(parsed.settings.branding).toEqual({ ...settings.branding, logoSize: 64, logoAlignment: 'Left' });
+  expect(parsed.verifiedKey).toBe(setup.verifiedKey);
+});
+
+test('keeps older title branding with responsive sizing and left alignment', () => {
+  const legacy = JSON.parse(createGangSheetSetupBackup([setup]));
+  delete legacy.setups[0].settings.branding.titleFontSize;
+  delete legacy.setups[0].settings.branding.titleAlignment;
+  const [parsed] = parseGangSheetSetupBackup(JSON.stringify(legacy));
+  expect(parsed.settings.branding).toEqual({ ...settings.branding, titleFontSize: null, titleAlignment: 'Left' });
   expect(parsed.verifiedKey).toBe(setup.verifiedKey);
 });
 

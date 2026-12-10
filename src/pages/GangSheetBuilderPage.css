@@ -12,6 +12,8 @@
 .gang-heading, .gang-workspace, .gang-setup { max-width: 78rem; margin-inline: auto; }
 .gang-heading { margin-bottom: 20px; }
 .gang-heading h1 { font-size: clamp(1.9rem, 5vw, 3.25rem); line-height: 1.1; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.gang-heading h1[data-alignment="Center"] { text-align: center; }
+.gang-heading h1[data-alignment="Right"] { text-align: right; }
 .gang-brand-logo { display: block; width: auto; margin-block: 8px; object-fit: contain; }
 .gang-brand-logo[data-alignment="Center"] { margin-inline: auto; }
 .gang-brand-logo[data-alignment="Right"] { margin-inline-start: auto; }
