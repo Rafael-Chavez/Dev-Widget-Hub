@@ -17,6 +17,8 @@ type Props = {
   restore: (snapshot?: GangSheetSetupSnapshot) => void;
 };
 type CopyKind = 'link' | 'embed';
+const checkoutFilters = ['All', 'Verified', 'Needs testing'] as const;
+type CheckoutFilter = typeof checkoutFilters[number];
 
 function verifiedCustomerLink(setup?: SavedGangSheetSetup) {
   if (!setup?.verifiedKey) return '';
@@ -24,12 +26,13 @@ function verifiedCustomerLink(setup?: SavedGangSheetSetup) {
   return gangSheetCustomerLink(window.location.origin, size, product, storefrontPage);
 }
 
-function checkoutStatus(setup: SavedGangSheetSetup) {
+function checkoutStatus(setup: SavedGangSheetSetup): Exclude<CheckoutFilter, 'All'> {
   return setup.verifiedKey ? 'Verified' : 'Needs testing';
 }
 
 export default function SavedGangSheetSetups({ snapshot, disabled, canSave, restore }: Props) {
   const [setups, setSetups] = useState(listGangSheetSetups);
+  const [filter, setFilter] = useState<CheckoutFilter>('All');
   const [activeId, setActiveId] = useState('');
   const [selectedId, setSelectedId] = useState('');
   const [name, setName] = useState('');
@@ -44,7 +47,8 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
   const linkInput = useRef<HTMLInputElement>(null);
   const embedInput = useRef<HTMLTextAreaElement>(null);
   const dimensions = snapshot.settings.size.width + ' × ' + snapshot.settings.size.length + ' in';
-  const selectedSetup = setups.find(setup => setup.id === selectedId);
+  const visibleSetups = filter === 'All' ? setups : setups.filter(setup => checkoutStatus(setup) === filter);
+  const selectedSetup = visibleSetups.find(setup => setup.id === selectedId);
   const selectedLink = verifiedCustomerLink(selectedSetup);
   const selectedEmbed = selectedSetup ? gangSheetSetupEmbed(window.location.origin, selectedSetup.settings) : '';
   const canTest = !!selectedSetup && !!gangSheetVerificationKey(selectedSetup.settings);
@@ -303,32 +307,37 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
   return <fieldset disabled={disabled || importing || testing}>
     <legend>Saved setups</legend>
     {setups.length > 0 && <>
+      <div className="gang-actions gang-setup-filters" role="group" aria-label="Filter saved setups by checkout status">
+        {checkoutFilters.map(value => <button type="button" key={value} aria-pressed={filter === value}
+          onClick={() => setFilter(value)}>{value}</button>)}
+      </div>
       <div className="gang-saved-picker-heading">
         <label htmlFor="gang-sheet-saved-setup">Saved DecoNetwork setups</label>
         {selectedSetup && <span className="gang-checkout-status" data-verified={!!selectedSetup.verifiedKey}>
           {checkoutStatus(selectedSetup)}
         </span>}
       </div>
-      <select id="gang-sheet-saved-setup" value={selectedId} onChange={event => {
+      <select id="gang-sheet-saved-setup" value={selectedSetup?.id ?? ''} disabled={!visibleSetups.length} onChange={event => {
         setSelectedId(event.target.value);
         setRenameName(null);
         setManualCopy(undefined);
       }}>
         <option value="">Choose a saved setup</option>
-        {setups.map(setup => <option key={setup.id} value={setup.id}>
+        {visibleSetups.map(setup => <option key={setup.id} value={setup.id}>
           {setup.name} ({setup.settings.size.width} × {setup.settings.size.length} in) — {checkoutStatus(setup)}
         </option>)}
       </select>
+      {!visibleSetups.length && <p className="gang-note" role="status">No setups match this checkout status.</p>}
       <div className="gang-actions">
-        <button type="button" onClick={open} disabled={!selectedId}>Open setup</button>
+        <button type="button" onClick={open} disabled={!selectedSetup}>Open setup</button>
         <button type="button" disabled={!selectedLink} onClick={() => void copySavedValue('link')}>Copy customer link</button>
         <button type="button" disabled={!selectedEmbed} onClick={() => void copySavedValue('embed')}>Copy embed code</button>
         <button type="button" disabled={!canTest} onClick={() => void testSavedSetup()}>{testing ? 'Testing Add to Cart…' : 'Test Add to Cart'}</button>
         <button type="button" onClick={startNew}>New setup</button>
         <button type="button" disabled={!selectedSetup}
           onClick={() => { setRenameName(selectedSetup?.name ?? null); setMessage(''); }}>Rename setup</button>
-        <button type="button" onClick={duplicate} disabled={!selectedId}>Duplicate setup</button>
-        <button type="button" onClick={remove} disabled={!selectedId}>Delete setup</button>
+        <button type="button" onClick={duplicate} disabled={!selectedSetup}>Duplicate setup</button>
+        <button type="button" onClick={remove} disabled={!selectedSetup}>Delete setup</button>
       </div>
       {selectedSetup && !selectedLink && <p className="gang-note">{canTest
         ? 'Test Add to Cart for this setup to enable copying its link.'
