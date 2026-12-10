@@ -18,6 +18,11 @@
 .gang-workspace { display: grid; grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr); gap: 16px; align-items: start; }
 .gang-panel { min-width: 0; padding: 16px; border: 1px solid var(--gang-line); border-radius: 16px; background: #fff; }
 .gang-panel > :last-child { margin-bottom: 0; }
+.gang-instructions { grid-column: 1 / -1; }
+.gang-instructions h3 { margin: 16px 0 8px; font-size: .95rem; }
+.gang-instructions ol { margin: 0; padding-inline-start: 1.3rem; color: var(--gang-muted); font-size: .875rem; }
+.gang-instructions li + li { margin-top: 8px; }
+.gang-instructions a { color: var(--gang-accent); text-decoration: underline; }
 .gang-panel fieldset { display: grid; gap: 10px; min-width: 0; margin: 0 0 12px; padding: 0; border: 0; }
 .gang-panel label { display: grid; gap: 4px; min-width: 0; font-size: .86rem; font-weight: 650; }
 .gang-panel :is(input, select, textarea) { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--gang-line); border-radius: 7px; background: #fff; color: inherit; font: inherit; }
@@ -81,6 +86,10 @@
 .gang-panel label.gang-check { display: flex; align-items: center; gap: 8px; }
 .gang-check input { width: auto; }
 .gang-setup textarea { margin-bottom: 8px; }
+@media (min-width: 1080px) {
+  .gang-workspace { grid-template-columns: minmax(16rem, 21rem) minmax(0, 1fr) minmax(15rem, 18rem); }
+  .gang-instructions { grid-column: auto; }
+}
 @media (max-width: 680px) {
   .gang-workspace { grid-template-columns: minmax(0, 1fr); }
   .gang-stage { max-height: 25rem; }
