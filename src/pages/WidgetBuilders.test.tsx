@@ -85,3 +85,43 @@ test('WhatsApp uses edited and added shortcuts in the preview and embed and remo
   expect(readShortcuts()).toEqual([]);
   expect(embedCode()).toContain('Your message');
 });
+
+test('WhatsApp saves, reopens, renames, and duplicates the complete chat draft', () => {
+  localStorage.clear();
+  render(<WhatsAppChatPage />, { wrapper: MemoryRouter });
+  const draftControls = within(screen.getByRole('region', { name: 'Saved drafts' }));
+  fireEvent.change(screen.getByLabelText('WhatsApp phone number'), { target: { value: '+1 (202) 555-0100' } });
+  fireEvent.change(screen.getByLabelText('Welcome message'), { target: { value: 'Welcome to our print shop!' } });
+  fireEvent.change(screen.getByLabelText('Prefilled message (optional)'), { target: { value: 'I have a print question.' } });
+  fireEvent.change(screen.getByLabelText('Button label'), { target: { value: 'Message the print shop' } });
+  fireEvent.change(screen.getByLabelText('Placement'), { target: { value: 'bottom-left' } });
+  fireEvent.change(screen.getByLabelText('Button background'), { target: { value: '#123456' } });
+  fireEvent.change(screen.getByLabelText('Text and icon color'), { target: { value: '#f0e0d0' } });
+  const first = within(screen.getByRole('group', { name: 'Shortcut 1' }));
+  fireEvent.change(first.getByLabelText('Label'), { target: { value: 'Ask about pickup' } });
+  fireEvent.change(first.getByLabelText('Prefilled message'), { target: { value: 'Can I pick this up today?' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Remove shortcut 2' }));
+
+  const original = embedCode();
+  fireEvent.change(draftControls.getByLabelText('Draft name'), { target: { value: 'Print shop' } });
+  fireEvent.click(draftControls.getByRole('button', { name: 'Save draft' }));
+  const drafts = () => within(screen.getByRole('region', { name: 'Saved drafts' }));
+  expect(drafts().getByRole('status')).toHaveTextContent('Draft saved.');
+  fireEvent.change(drafts().getByLabelText('Draft name'), { target: { value: 'Storefront chat' } });
+  fireEvent.click(drafts().getByRole('button', { name: 'Rename' }));
+  expect(drafts().getByRole('status')).toHaveTextContent('Draft renamed.');
+
+  fireEvent.change(screen.getByLabelText('Welcome message'), { target: { value: 'Welcome to the second shop!' } });
+  fireEvent.click(drafts().getByRole('button', { name: 'Duplicate' }));
+  expect(drafts().getByLabelText('Draft name')).toHaveValue('Storefront chat (copy)');
+  expect(embedCode()).toContain('Welcome to the second shop!');
+  const savedPicker = drafts().getByRole('combobox', { name: 'Saved WhatsApp drafts' });
+  const originalId = within(savedPicker).getByRole<HTMLOptionElement>('option', { name: 'Storefront chat' }).value;
+  fireEvent.change(savedPicker, { target: { value: originalId } });
+  fireEvent.click(drafts().getByRole('button', { name: 'Open draft' }));
+  expect(drafts().getByLabelText('Draft name')).toHaveValue('Storefront chat');
+  expect(screen.getByLabelText('WhatsApp phone number')).toHaveValue('+1 (202) 555-0100');
+  expect(embedCode()).toBe(original);
+  expect(screen.getByTitle('WhatsApp Chat preview')).toHaveAttribute('srcdoc', expect.stringContaining(original));
+  localStorage.clear();
+});
