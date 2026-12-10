@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from 'react';
 import type { PointerEvent } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
@@ -27,6 +27,7 @@ const maxFileSize = 20 * 1024 * 1024;
 const snapDistancePx = 8;
 const zoomOptions = [50, 75, 100, 125, 150, 200, 250, 300];
 const maxSheetViewWidthRem = 36;
+const wheelZoomStepPx = 40;
 type CanvasZoom = number | 'fit';
 const roundPosition = (value: number) => Math.round(value * 1000) / 1000;
 const resizeCorners: ResizeCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
@@ -105,7 +106,7 @@ export default function GangSheetBuilderPage() {
   const stage = useRef<HTMLDivElement>(null);
   const fitLimit = useRef<HTMLSpanElement>(null);
   const sheet = useRef<HTMLDivElement>(null);
-  const zoomAnchor = useRef<{ x: number; y: number } | undefined>(undefined);
+  const zoomAnchor = useRef<{ x: number; y: number; clientX: number; clientY: number } | undefined>(undefined);
   const panDrag = useRef<{ pointerId: number; x: number; y: number; scrollLeft: number; scrollTop: number } | undefined>(undefined);
   const nextId = useRef(0);
   const urls = useRef(new Set<string>());
@@ -253,12 +254,11 @@ export default function GangSheetBuilderPage() {
     const viewport = stage.current;
     const bounds = sheet.current?.getBoundingClientRect();
     if (!anchor || !viewport || !bounds) return;
-    const frame = viewport.getBoundingClientRect();
-    viewport.scrollLeft += bounds.left + bounds.width * anchor.x - frame.left - viewport.clientWidth / 2;
-    viewport.scrollTop += bounds.top + bounds.height * anchor.y - frame.top - viewport.clientHeight / 2;
+    viewport.scrollLeft += bounds.left + bounds.width * anchor.x - anchor.clientX;
+    viewport.scrollTop += bounds.top + bounds.height * anchor.y - anchor.clientY;
   }, [zoom]);
 
-  function changeZoom(next: CanvasZoom) {
+  const changeZoom = useCallback((next: CanvasZoom, cursor?: Pick<WheelEvent, 'clientX' | 'clientY'>) => {
     const viewport = stage.current;
     if (next === 'fit') {
       zoomAnchor.current = undefined;
@@ -270,13 +270,49 @@ export default function GangSheetBuilderPage() {
     const bounds = sheet.current?.getBoundingClientRect();
     if (viewport && bounds?.width && bounds.height) {
       const frame = viewport.getBoundingClientRect();
+      const clientX = cursor ? Math.max(bounds.left, Math.min(bounds.right, cursor.clientX))
+        : frame.left + viewport.clientWidth / 2;
+      const clientY = cursor ? Math.max(bounds.top, Math.min(bounds.bottom, cursor.clientY))
+        : frame.top + viewport.clientHeight / 2;
       zoomAnchor.current = {
-        x: Math.max(0, Math.min(1, (frame.left + viewport.clientWidth / 2 - bounds.left) / bounds.width)),
-        y: Math.max(0, Math.min(1, (frame.top + viewport.clientHeight / 2 - bounds.top) / bounds.height)),
+        x: Math.max(0, Math.min(1, (clientX - bounds.left) / bounds.width)),
+        y: Math.max(0, Math.min(1, (clientY - bounds.top) / bounds.height)),
+        clientX,
+        clientY,
       };
     }
     setManualZoom(next);
-  }
+  }, []);
+
+  const wheelZoomIn = nextZoomIn?.value;
+  const wheelZoomOut = nextZoomOut?.value;
+  useLayoutEffect(() => {
+    const viewport = stage.current;
+    if (!viewport || !sizeOk) return;
+    let accumulated = 0;
+    let lastWheel = 0;
+
+    function zoomWithWheel(event: WheelEvent) {
+      const { deltaMode, deltaX, deltaY } = event;
+      if (!event.cancelable || event.ctrlKey || event.metaKey || event.shiftKey || !deltaY || Math.abs(deltaX) > Math.abs(deltaY) ||
+        drag.current || resizeDrag.current || panDrag.current) return;
+
+      const next = deltaY < 0 ? wheelZoomIn : wheelZoomOut;
+      if (next === undefined) return;
+      event.preventDefault();
+
+      if (event.timeStamp - lastWheel > 180 || Math.sign(accumulated) !== Math.sign(deltaY)) accumulated = 0;
+      lastWheel = event.timeStamp;
+      accumulated += deltaY * (deltaMode === WheelEvent.DOM_DELTA_LINE ? 16 : deltaMode === WheelEvent.DOM_DELTA_PAGE ? wheelZoomStepPx : 1);
+      if (Math.abs(accumulated) < wheelZoomStepPx) return;
+      accumulated = 0;
+      changeZoom(next, event);
+    }
+
+    // The wheel must cancel canvas scrolling only while it can change the zoom.
+    viewport.addEventListener('wheel', zoomWithWheel, { passive: false });
+    return () => viewport.removeEventListener('wheel', zoomWithWheel);
+  }, [changeZoom, sizeOk, wheelZoomIn, wheelZoomOut]);
 
   async function uploadLogo(file: File) {
     setPreparingLogo(true);
@@ -700,7 +736,7 @@ export default function GangSheetBuilderPage() {
           <ol>
             <li>Choose <strong>Add artwork</strong> to upload your PNG, JPEG, or WebP files.</li>
             <li>Drag artwork to position it. Use the corner handles to resize it or <strong>Auto-arrange</strong> to place the pieces for you.</li>
-            <li>Choose <strong>Fit to view</strong> in the Zoom menu to see the whole sheet. Check the print sizes and make sure the pieces fit without overlapping.</li>
+            <li>Choose <strong>Fit to view</strong> to see the whole sheet, or scroll over the canvas to zoom around your pointer. Check the print sizes and make sure the pieces fit without overlapping.</li>
             <li>Choose <strong>Add to Cart</strong> if available, or <strong>Download print PNG</strong> to save the finished sheet.</li>
           </ol>
           {!embedded && params.get('cart') !== 'direct' && <>
