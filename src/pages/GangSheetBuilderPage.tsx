@@ -589,6 +589,26 @@ export default function GangSheetBuilderPage() {
           </div>
           {selected && sizeOk && !panMode && <p className="gang-note">Hold Alt while dragging to skip snapping.</p>}
         </section>
+
+        <aside className="gang-panel gang-instructions" aria-labelledby="gang-instructions-heading">
+          <h2 id="gang-instructions-heading">How to build your sheet</h2>
+          <ol>
+            <li>Choose <strong>Add artwork</strong> to upload your PNG, JPEG, or WebP files.</li>
+            <li>Drag artwork to position it. Use the corner handles to resize it or <strong>Auto-arrange</strong> to place the pieces for you.</li>
+            <li>Check the print sizes and make sure every piece fits inside the sheet without overlapping.</li>
+            <li>Choose <strong>Add to Cart</strong> if available, or <strong>Download print PNG</strong> to save the finished sheet.</li>
+          </ol>
+          {!embedded && params.get('cart') !== 'direct' && <>
+            <h3>Connect your DecoNetwork store</h3>
+            <ol>
+              <li>Create a custom product for your sheet size with a price and a required file upload field that accepts PNG.</li>
+              <li>Open <a href="#deconetwork-setup">DecoNetwork setup</a>. Enter the sheet size and product URL, enable <strong>Add to Cart</strong>, and enter a page URL on the same storefront.</li>
+              <li>Publish the embed in an <strong>HTML Widget</strong> on that page. Use <strong>Find product fields</strong> to pick the upload field and quantity option. Republish the embed if the selections change it.</li>
+              <li>Click <strong>Test Add to Cart</strong>. Check the product, price, and sample PNG in the cart, then remove the sample item.</li>
+              <li>Click <strong>Save setup</strong> and share the verified <strong>customer link</strong>.</li>
+            </ol>
+          </>}
+        </aside>
       </div>
 
       {!embedded && (
