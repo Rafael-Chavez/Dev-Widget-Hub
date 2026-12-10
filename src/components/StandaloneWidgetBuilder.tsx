@@ -10,9 +10,13 @@ interface StandaloneWidgetBuilderProps {
   embed: string;
   previewPage?: string;
   previewHint?: string;
+  previewHeight?: number;
+  previewAllowsPopups?: boolean;
 }
 
-export default function StandaloneWidgetBuilder({ title, description, settings, embed, previewPage, previewHint }: StandaloneWidgetBuilderProps) {
+export default function StandaloneWidgetBuilder({
+  title, description, settings, embed, previewPage, previewHint, previewHeight, previewAllowsPopups,
+}: StandaloneWidgetBuilderProps) {
   const [previewVersion, setPreviewVersion] = useState(0);
   const [copyFeedback, setCopyFeedback] = useState<{ embed: string; message: string }>();
   const codeField = useRef<HTMLTextAreaElement>(null);
@@ -52,8 +56,9 @@ export default function StandaloneWidgetBuilder({ title, description, settings, 
                   className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold hover:bg-slate-50">Reset preview</button>
               </div>
               {previewHint && <p className="mb-3 text-sm text-slate-600">{previewHint}</p>}
-              <iframe key={previewVersion} title={title + ' preview'} sandbox="allow-scripts" srcDoc={preview}
-                className="block h-80 w-full rounded-xl border border-slate-200 bg-slate-50" />
+              <iframe key={previewVersion} title={title + ' preview'}
+                sandbox={previewAllowsPopups ? 'allow-scripts allow-popups allow-popups-to-escape-sandbox' : 'allow-scripts'} srcDoc={preview}
+                className="block h-80 w-full rounded-xl border border-slate-200 bg-slate-50" style={{ height: previewHeight }} />
             </section>
             <section aria-labelledby="widget-embed" className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
               <h2 id="widget-embed" className="text-lg font-bold">Embed code</h2>

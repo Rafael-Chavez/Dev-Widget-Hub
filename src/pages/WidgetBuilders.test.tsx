@@ -47,10 +47,16 @@ test('WhatsApp requires an international number and preserves the message and pl
   expect(screen.getByLabelText('WhatsApp phone number')).toHaveAttribute('aria-invalid', 'true');
   fireEvent.change(screen.getByLabelText('WhatsApp phone number'), { target: { value: '+1 (202) 555-0100' } });
   fireEvent.change(screen.getByLabelText('Prefilled message (optional)'), { target: { value: 'Hello & thanks!' } });
+  fireEvent.change(screen.getByLabelText('Welcome message'), { target: { value: 'Welcome <friend>!' } });
   fireEvent.change(screen.getByLabelText('Placement'), { target: { value: 'bottom-left' } });
   const href = screen.getByRole('link', { name: 'Test WhatsApp link' }).getAttribute('href')!;
   expect(new URL(href).pathname).toBe('/12025550100');
   expect(new URL(href).searchParams.get('text')).toBe('Hello & thanks!');
   expect(embedCode()).toContain(href);
   expect(embedCode()).toContain('left:16px');
+  expect(embedCode()).toContain('Welcome &lt;friend&gt;!');
+  expect(embedCode()).toContain('Hello &amp; thanks!');
+  expect(embedCode()).toContain('Get a quote');
+  expect(embedCode()).toContain('Check my order');
+  expect(screen.getByTitle('WhatsApp Chat preview')).toHaveAttribute('srcdoc', expect.stringContaining(embedCode()));
 });
