@@ -24,6 +24,10 @@ function verifiedCustomerLink(setup?: SavedGangSheetSetup) {
   return gangSheetCustomerLink(window.location.origin, size, product, storefrontPage);
 }
 
+function checkoutStatus(setup: SavedGangSheetSetup) {
+  return setup.verifiedKey ? 'Verified' : 'Needs testing';
+}
+
 export default function SavedGangSheetSetups({ snapshot, disabled, canSave, restore }: Props) {
   const [setups, setSetups] = useState(listGangSheetSetups);
   const [activeId, setActiveId] = useState('');
@@ -299,7 +303,12 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
   return <fieldset disabled={disabled || importing || testing}>
     <legend>Saved setups</legend>
     {setups.length > 0 && <>
-      <label htmlFor="gang-sheet-saved-setup">Saved DecoNetwork setups</label>
+      <div className="gang-saved-picker-heading">
+        <label htmlFor="gang-sheet-saved-setup">Saved DecoNetwork setups</label>
+        {selectedSetup && <span className="gang-checkout-status" data-verified={!!selectedSetup.verifiedKey}>
+          {checkoutStatus(selectedSetup)}
+        </span>}
+      </div>
       <select id="gang-sheet-saved-setup" value={selectedId} onChange={event => {
         setSelectedId(event.target.value);
         setRenameName(null);
@@ -307,7 +316,7 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
       }}>
         <option value="">Choose a saved setup</option>
         {setups.map(setup => <option key={setup.id} value={setup.id}>
-          {setup.name} ({setup.settings.size.width} × {setup.settings.size.length} in)
+          {setup.name} ({setup.settings.size.width} × {setup.settings.size.length} in) — {checkoutStatus(setup)}
         </option>)}
       </select>
       <div className="gang-actions">
