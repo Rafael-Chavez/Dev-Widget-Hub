@@ -26,6 +26,7 @@ const cartStores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.se
 const maxFileSize = 20 * 1024 * 1024;
 const snapDistancePx = 8;
 const zoomOptions = [50, 75, 100, 125, 150, 200, 250, 300];
+const maxSheetViewWidthRem = 36;
 type CanvasZoom = number | 'fit';
 const roundPosition = (value: number) => Math.round(value * 1000) / 1000;
 const resizeCorners: ResizeCorner[] = ['top-left', 'top-right', 'bottom-left', 'bottom-right'];
@@ -88,7 +89,9 @@ export default function GangSheetBuilderPage() {
   const [cartComplete, setCartComplete] = useState(false);
   const pendingCart = useRef<{ id: string; origin: string; timeout: number } | undefined>(undefined);
   const storefrontRequest = useRef<AbortController | undefined>(undefined);
-  const [zoom, setZoom] = useState<CanvasZoom>(100);
+  const [manualZoom, setManualZoom] = useState<CanvasZoom>();
+  const [defaultZoom, setDefaultZoom] = useState<CanvasZoom>(100);
+  const zoom = manualZoom ?? defaultZoom;
   const [panMode, setPanMode] = useState(false);
   const [panning, setPanning] = useState(false);
   const [snapGuides, setSnapGuides] = useState<SnapGuides>();
@@ -205,6 +208,30 @@ export default function GangSheetBuilderPage() {
   }, []);
 
   useLayoutEffect(() => {
+    const viewport = stage.current;
+    if (!viewport || !sizeOk || manualZoom !== undefined) return;
+
+    const updateDefaultZoom = () => {
+      const style = getComputedStyle(viewport);
+      const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize);
+      // Measure the space at 100% even while a fitted sheet has no scrollbar.
+      const innerWidth = viewport.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const innerHeight = parseFloat(style.maxHeight) - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+      const sheetWidth = Math.min(innerWidth, maxSheetViewWidthRem * rootFontSize);
+      setDefaultZoom(sheetWidth * size.length / size.width > innerHeight ? 'fit' : 100);
+    };
+
+    updateDefaultZoom();
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(updateDefaultZoom) : undefined;
+    observer?.observe(viewport);
+    window.addEventListener('resize', updateDefaultZoom);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', updateDefaultZoom);
+    };
+  }, [manualZoom, sizeOk, size.width, size.length]);
+
+  useLayoutEffect(() => {
     const anchor = zoomAnchor.current;
     zoomAnchor.current = undefined;
     const viewport = stage.current;
@@ -221,7 +248,7 @@ export default function GangSheetBuilderPage() {
       zoomAnchor.current = undefined;
       setPanMode(false);
       viewport?.scrollTo(0, 0);
-      setZoom(next);
+      setManualZoom(next);
       return;
     }
     const bounds = sheet.current?.getBoundingClientRect();
@@ -232,7 +259,7 @@ export default function GangSheetBuilderPage() {
         y: Math.max(0, Math.min(1, (frame.top + viewport.clientHeight / 2 - bounds.top) / bounds.height)),
       };
     }
-    setZoom(next);
+    setManualZoom(next);
   }
 
   async function uploadLogo(file: File) {
@@ -573,7 +600,7 @@ export default function GangSheetBuilderPage() {
               <button type="button" aria-pressed={panMode} onClick={() => setPanMode((active) => !active)}>Pan</button>
               <button type="button" onClick={() => {
                 zoomAnchor.current = undefined;
-                setZoom(100);
+                setManualZoom(undefined);
                 setPanMode(false);
                 stage.current?.scrollTo(0, 0);
               }}>Reset view</button>
@@ -593,8 +620,8 @@ export default function GangSheetBuilderPage() {
             {sizeOk && <div className="gang-sheet" ref={sheet}
               style={{
                 width: zoom === 'fit'
-                  ? `min(100%, 36rem, calc(var(--gang-stage-fit-inner-height) * ${size.width / size.length}))`
-                  : `min(${zoom}%, ${36 * zoom / 100}rem)`,
+                  ? `min(100%, ${maxSheetViewWidthRem}rem, calc(var(--gang-stage-fit-inner-height) * ${size.width / size.length}))`
+                  : `min(${zoom}%, ${maxSheetViewWidthRem * zoom / 100}rem)`,
                 aspectRatio: size.width + ' / ' + size.length,
               }}>
               {!items.length && <p>Add artwork to start your sheet.</p>}
