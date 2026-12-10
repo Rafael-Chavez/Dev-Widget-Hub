@@ -1,21 +1,52 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import type { FormEvent } from 'react';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import StandaloneWidgetBuilder, { widgetField } from '../components/StandaloneWidgetBuilder';
 import { whatsappChatEmbed, whatsappChatUrl, whatsAppMessageLimit, whatsAppShortcutLabelLimit } from './standaloneWidgetEmbeds';
 import type { WhatsAppAppearance, WhatsAppShortcut } from './standaloneWidgetEmbeds';
+import {
+  copyWhatsAppDraftName, createWhatsAppDraftId, listWhatsAppDrafts, readWhatsAppDraft,
+  whatsAppDraftNameLimit, whatsAppDraftUrl, writeWhatsAppDraft,
+} from './whatsappChatDrafts';
+import type { WhatsAppDraftSettings } from './whatsappChatDrafts';
 
-const defaultShortcuts = [
-  { id: 1, label: 'Get a quote', message: "Hi! I'd like to get a quote." },
-  { id: 2, label: 'Check my order', message: "Hi! I'd like to check my order. My order number is " },
-];
+const defaultSettings: WhatsAppDraftSettings = {
+  phone: '',
+  message: 'Hi! I have a question.',
+  appearance: {
+    label: 'Chat on WhatsApp', welcome: 'Hi! How can we help?', position: 'bottom-right', background: '#166534', foreground: '#ffffff',
+  },
+  shortcuts: [
+    { label: 'Get a quote', message: "Hi! I'd like to get a quote." },
+    { label: 'Check my order', message: "Hi! I'd like to check my order. My order number is " },
+  ],
+};
+const draftButton = 'rounded-lg border border-slate-300 px-3 py-2 font-semibold hover:bg-slate-50 disabled:opacity-50';
 
 export default function WhatsAppChatPage() {
-  const [phone, setPhone] = useState('');
-  const [message, setMessage] = useState('Hi! I have a question.');
-  const [shortcuts, setShortcuts] = useState(defaultShortcuts);
-  const nextShortcutId = useRef(defaultShortcuts.length + 1);
-  const [appearance, setAppearance] = useState<WhatsAppAppearance>({
-    label: 'Chat on WhatsApp', welcome: 'Hi! How can we help?', position: 'bottom-right', background: '#166534', foreground: '#ffffff',
-  });
+  const [params] = useSearchParams();
+  const { key } = useLocation();
+  const draftId = params.get('draft');
+  return <WhatsAppChatEditor key={draftId ?? key} draftId={draftId} />;
+}
+
+function WhatsAppChatEditor({ draftId }: { draftId: string | null }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [savedDraft, setSavedDraft] = useState(() => draftId ? readWhatsAppDraft(draftId) : null);
+  const [drafts, setDrafts] = useState(listWhatsAppDrafts);
+  const [selectedDraftId, setSelectedDraftId] = useState(savedDraft?.id ?? '');
+  const [draftName, setDraftName] = useState(savedDraft?.name ?? '');
+  const [draftStatus, setDraftStatus] = useState<string>(location.state?.draftNotice ??
+    (draftId && !savedDraft ? 'This draft is unavailable in this browser.' : ''));
+  const initial = savedDraft?.settings ?? defaultSettings;
+  const [phone, setPhone] = useState(initial.phone);
+  const [message, setMessage] = useState(initial.message);
+  const [shortcuts, setShortcuts] = useState(() => initial.shortcuts.map((shortcut, index) => ({ ...shortcut, id: index + 1 })));
+  const nextShortcutId = useRef(initial.shortcuts.length + 1);
+  const [appearance, setAppearance] = useState(initial.appearance);
+  const settings = { phone, message, appearance, shortcuts: shortcuts.map(({ label, message }) => ({ label, message })) };
+  const dirty = JSON.stringify(settings) !== JSON.stringify(initial) || draftName.trim() !== (savedDraft?.name ?? '');
   const url = whatsappChatUrl(phone, message);
   const invalidPhone = Boolean(phone.trim()) && !url;
   const panel = whatsappChatEmbed(appearance, phone, message, shortcuts);
@@ -25,6 +56,67 @@ export default function WhatsAppChatPage() {
     <p>Have a question? Start a conversation with our team.</p>
     ${panel}
   </main>`;
+
+  useEffect(() => {
+    const refresh = () => setDrafts(listWhatsAppDrafts());
+    window.addEventListener('storage', refresh);
+    return () => window.removeEventListener('storage', refresh);
+  }, []);
+
+  function openDraft(id?: string) {
+    if (dirty && !window.confirm('Leave this draft without saving your changes?')) return;
+    navigate(id ? whatsAppDraftUrl(id) : '/whatsapp-chat', { replace: !id && !draftId });
+  }
+
+  function saveDraft(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!draftName.trim()) {
+      setDraftStatus('Enter a name for this draft.');
+      return;
+    }
+    try {
+      const draft = writeWhatsAppDraft({ id: savedDraft?.id ?? createWhatsAppDraftId(), name: draftName, settings });
+      if (!savedDraft) {
+        navigate(whatsAppDraftUrl(draft.id), { replace: true, state: { draftNotice: 'Draft saved.' } });
+        return;
+      }
+      setSavedDraft(draft);
+      setDraftName(draft.name);
+      setDrafts(listWhatsAppDrafts());
+      setDraftStatus('Draft saved.');
+    } catch {
+      setDraftStatus('Could not save the draft. Check that browser storage is available.');
+    }
+  }
+
+  function renameDraft() {
+    if (!savedDraft || !draftName.trim()) return;
+    const latest = readWhatsAppDraft(savedDraft.id);
+    if (!latest) {
+      setDraftStatus('This draft is unavailable in this browser.');
+      return;
+    }
+    try {
+      const renamed = writeWhatsAppDraft({ ...latest, name: draftName });
+      setSavedDraft({ ...savedDraft, name: renamed.name, updatedAt: renamed.updatedAt });
+      setDraftName(renamed.name);
+      setDrafts(listWhatsAppDrafts());
+      setDraftStatus('Draft renamed.');
+    } catch {
+      setDraftStatus('Could not rename the draft. Check that browser storage is available.');
+    }
+  }
+
+  function duplicateDraft() {
+    if (!savedDraft) return;
+    try {
+      const name = copyWhatsAppDraftName(draftName.trim() || savedDraft.name, listWhatsAppDrafts());
+      const copy = writeWhatsAppDraft({ id: createWhatsAppDraftId(), name, settings });
+      navigate(whatsAppDraftUrl(copy.id), { state: { draftNotice: 'Draft duplicated.' } });
+    } catch {
+      setDraftStatus('Could not duplicate the draft. Check that browser storage is available.');
+    }
+  }
 
   function update<Key extends keyof WhatsAppAppearance>(key: Key, value: WhatsAppAppearance[Key]) {
     setAppearance((current) => ({ ...current, [key]: value }));
@@ -40,6 +132,37 @@ export default function WhatsAppChatPage() {
       previewHint="Open the panel to try the shortcuts and message field. Continue in WhatsApp opens a new tab."
       settings={
         <div className="space-y-4 text-sm">
+          <section aria-labelledby="whatsapp-drafts-title" className="space-y-3 rounded-lg border border-slate-200 p-3">
+            <h3 id="whatsapp-drafts-title" className="font-semibold">Saved drafts</h3>
+            <p className="text-slate-600">Drafts are saved in this browser.</p>
+            {drafts.length > 0 && <label className="grid gap-1 font-medium">Saved WhatsApp drafts
+              <select className={widgetField} value={selectedDraftId} onChange={event => setSelectedDraftId(event.target.value)}>
+                <option value="">Choose a draft</option>
+                {drafts.map(draft => <option key={draft.id} value={draft.id}>{draft.name}</option>)}
+              </select>
+            </label>}
+            <div className="flex flex-wrap gap-2">
+              {drafts.length > 0 && <button type="button" className={draftButton}
+                disabled={!selectedDraftId || selectedDraftId === savedDraft?.id}
+                onClick={() => openDraft(selectedDraftId)}>Open draft</button>}
+              <button type="button" className={draftButton} disabled={!draftId && !dirty} onClick={() => openDraft()}>New draft</button>
+            </div>
+            <form onSubmit={saveDraft} className="space-y-2">
+              <label className="grid gap-1 font-medium">Draft name
+                <input className={widgetField} value={draftName} maxLength={whatsAppDraftNameLimit}
+                  onChange={event => { setDraftName(event.target.value); setDraftStatus(''); }} />
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button type="submit" className="rounded-lg bg-indigo-700 px-3 py-2 font-semibold text-white hover:bg-indigo-800">Save draft</button>
+                {savedDraft && <>
+                  <button type="button" className={draftButton} disabled={!draftName.trim() || draftName.trim() === savedDraft.name}
+                    onClick={renameDraft}>Rename</button>
+                  <button type="button" className={draftButton} onClick={duplicateDraft}>Duplicate</button>
+                </>}
+              </div>
+            </form>
+            <p role="status" className="text-slate-600 empty:hidden">{draftStatus}</p>
+          </section>
           <label className="grid gap-1 font-medium">WhatsApp phone number
             <input type="tel" className={widgetField} value={phone} onChange={(event) => setPhone(event.target.value)}
               placeholder="+1 202 555 0100" maxLength={32} aria-invalid={invalidPhone} aria-describedby="whatsapp-phone-hint" />
