@@ -147,7 +147,8 @@ export function whatsappChatEmbed(settings: WhatsAppAppearance, phone: string, m
   const styling = `${placement};--dwh-chat-bg:${color(settings.background, '#166534')};--dwh-chat-ink:${color(settings.foreground, '#ffffff')}`;
   return `<!-- Dev Widget Hub WhatsApp Chat -->
 <style>
-.dwh-whatsapp-widget { display:flex; flex-direction:column; align-items:flex-start; gap:8px; width:max-content; max-width:100%; color:#16231a; font:1rem/1.45 system-ui,sans-serif; }
+.dwh-whatsapp-widget { display:block; width:max-content; max-width:100%; color:#16231a; font:1rem/1.45 system-ui,sans-serif; }
+.dwh-whatsapp-widget:not(.is-floating) .dwh-whatsapp-panel { margin-top:8px; }
 .dwh-whatsapp-widget.is-floating { max-width:calc(100% - 32px); }
 .dwh-whatsapp-widget.is-floating .dwh-whatsapp-panel { position:absolute; right:0; bottom:calc(100% + 8px); max-width:none; }
 .dwh-whatsapp-widget.is-left .dwh-whatsapp-panel { right:auto; left:0; }
