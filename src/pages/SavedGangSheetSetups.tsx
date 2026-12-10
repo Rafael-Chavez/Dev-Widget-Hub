@@ -3,7 +3,7 @@ import type { ChangeEvent } from 'react';
 import { gangSheetCustomerLink } from './gangSheet';
 import { createGangSheetSetupBackup, parseGangSheetSetupBackup } from './gangSheetSetupBackup';
 import {
-  deleteGangSheetSetup, duplicateGangSheetSetup, gangSheetSetupNameLimit, gangSheetSetupPrefix, listGangSheetSetups,
+  deleteGangSheetSetup, duplicateGangSheetSetup, gangSheetSetupEmbed, gangSheetSetupNameLimit, gangSheetSetupPrefix, listGangSheetSetups,
   readGangSheetSetup, renameGangSheetSetup, restoreGangSheetSetups, saveGangSheetSetup,
 } from './gangSheetSetups';
 import type { GangSheetSetupSnapshot, SavedGangSheetSetup } from './gangSheetSetups';
@@ -14,6 +14,7 @@ type Props = {
   canSave: boolean;
   restore: (snapshot?: GangSheetSetupSnapshot) => void;
 };
+type CopyKind = 'link' | 'embed';
 
 function verifiedCustomerLink(setup?: SavedGangSheetSetup) {
   if (!setup?.verifiedKey) return '';
@@ -29,20 +30,23 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
   const [renameName, setRenameName] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [importing, setImporting] = useState(false);
-  const [manualLink, setManualLink] = useState('');
+  const [manualCopy, setManualCopy] = useState<{ id: string; kind: CopyKind; value: string }>();
   const backupInput = useRef<HTMLInputElement>(null);
   const linkInput = useRef<HTMLInputElement>(null);
+  const embedInput = useRef<HTMLTextAreaElement>(null);
   const dimensions = snapshot.settings.size.width + ' × ' + snapshot.settings.size.length + ' in';
   const selectedSetup = setups.find(setup => setup.id === selectedId);
   const selectedLink = verifiedCustomerLink(selectedSetup);
-  const showManualLink = !!manualLink && manualLink === selectedLink;
+  const selectedEmbed = selectedSetup ? gangSheetSetupEmbed(window.location.origin, selectedSetup.settings) : '';
+  const visibleCopy = manualCopy?.id === selectedId &&
+    manualCopy.value === (manualCopy.kind === 'link' ? selectedLink : selectedEmbed) ? manualCopy : undefined;
 
   useEffect(() => {
-    if (showManualLink) {
-      linkInput.current?.focus();
-      linkInput.current?.select();
-    }
-  }, [manualLink, showManualLink]);
+    if (!visibleCopy) return;
+    const input = visibleCopy.kind === 'link' ? linkInput.current : embedInput.current;
+    input?.focus();
+    input?.select();
+  }, [visibleCopy]);
 
   useEffect(() => {
     function refresh(event: StorageEvent) {
@@ -92,25 +96,28 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
     setMessage(setup.name + ' opened.');
   }
 
-  async function copyCustomerLink() {
+  async function copySavedValue(kind: CopyKind) {
     const setup = readGangSheetSetup(selectedId);
     if (!setup) {
       setupUnavailable();
       return;
     }
-    const link = verifiedCustomerLink(setup);
-    if (!link) {
+    const value = kind === 'link' ? verifiedCustomerLink(setup) : gangSheetSetupEmbed(window.location.origin, setup.settings);
+    if (value !== (kind === 'link' ? selectedLink : selectedEmbed)) {
       setSetups(listGangSheetSetups());
-      setMessage('Verify this setup with Test Add to Cart before copying its customer link.');
+    }
+    setManualCopy(undefined);
+    if (!value) {
+      setMessage(kind === 'link' ? 'Verify this setup with Test Add to Cart before copying its customer link.'
+        : 'Open this setup and complete its product settings to generate embed code.');
       return;
     }
-    setManualLink('');
     try {
-      await navigator.clipboard.writeText(link);
-      setMessage('Customer link copied for ' + setup.name + '.');
+      await navigator.clipboard.writeText(value);
+      setMessage((kind === 'link' ? 'Customer link' : 'Embed code') + ' copied for ' + setup.name + '.');
     } catch {
-      setManualLink(link);
-      setMessage('Copy the customer link from the text field.');
+      setManualCopy({ id: setup.id, kind, value });
+      setMessage(kind === 'link' ? 'Copy the customer link from the text field.' : 'Copy the embed code from the text field.');
     }
   }
 
@@ -237,7 +244,7 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
       <select id="gang-sheet-saved-setup" value={selectedId} onChange={event => {
         setSelectedId(event.target.value);
         setRenameName(null);
-        setManualLink('');
+        setManualCopy(undefined);
       }}>
         <option value="">Choose a saved setup</option>
         {setups.map(setup => <option key={setup.id} value={setup.id}>
@@ -246,7 +253,8 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
       </select>
       <div className="gang-actions">
         <button type="button" onClick={open} disabled={!selectedId}>Open setup</button>
-        <button type="button" disabled={!selectedLink} onClick={() => void copyCustomerLink()}>Copy customer link</button>
+        <button type="button" disabled={!selectedLink} onClick={() => void copySavedValue('link')}>Copy customer link</button>
+        <button type="button" disabled={!selectedEmbed} onClick={() => void copySavedValue('embed')}>Copy embed code</button>
         <button type="button" onClick={startNew}>New setup</button>
         <button type="button" disabled={!selectedSetup}
           onClick={() => { setRenameName(selectedSetup?.name ?? null); setMessage(''); }}>Rename setup</button>
@@ -254,7 +262,8 @@ export default function SavedGangSheetSetups({ snapshot, disabled, canSave, rest
         <button type="button" onClick={remove} disabled={!selectedId}>Delete setup</button>
       </div>
       {selectedSetup && !selectedLink && <p className="gang-note">Test Add to Cart for this setup to enable copying its link.</p>}
-      {showManualLink && <label>Saved customer link<input ref={linkInput} value={manualLink} readOnly /></label>}
+      {visibleCopy?.kind === 'link' && <label>Saved customer link<input ref={linkInput} value={visibleCopy.value} readOnly /></label>}
+      {visibleCopy?.kind === 'embed' && <label>Saved embed code<textarea ref={embedInput} value={visibleCopy.value} readOnly rows={6} /></label>}
       {selectedSetup && renameName !== null && <>
         <label>New setup name<input value={renameName} maxLength={gangSheetSetupNameLimit}
           onChange={event => setRenameName(event.target.value)}

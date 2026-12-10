@@ -3,7 +3,7 @@ import type { PointerEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   arrangeItems, decoCartProduct, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint,
-  gangSheetCartEmbed, gangSheetCustomerLink, gangSheetEmbed, gangSheetStorefront, overlaps, productUrl,
+  gangSheetCustomerLink, gangSheetStorefront, overlaps, productUrl,
   renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, snapArtwork, validSheet,
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
@@ -12,7 +12,7 @@ import { sendSheetToStorefront } from './gangSheetStorefront';
 import type { StorefrontFields } from './gangSheetStorefront';
 import GangSheetCheckoutGuide from './GangSheetCheckoutGuide';
 import SavedGangSheetSetups from './SavedGangSheetSetups';
-import { gangSheetSetupContext, gangSheetVerificationKey } from './gangSheetSetups';
+import { gangSheetSetupContext, gangSheetSetupEmbed, gangSheetVerificationKey } from './gangSheetSetups';
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 import './GangSheetBuilderPage.css';
 
@@ -111,12 +111,10 @@ export default function GangSheetBuilderPage() {
   const cartProductId = merchantCart ? merchant?.id : '346243446';
   const useCart = embedded && !!cartHost && (merchantCart
     ? !!merchant && sizeOk : (isCartTest || isStoreCart) && size.width === 22 && size.length === 24);
-  const suggestedEmbed = sizeOk && checkout ? checkoutEnabled
-    ? gangSheetCartEmbed(window.location.origin, size, checkout, uploadField.trim(), quantityInput.trim())
-    : gangSheetEmbed(window.location.origin, size, checkout) : '';
+  const setupSettings = { size, product, storefrontPage, checkoutEnabled, uploadField, quantityInput };
+  const suggestedEmbed = gangSheetSetupEmbed(window.location.origin, setupSettings);
   const storefront = !embedded && checkoutEnabled ? gangSheetStorefront(product, storefrontPage, size) : null;
   const customerLink = storefront ? gangSheetCustomerLink(window.location.origin, size, product, storefrontPage) : '';
-  const setupSettings = { size, product, storefrontPage, checkoutEnabled, uploadField, quantityInput };
   const setupContext = storefront ? gangSheetSetupContext(setupSettings) : '';
   const checkoutKey = setupContext ? gangSheetVerificationKey(setupSettings) : '';
   const fields = setupContext && discovery?.context === setupContext ? discovery.fields : undefined;
