@@ -8,7 +8,8 @@ import {
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
 import {
-  defaultGangSheetBranding, gangSheetHeadingColor, gangSheetTitleLimit, maxGangSheetEmbedHeight, minGangSheetEmbedHeight,
+  defaultGangSheetBranding, gangSheetHeadingColor, gangSheetLogoAlignments, gangSheetTitleLimit, maxGangSheetEmbedHeight,
+  maxGangSheetLogoSize, minGangSheetEmbedHeight, minGangSheetLogoSize,
   normalizeGangSheetBranding, prepareGangSheetLogo, readGangSheetBrandingFragment,
 } from './gangSheetBranding';
 import { emptySheetHistory, gangSheetHistory, hasPendingLayoutEdit } from './gangSheetHistory';
@@ -460,7 +461,9 @@ export default function GangSheetBuilderPage() {
       <header className={customBackground ? 'gang-heading gang-heading-custom' : 'gang-heading'}
         style={customBackground ? { color: gangSheetHeadingColor(appearance.background) } : undefined}>
         {!embedded && <Link to="/">← Widget library</Link>}
-        {appearance.logo && <img className="gang-brand-logo" src={appearance.logo} alt="" />}
+        {appearance.logo && <img className="gang-brand-logo" src={appearance.logo} alt="" data-alignment={appearance.logoAlignment}
+          style={{ height: appearance.logoSize, maxWidth: `min(100%, ${appearance.logoSize * 3}px)`,
+            objectPosition: appearance.logoAlignment.toLowerCase() }} />}
         <h1>{appearance.title}</h1>
         <p>{sizeOk ? size.width + ' × ' + size.length + ' in' : 'Set a valid sheet size'} · 300 DPI · Transparent PNG</p>
         {!embedded && !storefront && <a href="#deconetwork-setup">Set up DecoNetwork checkout</a>}
@@ -668,9 +671,22 @@ export default function GangSheetBuilderPage() {
                 event.target.value = '';
               }} /></label>
             <p className="gang-note">PNG, JPEG, or WebP up to 5 MB. The logo appears above the sheet preview.</p>
-            {branding.logo && <button type="button" onClick={() => {
-              setBranding({ ...branding, logo: '' }); setLogoError(''); setCopyMessage('');
-            }}>Remove logo</button>}
+            {branding.logo && <>
+              <div className="gang-fields">
+                <label>Logo size ({branding.logoSize} px)<input type="range" min={minGangSheetLogoSize} max={maxGangSheetLogoSize}
+                  value={branding.logoSize}
+                  onChange={(event) => { setBranding({ ...branding, logoSize: event.target.valueAsNumber }); setCopyMessage(''); }} /></label>
+                <label>Logo alignment<select value={branding.logoAlignment} onChange={(event) => {
+                  const logoAlignment = gangSheetLogoAlignments[event.target.selectedIndex];
+                  setBranding({ ...branding, logoAlignment }); setCopyMessage('');
+                }}>
+                  {gangSheetLogoAlignments.map(alignment => <option key={alignment}>{alignment}</option>)}
+                </select></label>
+              </div>
+              <button type="button" onClick={() => {
+                setBranding({ ...branding, logo: '' }); setLogoError(''); setCopyMessage('');
+              }}>Remove logo</button>
+            </>}
             <label>Embed height ({branding.embedHeight} px)<input type="range" min={minGangSheetEmbedHeight} max={maxGangSheetEmbedHeight}
               step={10} value={branding.embedHeight}
               onChange={(event) => { setBranding({ ...branding, embedHeight: event.target.valueAsNumber }); setCopyMessage(''); }} /></label>

@@ -12,7 +12,9 @@
 .gang-heading, .gang-workspace, .gang-setup { max-width: 78rem; margin-inline: auto; }
 .gang-heading { margin-bottom: 20px; }
 .gang-heading h1 { font-size: clamp(1.9rem, 5vw, 3.25rem); line-height: 1.1; letter-spacing: -.04em; overflow-wrap: anywhere; }
-.gang-brand-logo { display: block; max-width: min(100%, 12rem); max-height: 4rem; margin-block: 8px; object-fit: contain; }
+.gang-brand-logo { display: block; width: auto; margin-block: 8px; object-fit: contain; }
+.gang-brand-logo[data-alignment="Center"] { margin-inline: auto; }
+.gang-brand-logo[data-alignment="Right"] { margin-inline-start: auto; }
 .gang-builder h1, .gang-builder h2, .gang-builder p { margin-top: 0; }
 .gang-builder h2 { margin-bottom: 8px; font-size: 1.05rem; font-weight: 700; }
 .gang-heading a, .gang-note a { color: var(--gang-accent); text-decoration: underline; }

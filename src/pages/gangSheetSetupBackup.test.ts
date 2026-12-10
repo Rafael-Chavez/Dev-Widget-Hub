@@ -10,7 +10,10 @@ const settings: GangSheetSetupSettings = {
   storefrontPage: 'https://shop.example/page/gang-sheets',
   checkoutEnabled: true,
   showInstructions: false,
-  branding: { title: 'Studio & Co. "Custom"', background: '#273c54', logo: 'data:image/webp;base64,TG9nbw==', embedHeight: 1200 },
+  branding: {
+    title: 'Studio & Co. "Custom"', background: '#273c54', logo: 'data:image/webp;base64,TG9nbw==',
+    logoSize: 100, logoAlignment: 'Right', embedHeight: 1200,
+  },
   uploadField: '123',
   quantityInput: 'mq_8',
 };
@@ -70,6 +73,15 @@ test('copies the saved appearance and instruction visibility into both types of 
     expect(host.querySelector('[data-gang-sheet-checkout]')?.getAttribute('data-instructions'))
       .toBe(checkoutEnabled ? '0' : undefined);
   }
+});
+
+test('keeps the logo in older backups and applies the default size and alignment', () => {
+  const legacy = JSON.parse(createGangSheetSetupBackup([setup]));
+  delete legacy.setups[0].settings.branding.logoSize;
+  delete legacy.setups[0].settings.branding.logoAlignment;
+  const [parsed] = parseGangSheetSetupBackup(JSON.stringify(legacy));
+  expect(parsed.settings.branding).toEqual({ ...settings.branding, logoSize: 64, logoAlignment: 'Left' });
+  expect(parsed.verifiedKey).toBe(setup.verifiedKey);
 });
 
 test('keeps a changed local setup and only imports the differing backup once', () => {
