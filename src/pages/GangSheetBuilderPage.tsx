@@ -59,10 +59,14 @@ function ArtworkNumber({ label, value, min = 0, onChange, onCommit }: {
     onKeyDown={(event) => { if (event.key === 'Enter') event.currentTarget.blur(); }} /></label>;
 }
 
-function ArtworkResolution({ dpi }: { dpi: number }) {
+function artworkResolution(item: SheetItem) {
+  const dpi = item.image.naturalWidth / item.width;
   const roundedDpi = Math.floor(dpi + 1e-7);
-  const displayedDpi = roundedDpi || '<1';
-  const belowTarget = roundedDpi < sheetDpi;
+  return { dpi, displayedDpi: roundedDpi || '<1', belowTarget: roundedDpi < sheetDpi };
+}
+
+function ArtworkResolution({ item }: { item: SheetItem }) {
+  const { dpi, displayedDpi, belowTarget } = artworkResolution(item);
   const meterValue = Math.min(dpi, sheetDpi);
   const fillPercent = meterValue / sheetDpi * 100;
   const redDpi = 75;
@@ -136,9 +140,12 @@ export default function GangSheetBuilderPage() {
   const drag = useRef<{ id: string; pointerId: number; x: number; y: number; startX: number; startY: number } | undefined>(undefined);
   const resizeDrag = useRef<{ item: SheetItem; corner: ResizeCorner; pointerId: number; startX: number; startY: number } | undefined>(undefined);
   const embedCode = useRef<HTMLTextAreaElement>(null);
+  const dpiWarning = useRef<HTMLDialogElement>(null);
+  const artworkPicker = useRef<HTMLSelectElement>(null);
   const selected = items.find(({ id }) => id === selectedId);
   const selectedFootprint = selected && footprint(selected);
-  const selectedDpi = selected ? selected.image.naturalWidth / selected.width : 0;
+  const lowResolutionItems = items.map((item, index) => ({ item, index, ...artworkResolution(item) }))
+    .filter(resolution => resolution.belowTarget);
   const checkout = productUrl(product);
   const sizeOk = validSheet(size);
   const invalid = items.some((item) => !fitsSheet(item, size));
@@ -552,9 +559,19 @@ export default function GangSheetBuilderPage() {
     }
   }
 
+  function submitSheetToCart() {
+    if (useCart) void addSheetToCart();
+    else void addSheetFromBuilder();
+  }
+
+  function requestAddToCart() {
+    if (lowResolutionItems.length) dpiWarning.current?.showModal();
+    else submitSheetToCart();
+  }
+
   return (
     <main className="gang-builder" style={customBackground ? { background: appearance.background } : undefined} onKeyDown={(event) => {
-      if (busy || event.altKey || !(event.ctrlKey || event.metaKey) ||
+      if (busy || dpiWarning.current?.open || event.altKey || !(event.ctrlKey || event.metaKey) ||
           (event.target instanceof HTMLElement && event.target.closest('input, textarea, select, [contenteditable="true"]'))) return;
       const key = event.key.toLowerCase();
       const undo = key === 'z' && !event.shiftKey;
@@ -588,7 +605,7 @@ export default function GangSheetBuilderPage() {
               }} /></label>
             <p className="gang-note">PNG, JPEG, or WebP up to 20 MB each.</p>
             {!!items.length && <>
-              <label>Selected artwork<select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+              <label>Selected artwork<select ref={artworkPicker} value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
                 {items.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {item.name}</option>)}
               </select></label>
               <button type="button" onClick={() => {
@@ -610,7 +627,7 @@ export default function GangSheetBuilderPage() {
                 <ArtworkNumber label="Top position (in)" value={selected.y} onChange={(y) => moveItem(selected.id, { y }, 'top')}
                   onCommit={() => dispatch({ type: 'finish', group: 'top' })} />
               </div>
-              <ArtworkResolution dpi={selectedDpi} />
+              <ArtworkResolution item={selected} />
               <div className="gang-actions">
                 <button type="button" onClick={() => {
                   moveItem(selected.id, fitArtworkToSheet(selected, size));
@@ -631,11 +648,11 @@ export default function GangSheetBuilderPage() {
           </fieldset>
           <div className="gang-actions">
             {useCart && cartOrigin && !cartComplete && <button className="gang-primary" type="button"
-              onClick={() => void addSheetToCart()} disabled={busy || !sizeOk || !items.length || invalid || overlapping}>
+              onClick={requestAddToCart} disabled={busy || !sizeOk || !items.length || invalid || overlapping}>
               {cartPending ? 'Sending PNG…' : isCartTest ? 'Add to Cart (test)' : 'Add to Cart'}
             </button>}
             {storefront && !cartComplete && <button className="gang-primary" type="button"
-              onClick={() => void addSheetFromBuilder()} disabled={busy || !items.length || invalid || overlapping}>
+              onClick={requestAddToCart} disabled={busy || !items.length || invalid || overlapping}>
               {cartPending ? 'Sending PNG…' : 'Add to Cart'}
             </button>}
             {((useCart && isStoreCart) || !embedded) && cartComplete && cartOrigin &&
@@ -903,6 +920,29 @@ export default function GangSheetBuilderPage() {
           <p className="gang-note"><a href="https://help.deconetwork.com/hc/en-us/articles/235593407-Add-Custom-Product" target="_blank" rel="noreferrer">Create a custom product</a> · <a href="https://help.deconetwork.com/hc/en-us/articles/235609428-Using-Custom-Fields-in-Products" target="_blank" rel="noreferrer">Assign a custom field</a></p>
         </section>
       )}
+      <dialog ref={dpiWarning} className="gang-panel gang-dpi-dialog" aria-labelledby="gang-dpi-warning-title"
+        aria-describedby="gang-dpi-warning-description">
+        <h2 id="gang-dpi-warning-title">Some artwork is below {sheetDpi} DPI</h2>
+        <p id="gang-dpi-warning-description">These placements may print blurry or pixelated. Go back to make them smaller or use higher-resolution images.</p>
+        <ul>
+          {lowResolutionItems.map(({ item, index, displayedDpi }) => <li key={item.id}>
+            <span>{index + 1}. {item.name}</span>
+            <strong>{displayedDpi} DPI</strong>
+          </li>)}
+        </ul>
+        <div className="gang-actions">
+          <button type="button" onClick={() => {
+            dpiWarning.current?.close();
+            const firstLowResolution = lowResolutionItems[0];
+            if (firstLowResolution) setSelectedId(firstLowResolution.item.id);
+            artworkPicker.current?.focus();
+          }}>Go back to fix artwork</button>
+          <button className="gang-primary" type="button" onClick={() => {
+            dpiWarning.current?.close();
+            submitSheetToCart();
+          }}>Continue to cart</button>
+        </div>
+      </dialog>
     </main>
   );
 }

@@ -47,6 +47,16 @@
 .gang-dpi-label span { color: var(--gang-muted); }
 .gang-dpi-track { height: 7px; overflow: hidden; border-radius: 999px; background: var(--gang-line); }
 .gang-dpi-track span { display: block; min-width: 4px; height: 100%; border-radius: inherit; }
+.gang-dpi-dialog {
+  width: min(30rem, calc(100% - 32px)); max-height: calc(100% - 32px);
+  margin: auto; padding: 20px; overflow: auto; color: var(--gang-ink);
+}
+.gang-dpi-dialog::backdrop { background: rgb(22 35 58 / 55%); }
+.gang-dpi-dialog p { margin-bottom: 12px; color: var(--gang-muted); font-size: .9rem; }
+.gang-dpi-dialog ul { display: grid; margin: 0 0 16px; padding: 0; list-style: none; }
+.gang-dpi-dialog li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--gang-line); }
+.gang-dpi-dialog li span { overflow-wrap: anywhere; }
+.gang-dpi-dialog li strong { flex: none; }
 .gang-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .gang-history { margin-bottom: 10px; }
 .gang-note, .gang-warning { margin-block: 8px 0; font-size: .85rem; }
