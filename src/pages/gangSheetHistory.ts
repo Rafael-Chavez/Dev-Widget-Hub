@@ -1,7 +1,7 @@
 import type { Placement, SheetItem } from './gangSheet';
 
 type Change = { id: string; before: Placement; after: Placement };
-type Step = { changes: Change[] } | { copies: SheetItem[] };
+type Step = { changes: Change[] } | { copies: SheetItem[] } | { before: SheetItem[]; after: SheetItem[] };
 type UpdateItems = (items: SheetItem[]) => SheetItem[];
 type History = {
   items: SheetItem[];
@@ -14,6 +14,7 @@ type Action =
   | { type: 'finish'; group: string }
   | { type: 'contents'; update: UpdateItems }
   | { type: 'populate'; copies: SheetItem[] }
+  | { type: 'populate-sheet'; items: SheetItem[] }
   | { type: 'undo' | 'redo' };
 
 export const emptySheetHistory: History = { items: [], undo: [], redo: [] };
@@ -71,7 +72,7 @@ export function gangSheetHistory(history: History, action: Action): History {
       if ('copies' in step) {
         const copies = step.copies.filter(({ id }) => ids.has(id));
         if (copies.length) undo.push({ copies });
-      } else {
+      } else if ('changes' in step) {
         const changes = step.changes.filter(({ id }) => ids.has(id));
         if (changes.length) undo.push({ changes });
       }
@@ -88,6 +89,19 @@ export function gangSheetHistory(history: History, action: Action): History {
     };
   }
 
+  if (action.type === 'populate-sheet') {
+    const items = action.items;
+    const unchanged = items.length === current.items.length
+      && items.every((item, index) => item.id === current.items[index].id)
+      && !changesBetween(current.items, items).length;
+    if (unchanged) return current;
+    return {
+      items,
+      undo: [...current.undo.slice(1 - undoLimit), { before: current.items, after: items }],
+      redo: [],
+    };
+  }
+
   const undoing = action.type === 'undo';
   const source = undoing ? current.undo : current.redo;
   const step = source[source.length - 1];
@@ -96,9 +110,11 @@ export function gangSheetHistory(history: History, action: Action): History {
   if ('copies' in step) {
     const ids = new Set(step.copies.map(({ id }) => id));
     items = undoing ? current.items.filter(({ id }) => !ids.has(id)) : [...current.items, ...step.copies];
-  } else {
+  } else if ('changes' in step) {
     const layouts = new Map(step.changes.map((change) => [change.id, undoing ? change.before : change.after]));
     items = current.items.map((item) => ({ ...item, ...layouts.get(item.id) }));
+  } else {
+    items = undoing ? step.before : step.after;
   }
   return undoing
     ? { items, undo: source.slice(0, -1), redo: [...current.redo, step] }
