@@ -1,8 +1,41 @@
-import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetCartEmbed, gangSheetCustomerLink, gangSheetEmbed, gangSheetFilename, gangSheetStorefront, overlaps, pngWithPrintResolution, populatePositions, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
+import { arrangeItems, findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetCartEmbed, gangSheetCustomerLink, gangSheetEmbed, gangSheetFilename, gangSheetStorefront, overlaps, pngWithPrintResolution, populatePositions, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem } from './gangSheet';
 
 const size = { width: 22, length: 24 };
 const first: Placement = { x: 0, y: 0, width: 3, height: 2, rotated: false };
+
+test('optional rotation fits a mixed-orientation batch without reducing either gap', () => {
+  const image = document.createElement('img');
+  const items = [1, 2, 3].map(id => ({
+    ...first, id: String(id), name: 'design.png', image, width: 2.25, height: 1.5,
+  }));
+  const sheet = { width: 4, length: 4 };
+  const spacing = { horizontal: 0.25, vertical: 0.5 };
+  expect(arrangeItems(items, sheet, spacing)).toBeUndefined();
+  expect(arrangeItems(items, sheet, spacing, true)).toEqual([
+    { ...items[0], x: 0, y: 0 },
+    { ...items[1], x: 2.5, y: 0, rotated: true },
+    { ...items[2], x: 0, y: 2 },
+  ]);
+  expect(arrangeItems(items, sheet, { ...spacing, horizontal: 0.5 }, true)).toBeUndefined();
+  expect(arrangeItems(items.slice(0, 2), sheet, spacing, true)).toEqual([
+    { ...items[0], x: 0, y: 0 },
+    { ...items[1], x: 0, y: 2 },
+  ]);
+});
+
+test('tries a fully rotated layout if filling the earliest rows leaves copies out', () => {
+  const image = document.createElement('img');
+  const items = Array.from({ length: 6 }, (_, index) => ({
+    ...first, id: String(index), name: 'design.png', image,
+  }));
+  const sheet = { width: 4.25, length: 9.5 };
+  const spacing = { horizontal: 0.25, vertical: 0.25 };
+  expect(arrangeItems(items, sheet, spacing)).toBeUndefined();
+  const arranged = arrangeItems(items, sheet, spacing, true);
+  expect(arranged).toHaveLength(6);
+  expect(arranged?.every(item => item.rotated && fitsSheet(item, sheet))).toBe(true);
+});
 
 test('generates a portable retail embed with a manual fallback and clean product URL', () => {
   const host = document.createElement('div');

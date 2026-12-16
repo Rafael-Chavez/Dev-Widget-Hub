@@ -112,6 +112,7 @@ export default function GangSheetBuilderPage() {
   const [quantityMode, setQuantityMode] = useState<'add' | 'total'>('add');
   const [copyCount, setCopyCount] = useState(1);
   const [designQuantities, setDesignQuantities] = useState(new Map<HTMLImageElement, number>());
+  const [autoRotate, setAutoRotate] = useState(false);
   const [sheetName, setSheetName] = useState('');
   const [includeSizeInName, setIncludeSizeInName] = useState(true);
   const [message, setMessage] = useState('');
@@ -552,7 +553,7 @@ export default function GangSheetBuilderPage() {
         requested.push({ ...placements[0], id: String(++nextId.current) });
       }
     }
-    const arranged = arrangeItems(requested, size, spacing);
+    const arranged = arrangeItems(requested, size, spacing, autoRotate);
     if (!arranged) {
       setMessage('The requested quantities could not fit. Try fewer copies, smaller artwork, or smaller gaps.');
       return;
@@ -561,7 +562,9 @@ export default function GangSheetBuilderPage() {
     if (selected && !arranged.some(item => item.id === selected.id)) {
       setSelectedId(arranged.find(item => item.image === selected.image)?.id ?? '');
     }
-    setMessage(`Arranged ${designTotal} placements across ${designPlan.length} ${designPlan.length === 1 ? 'design' : 'designs'}.`);
+    const rotatedCount = arranged.filter((item, index) => item.rotated !== requested[index].rotated).length;
+    const rotationNotice = rotatedCount ? ` Rotated ${rotatedCount} ${rotatedCount === 1 ? 'placement' : 'placements'} by 90°.` : '';
+    setMessage(`Arranged ${designTotal} placements across ${designPlan.length} ${designPlan.length === 1 ? 'design' : 'designs'}.` + rotationNotice);
   }
 
   function duplicate(item: SheetItem) {
@@ -756,7 +759,7 @@ export default function GangSheetBuilderPage() {
             {!!items.length && <>
               <fieldset className="gang-populate">
                 <legend>Whole-sheet quantities</legend>
-                <p className="gang-note">Set totals for each design. New copies use the first placement’s size and rotation.</p>
+                <p className="gang-note">Set totals for each design. New copies start with the first placement’s size and orientation.</p>
                 {designPlan.map(({ placements, quantity }, index) => <label key={placements[0].id} className="gang-design-quantity">
                   <span>{placements[0].name}</span>
                   <input type="number" min="1" max={maxSheetItems} step="1"
@@ -770,6 +773,8 @@ export default function GangSheetBuilderPage() {
                 <p className={designQuantitiesOk && designTotal <= maxSheetItems ? 'gang-note' : 'gang-warning'}>
                   {designQuantitiesOk ? `${designTotal} of ${maxSheetItems} placements` : `Enter a whole number from 1 to ${maxSheetItems} for each design.`}
                 </p>
+                <label className="gang-check"><input type="checkbox" checked={autoRotate}
+                  onChange={(event) => setAutoRotate(event.target.checked)} />Auto-rotate 90° if needed</label>
                 <button type="button" disabled={!spacingOk || !designQuantitiesOk || designTotal > maxSheetItems}
                   onClick={populateWholeSheet}>Auto-populate whole sheet</button>
               </fieldset>
