@@ -2,6 +2,18 @@ import { defaultGangSheetBranding, gangSheetBrandingFragment, normalizeGangSheet
 import type { GangSheetBranding } from './gangSheetBranding';
 
 export const sheetDpi = 300;
+export const maxSheetItems = 40;
+export const defaultSheetSpacing = { horizontal: 0.125, vertical: 0.125 };
+export const maxSheetSpacing = 2;
+export type SheetSpacing = typeof defaultSheetSpacing;
+
+export function gangSheetFilename(name: string, size: SheetSize, includeSize: boolean) {
+  const cleaned = name.trim().replace(/\.png$/i, '').normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9_-]+/gi, '-')
+    .slice(0, 80).replace(/^[-_]+|[-_]+$/g, '');
+  const stem = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])$/i.test(cleaned) ? 'gang-sheet-' + cleaned : cleaned;
+  return (stem || 'gang-sheet') + (includeSize || !stem ? '-' + size.width + 'x' + size.length + 'in' : '') + '.png';
+}
 export const defaultSheet = { width: 22, length: 24 };
 export const maxSheetPixels = 130_000_000;
 
@@ -198,27 +210,46 @@ export function snapArtwork(item: Placement, others: Placement[], size: SheetSiz
   return { position: { x: x.position, y: y.position }, guides: { x: x.guide, y: y.guide } };
 }
 
-export function findPosition(item: Placement, placed: Placement[], size: SheetSize) {
-  const gap = 0.125;
-  const xs = [0, ...placed.map((other) => other.x + footprint(other).width + gap)].sort((a, b) => a - b);
-  const ys = [0, ...placed.map((other) => other.y + footprint(other).height + gap)].sort((a, b) => a - b);
+export function findPosition(item: Placement, placed: Placement[], size: SheetSize, spacing = defaultSheetSpacing) {
+  const xs = [0, ...placed.map((other) => other.x + footprint(other).width + spacing.horizontal)].sort((a, b) => a - b);
+  const ys = [0, ...placed.map((other) => other.y + footprint(other).height + spacing.vertical)].sort((a, b) => a - b);
+  const { width, height } = footprint(item);
+  const occupied = placed.map((other) => ({ x: other.x, y: other.y, ...footprint(other) }));
   for (const y of ys) {
     for (const x of xs) {
       const next = { ...item, x, y };
-      if (fitsSheet(next, size) && placed.every((other) => !overlaps(next, other))) return { x, y };
+      if (!fitsSheet(next, size)) continue;
+      if (occupied.every((box) =>
+        x + width + spacing.horizontal <= box.x + 1e-7 || box.x + box.width + spacing.horizontal <= x + 1e-7 ||
+        y + height + spacing.vertical <= box.y + 1e-7 || box.y + box.height + spacing.vertical <= y + 1e-7)) return { x, y };
     }
   }
   return undefined;
 }
 
-export function arrangeItems(items: SheetItem[], size: SheetSize): SheetItem[] | undefined {
+export function arrangeItems(items: SheetItem[], size: SheetSize, spacing = defaultSheetSpacing): SheetItem[] | undefined {
   const placed: SheetItem[] = [];
   for (const item of items) {
-    const position = findPosition(item, placed, size);
+    const position = findPosition(item, placed, size, spacing);
     if (!position) return undefined;
     placed.push({ ...item, ...position });
   }
   return placed;
+}
+
+export function populatePositions(
+  item: Placement, placed: Placement[], size: SheetSize, spacing: SheetSpacing, count: number,
+) {
+  const positions: { x: number; y: number }[] = [];
+  const occupied = [...placed];
+  const limit = Math.min(count, maxSheetItems - occupied.length);
+  for (let index = 0; index < limit; index++) {
+    const position = findPosition(item, occupied, size, spacing);
+    if (!position) break;
+    positions.push(position);
+    occupied.push({ ...item, ...position });
+  }
+  return positions;
 }
 
 // Canvas PNGs typically have screen-resolution metadata. Replace the pHYs chunk with the print resolution.

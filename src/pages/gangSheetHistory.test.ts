@@ -59,3 +59,19 @@ test('keeps other layout history when artwork is removed', () => {
   expect(history.items).toEqual([second]);
   expect(gangSheetHistory(history, { type: 'redo' }).items).toEqual([{ ...second, y: 3 }]);
 });
+
+test('undoes and restores all populated copies in one step', () => {
+  const copies = [{ ...first, id: 'third', x: 5 }, { ...first, id: 'fourth', x: 10 }];
+  let history = gangSheetHistory(initial, { type: 'populate', copies });
+  expect(history.items).toEqual([...initial.items, ...copies]);
+  history = gangSheetHistory(history, { type: 'undo' });
+  expect(history.items).toEqual(initial.items);
+  history = gangSheetHistory(history, { type: 'redo' });
+  expect(history.items).toEqual([...initial.items, ...copies]);
+  history = gangSheetHistory(history, {
+    type: 'contents', update: (items) => items.filter(({ id }) => id !== 'third'),
+  });
+  history = gangSheetHistory(history, { type: 'undo' });
+  history = gangSheetHistory(history, { type: 'redo' });
+  expect(history.items).toEqual([...initial.items, copies[1]]);
+});

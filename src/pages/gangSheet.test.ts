@@ -1,4 +1,4 @@
-import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetCartEmbed, gangSheetCustomerLink, gangSheetEmbed, gangSheetStorefront, overlaps, pngWithPrintResolution, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
+import { findPosition, fitArtworkToSheet, fitsSheet, footprint, gangSheetCartEmbed, gangSheetCustomerLink, gangSheetEmbed, gangSheetFilename, gangSheetStorefront, overlaps, pngWithPrintResolution, populatePositions, productUrl, resetArtworkToPrintSize, resizePlacement, snapArtwork, validSheet } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem } from './gangSheet';
 
 const size = { width: 22, length: 24 };
@@ -147,4 +147,22 @@ test('marks PNG density in pixels per metre for 300 DPI', async () => {
   expect(view.getUint32(41)).toBe(11811);
   expect(view.getUint32(45)).toBe(11811);
   expect(view.getUint8(49)).toBe(1);
+});
+
+test('packs selected artwork with independent gaps without changing its rotation', () => {
+  const artwork = { ...first, rotated: true };
+  const spacing = { horizontal: 0.5, vertical: 0.25 };
+  const sheet = { width: 5, length: 7 };
+  expect(populatePositions(artwork, [artwork], sheet, spacing, 2)).toEqual([
+    { x: 2.5, y: 0 }, { x: 0, y: 3.25 },
+  ]);
+  expect(populatePositions(artwork, [artwork], sheet, spacing, 40)).toHaveLength(3);
+  expect(findPosition(first, [first], { width: 6, length: 2 }, { horizontal: 0, vertical: 0 })).toEqual({ x: 3, y: 0 });
+});
+
+test('builds a portable print filename with an optional size suffix', () => {
+  expect(gangSheetFilename('  Café / Crew.png  ', size, true)).toBe('Cafe-Crew-22x24in.png');
+  expect(gangSheetFilename('Crew', size, false)).toBe('Crew.png');
+  expect(gangSheetFilename('NUL', size, false)).toBe('gang-sheet-NUL.png');
+  expect(gangSheetFilename('???', size, false)).toBe('gang-sheet-22x24in.png');
 });
