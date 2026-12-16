@@ -111,6 +111,7 @@ export default function GangSheetBuilderPage() {
   const [spacing, setSpacing] = useState(defaultSheetSpacing);
   const [quantityMode, setQuantityMode] = useState<'add' | 'total'>('add');
   const [copyCount, setCopyCount] = useState(1);
+  const [designQuantities, setDesignQuantities] = useState(new Map<HTMLImageElement, number>());
   const [sheetName, setSheetName] = useState('');
   const [includeSizeInName, setIncludeSizeInName] = useState(true);
   const [message, setMessage] = useState('');
@@ -154,6 +155,18 @@ export default function GangSheetBuilderPage() {
   const artworkWidthInput = useRef<HTMLInputElement>(null);
   const selectedArtwork = useRef<HTMLButtonElement>(null);
   const selected = items.find(({ id }) => id === selectedId) ?? items[0];
+  const designGroups = new Map<HTMLImageElement, SheetItem[]>();
+  for (const item of items) {
+    const group = designGroups.get(item.image);
+    if (group) group.push(item);
+    else designGroups.set(item.image, [item]);
+  }
+  const designPlan = Array.from(designGroups, ([image, placements]) => ({
+    placements,
+    quantity: designQuantities.get(image) ?? placements.length,
+  }));
+  const designTotal = designPlan.reduce((total, design) => total + design.quantity, 0);
+  const designQuantitiesOk = designPlan.every(({ quantity }) => Number.isInteger(quantity) && quantity >= 1 && quantity <= maxSheetItems);
   const spacingOk = Object.values(spacing).every((gap) => Number.isFinite(gap) && gap >= 0 && gap <= maxSheetSpacing);
   const copyCountOk = Number.isInteger(copyCount) && copyCount >= 1 && copyCount <= maxSheetItems;
   const filename = gangSheetFilename(sheetName, size, includeSizeInName);
@@ -530,6 +543,27 @@ export default function GangSheetBuilderPage() {
       : mode === 'fill' || copies.length < count ? limit : ''));
   }
 
+  function populateWholeSheet() {
+    if (busy || !sizeOk || !spacingOk || !designQuantitiesOk || designTotal > maxSheetItems) return;
+    const requested: SheetItem[] = [];
+    for (const { placements, quantity } of designPlan) {
+      requested.push(...placements.slice(0, quantity));
+      for (let copy = placements.length; copy < quantity; copy++) {
+        requested.push({ ...placements[0], id: String(++nextId.current) });
+      }
+    }
+    const arranged = arrangeItems(requested, size, spacing);
+    if (!arranged) {
+      setMessage('The requested quantities could not fit. Try fewer copies, smaller artwork, or smaller gaps.');
+      return;
+    }
+    dispatch({ type: 'populate-sheet', items: arranged });
+    if (selected && !arranged.some(item => item.id === selected.id)) {
+      setSelectedId(arranged.find(item => item.image === selected.image)?.id ?? '');
+    }
+    setMessage(`Arranged ${designTotal} placements across ${designPlan.length} ${designPlan.length === 1 ? 'design' : 'designs'}.`);
+  }
+
   function duplicate(item: SheetItem) {
     const position = findPosition(item, items, size, spacing);
     if (!position) {
@@ -547,6 +581,12 @@ export default function GangSheetBuilderPage() {
     if (!next.some(({ image }) => image === item.image)) {
       URL.revokeObjectURL(item.image.src);
       urls.current.delete(item.image.src);
+      setDesignQuantities(current => {
+        if (!current.has(item.image)) return current;
+        const updated = new Map(current);
+        updated.delete(item.image);
+        return updated;
+      });
     }
     dispatch({ type: 'contents', update: (previous) => previous.filter(({ id }) => id !== item.id) });
     setSelectedId(next[0]?.id ?? '');
@@ -714,6 +754,25 @@ export default function GangSheetBuilderPage() {
               }} /></label>
             <p className="gang-note">PNG, JPEG, or WebP up to 20 MB each.</p>
             {!!items.length && <>
+              <fieldset className="gang-populate">
+                <legend>Whole-sheet quantities</legend>
+                <p className="gang-note">Set totals for each design. New copies use the first placement’s size and rotation.</p>
+                {designPlan.map(({ placements, quantity }, index) => <label key={placements[0].id} className="gang-design-quantity">
+                  <span>{placements[0].name}</span>
+                  <input type="number" min="1" max={maxSheetItems} step="1"
+                    aria-label={`Quantity for ${placements[0].name}, design ${index + 1}`}
+                    value={Number.isNaN(quantity) ? '' : quantity}
+                    onChange={(event) => {
+                      const value = event.target.valueAsNumber;
+                      setDesignQuantities(current => new Map(current).set(placements[0].image, value));
+                    }} />
+                </label>)}
+                <p className={designQuantitiesOk && designTotal <= maxSheetItems ? 'gang-note' : 'gang-warning'}>
+                  {designQuantitiesOk ? `${designTotal} of ${maxSheetItems} placements` : `Enter a whole number from 1 to ${maxSheetItems} for each design.`}
+                </p>
+                <button type="button" disabled={!spacingOk || !designQuantitiesOk || designTotal > maxSheetItems}
+                  onClick={populateWholeSheet}>Auto-populate whole sheet</button>
+              </fieldset>
               <label>Selected artwork<select ref={artworkPicker} value={selected?.id ?? ''} onChange={(event) => setSelectedId(event.target.value)}>
                 {items.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {item.name}</option>)}
               </select></label>

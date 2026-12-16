@@ -75,3 +75,15 @@ test('undoes and restores all populated copies in one step', () => {
   history = gangSheetHistory(history, { type: 'redo' });
   expect(history.items).toEqual([...initial.items, copies[1]]);
 });
+
+test('undoes and redoes a whole-sheet population with added, removed, and moved placements', () => {
+  const arranged = [{ ...first, y: 3 }, { ...second, id: 'third', x: 5 }];
+  let history = gangSheetHistory(initial, { type: 'populate-sheet', items: arranged });
+  expect(history.items).toEqual(arranged);
+  history = gangSheetHistory(history, { type: 'undo' });
+  expect(history.items).toEqual(initial.items);
+  history = gangSheetHistory(history, { type: 'redo' });
+  expect(history.items).toEqual(arranged);
+  history = gangSheetHistory(history, { type: 'populate-sheet', items: arranged.map(item => ({ ...item })) });
+  expect(history.undo).toHaveLength(1);
+});
