@@ -10,8 +10,9 @@ test('shows the FAQ demo, widget previews, and the existing catalog links', () =
   expect(screen.getByText('How do I add a widget to my site?').closest('details')).not.toHaveAttribute('open');
 
   const library = within(screen.getByRole('region', { name: 'Widget library' }));
-  expect(library.getAllByRole('listitem')).toHaveLength(18);
+  expect(library.getAllByRole('listitem')).toHaveLength(19);
   expect(library.getByRole('link', { name: 'Customize Gang Sheet Builder' })).toHaveAttribute('href', '/gang-sheet-builder');
+  expect(library.getByRole('link', { name: 'Customize Logo Showcase' })).toHaveAttribute('href', '/logo-showcase');
   expect(library.getByRole('link', { name: 'Customize Blog' })).toHaveAttribute('href', '/blog-widget');
   expect(library.getByRole('link', { name: 'Customize Pricing Table' })).toHaveAttribute('href', '/pricing-table');
   expect(library.getByRole('link', { name: 'Customize Google Reviews' })).toHaveAttribute('href', '/google-reviews');
@@ -29,13 +30,13 @@ test('filters collections and availability, and changes the catalog order and la
 
   const library = within(screen.getByRole('region', { name: 'Widget library' }));
   fireEvent.click(library.getByRole('button', { name: 'Social proof' }));
-  expect(library.getByRole('status')).toHaveTextContent('4 results');
+  expect(library.getByRole('status')).toHaveTextContent('5 results');
   fireEvent.click(library.getByRole('checkbox', { name: 'Ready to customize' }));
-  expect(library.getByRole('status')).toHaveTextContent('3 results');
+  expect(library.getByRole('status')).toHaveTextContent('4 results');
   expect(library.queryByRole('heading', { name: 'Instagram Feed' })).not.toBeInTheDocument();
   fireEvent.change(library.getByRole('combobox', { name: 'Sort' }), { target: { value: 'title' } });
   const widgets = library.getByRole('list', { name: 'Matching widgets' });
-  expect(within(widgets).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Google Reviews', 'Logo Ticker', 'Number Counter']);
+  expect(within(widgets).getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Google Reviews', 'Logo Showcase', 'Logo Ticker', 'Number Counter']);
   fireEvent.click(library.getByRole('button', { name: 'List view' }));
   expect(widgets).toHaveAttribute('data-view', 'list');
   expect(library.getByRole('button', { name: 'List view', pressed: true })).toBeInTheDocument();
@@ -63,5 +64,5 @@ test('combines category filters and search, and resets empty results', () => {
   expect(search).toHaveValue('');
   expect(search).toHaveFocus();
   expect(library.getByRole('button', { name: 'All', pressed: true })).toBeInTheDocument();
-  expect(library.getByRole('status')).toHaveTextContent('18 results');
+  expect(library.getByRole('status')).toHaveTextContent('19 results');
 });
