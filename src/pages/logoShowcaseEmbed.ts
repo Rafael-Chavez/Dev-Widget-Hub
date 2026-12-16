@@ -89,7 +89,7 @@ function color(value: string, fallback: string) {
 
 export function showcaseLink(value: string) {
   const link = value.trim();
-  if (/[\x00-\x1f\x7f]/.test(link)) return '';
+  if (Array.from(link).some((character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127)) return '';
   if (/^mailto:[^@\s?]+@[^@\s?]+(?:\?[^\s]*)?$/i.test(link)) return link;
   if (/^tel:\+?[0-9 ().-]*[0-9][0-9 ().-]*$/i.test(link)) return link;
   return tickerLink(link);
