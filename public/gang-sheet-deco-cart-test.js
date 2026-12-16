@@ -193,7 +193,9 @@
       throw new Error('The PNG size does not match the configured product.');
     }
 
-    const name = 'gang-sheet-' + (test ? 'setup-test-' : '') + width + 'x' + length + '-' + id + '.png';
+    const namedPng = !test && png instanceof File && /^[a-z0-9][a-z0-9_.-]{0,115}\.png$/i.test(png.name);
+    const stem = namedPng ? png.name.slice(0, -4) : 'gang-sheet-' + (test ? 'setup-test-' : '') + width + 'x' + length;
+    const name = stem + '-' + id + '.png';
     const files = new DataTransfer();
     files.items.add(new File([png], name, { type: 'image/png' }));
     input.files = files.files;
