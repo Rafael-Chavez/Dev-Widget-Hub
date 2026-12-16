@@ -15,6 +15,13 @@ const previews = {
       {['Journal', 'Guides', 'Stories'].map((label) => <span key={label} className="rounded bg-white px-1 py-1.5 text-center text-[9px] font-semibold text-blue-950">{label}</span>)}
     </div>
   ),
+  'logo-showcase': (
+    <div className="grid w-4/5 max-w-60 grid-cols-3 gap-1.5 text-center">
+      <strong className="col-span-3 py-1 text-xs text-blue-950">Our partners</strong>
+      {['Fieldwork', 'June & Pine', 'Harbor West', 'Common Ground', 'Formline', 'Alto Supply'].map((name) =>
+        <span key={name} className="grid min-h-6 place-items-center rounded bg-blue-50 px-1 text-[8px] font-bold leading-tight text-blue-900">{name}</span>)}
+    </div>
+  ),
   'logo-ticker': (
     <div className="deco-mini-logos">
       <b>Northstar</b><b>Layers</b><b>Orbit.</b>
@@ -142,6 +149,10 @@ export const homeWidgets = [
   {
     id: 'logo-ticker', route: '/logo-ticker', category: 'website', collection: 'trust', available: true,
     title: 'Logo Ticker', description: 'Showcase partners in a scrolling ticker or a responsive logo grid.',
+  },
+  {
+    id: 'logo-showcase', route: '/logo-showcase', category: 'website', collection: 'trust', available: true,
+    title: 'Logo Showcase', description: 'Present clickable logos in a grid, paged carousel, or continuous ticker.',
   },
   {
     id: 'faq-accordion', route: '/faq-accordion', category: 'website', collection: 'communication', available: true,
