@@ -227,14 +227,33 @@ export function findPosition(item: Placement, placed: Placement[], size: SheetSi
   return undefined;
 }
 
-export function arrangeItems(items: SheetItem[], size: SheetSize, spacing = defaultSheetSpacing): SheetItem[] | undefined {
+function arrangePlacements(items: SheetItem[], size: SheetSize, spacing: SheetSpacing, allowRotation: boolean) {
   const placed: SheetItem[] = [];
   for (const item of items) {
     const position = findPosition(item, placed, size, spacing);
+    if (allowRotation && item.width !== item.height) {
+      const rotated = { ...item, rotated: !item.rotated };
+      const alternative = findPosition(rotated, placed, size, spacing);
+      // Favor an earlier row, then its leftmost position. Shorter pieces leave more room below.
+      if (alternative && (!position || (alternative.y - position.y || alternative.x - position.x ||
+        footprint(rotated).height - footprint(item).height) < 0)) {
+        placed.push({ ...rotated, ...alternative });
+        continue;
+      }
+    }
     if (!position) return undefined;
     placed.push({ ...item, ...position });
   }
   return placed;
+}
+
+export function arrangeItems(
+  items: SheetItem[], size: SheetSize, spacing = defaultSheetSpacing, allowRotation = false,
+): SheetItem[] | undefined {
+  const arranged = arrangePlacements(items, size, spacing, false);
+  if (arranged || !allowRotation) return arranged;
+  return arrangePlacements(items, size, spacing, true)
+    ?? arrangePlacements(items.map(item => ({ ...item, rotated: !item.rotated })), size, spacing, false);
 }
 
 export function populatePositions(
