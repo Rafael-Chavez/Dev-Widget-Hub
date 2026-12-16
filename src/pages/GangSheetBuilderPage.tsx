@@ -109,6 +109,7 @@ export default function GangSheetBuilderPage() {
   const { items } = history;
   const [selectedId, setSelectedId] = useState('');
   const [spacing, setSpacing] = useState(defaultSheetSpacing);
+  const [quantityMode, setQuantityMode] = useState<'add' | 'total'>('add');
   const [copyCount, setCopyCount] = useState(1);
   const [sheetName, setSheetName] = useState('');
   const [includeSizeInName, setIncludeSizeInName] = useState(true);
@@ -503,9 +504,19 @@ export default function GangSheetBuilderPage() {
     moveItem(active.item.id, resizePlacement(active.item, active.corner, dx, dy, size), `resize-${active.pointerId}`);
   }
 
-  function populate(item: SheetItem, count: number, fill: boolean) {
-    if (busy || !sizeOk || !spacingOk || count < 1 || !Number.isInteger(count)) return;
+  function populate(item: SheetItem, quantity: number, mode: 'add' | 'total' | 'fill') {
+    if (busy || !sizeOk || !spacingOk || quantity < 1 || !Number.isInteger(quantity)) return;
+    const existing = items.filter(({ image }) => image === item.image).length;
+    const count = mode === 'total' ? quantity - existing : quantity;
+    if (count <= 0) {
+      setMessage(`This design already has ${existing} ${existing === 1 ? 'placement' : 'placements'} on the sheet.`);
+      return;
+    }
     const positions = populatePositions(item, items, size, spacing, count);
+    if (mode === 'total' && positions.length < count) {
+      setMessage(`A total of ${quantity} placements will not fit at the current size and spacing. Try a lower quantity, smaller artwork, or less spacing.`);
+      return;
+    }
     if (!positions.length) {
       setMessage('No more copies fit at the current size and spacing.');
       return;
@@ -515,7 +526,8 @@ export default function GangSheetBuilderPage() {
     const added = `Added ${copies.length} ${copies.length === 1 ? 'copy' : 'copies'}.`;
     const capped = copies.length + items.length === maxSheetItems;
     const limit = capped ? ` The sheet reached its ${maxSheetItems}-placement limit.` : ' No more copies fit at the current spacing.';
-    setMessage(added + (fill || copies.length < count ? limit : ''));
+    setMessage(added + (mode === 'total' ? ` ${quantity} total for this design.`
+      : mode === 'fill' || copies.length < count ? limit : ''));
   }
 
   function duplicate(item: SheetItem) {
@@ -727,13 +739,21 @@ export default function GangSheetBuilderPage() {
               <ArtworkResolution item={selected} />
               <fieldset className="gang-populate">
                 <legend>Auto-populate with selected artwork</legend>
-                <label>Additional copies<input type="number" min="1" max={maxSheetItems} step="1"
+                <label>Quantity mode<select value={quantityMode}
+                  onChange={(event) => setQuantityMode(event.target.value === 'total' ? 'total' : 'add')}>
+                  <option value="add">Add copies</option>
+                  <option value="total">Reach a total quantity</option>
+                </select></label>
+                <label>{quantityMode === 'total' ? 'Total quantity (including current placements)' : 'Additional copies'}
+                  <input type="number" min="1" max={maxSheetItems} step="1"
                   value={Number.isNaN(copyCount) ? '' : copyCount}
                   onChange={(event) => setCopyCount(event.target.valueAsNumber)} /></label>
                 <div className="gang-actions">
-                  <button type="button" onClick={() => populate(selected, copyCount, false)}
-                    disabled={!copyCountOk || !spacingOk || items.length >= maxSheetItems}>Add copies</button>
-                  <button type="button" onClick={() => populate(selected, maxSheetItems, true)}
+                  <button type="button" onClick={() => populate(selected, copyCount, quantityMode)}
+                    disabled={!copyCountOk || !spacingOk || items.length >= maxSheetItems}>
+                    {quantityMode === 'total' ? 'Reach total quantity' : 'Add copies'}
+                  </button>
+                  <button type="button" onClick={() => populate(selected, maxSheetItems, 'fill')}
                     disabled={!spacingOk || items.length >= maxSheetItems}>Fill remaining space</button>
                 </div>
               </fieldset>
