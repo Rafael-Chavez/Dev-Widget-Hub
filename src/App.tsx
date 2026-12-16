@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
 import HomePage from './pages/HomePage';
 import LogoTickerPage from './pages/LogoTickerPage';
+import LogoShowcasePage from './pages/LogoShowcasePage';
 import EmailTemplatesPage from './pages/EmailTemplatesPage';
 import InstagramFeedPage from './pages/InstagramFeedPage';
 import PricingTablePage from './pages/PricingTablePage';
@@ -34,6 +35,7 @@ function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/logo-ticker" element={<LogoTickerPage />} />
+        <Route path="/logo-showcase" element={<LogoShowcasePage />} />
         <Route path="/email-templates" element={<EmailTemplatesPage />} />
         <Route path="/instagram-feed" element={<InstagramFeedPage />} />
         <Route path="/pricing-table" element={<PricingTablePage />} />
