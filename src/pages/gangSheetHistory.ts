@@ -1,17 +1,19 @@
 import type { Placement, SheetItem } from './gangSheet';
 
 type Change = { id: string; before: Placement; after: Placement };
+type Step = { changes: Change[] } | { copies: SheetItem[] };
 type UpdateItems = (items: SheetItem[]) => SheetItem[];
 type History = {
   items: SheetItem[];
-  undo: Change[][];
-  redo: Change[][];
+  undo: Step[];
+  redo: Step[];
   pending?: { group: string; before: SheetItem[] };
 };
 type Action =
   | { type: 'edit'; update: UpdateItems; group?: string }
   | { type: 'finish'; group: string }
   | { type: 'contents'; update: UpdateItems }
+  | { type: 'populate'; copies: SheetItem[] }
   | { type: 'undo' | 'redo' };
 
 export const emptySheetHistory: History = { items: [], undo: [], redo: [] };
@@ -41,7 +43,7 @@ export function hasPendingLayoutEdit(history: History) {
 function record(history: History, before: SheetItem[]) {
   const changes = changesBetween(before, history.items);
   return changes.length
-    ? { ...history, undo: [...history.undo.slice(1 - undoLimit), changes], redo: [], pending: undefined }
+    ? { ...history, undo: [...history.undo.slice(1 - undoLimit), { changes }], redo: [], pending: undefined }
     : { ...history, pending: undefined };
 }
 
@@ -64,16 +66,40 @@ export function gangSheetHistory(history: History, action: Action): History {
     const items = action.update(current.items);
     if (items === current.items) return current;
     const ids = new Set(items.map(({ id }) => id));
-    const undo = current.undo.map((step) => step.filter(({ id }) => ids.has(id))).filter((step) => step.length);
+    const undo: Step[] = [];
+    for (const step of current.undo) {
+      if ('copies' in step) {
+        const copies = step.copies.filter(({ id }) => ids.has(id));
+        if (copies.length) undo.push({ copies });
+      } else {
+        const changes = step.changes.filter(({ id }) => ids.has(id));
+        if (changes.length) undo.push({ changes });
+      }
+    }
     return { items, undo, redo: [] };
+  }
+
+  if (action.type === 'populate') {
+    if (!action.copies.length) return current;
+    return {
+      items: [...current.items, ...action.copies],
+      undo: [...current.undo.slice(1 - undoLimit), { copies: action.copies }],
+      redo: [],
+    };
   }
 
   const undoing = action.type === 'undo';
   const source = undoing ? current.undo : current.redo;
   const step = source[source.length - 1];
   if (!step) return current;
-  const layouts = new Map(step.map((change) => [change.id, undoing ? change.before : change.after]));
-  const items = current.items.map((item) => ({ ...item, ...layouts.get(item.id) }));
+  let items: SheetItem[];
+  if ('copies' in step) {
+    const ids = new Set(step.copies.map(({ id }) => id));
+    items = undoing ? current.items.filter(({ id }) => !ids.has(id)) : [...current.items, ...step.copies];
+  } else {
+    const layouts = new Map(step.changes.map((change) => [change.id, undoing ? change.before : change.after]));
+    items = current.items.map((item) => ({ ...item, ...layouts.get(item.id) }));
+  }
   return undoing
     ? { items, undo: source.slice(0, -1), redo: [...current.redo, step] }
     : { items, undo: [...current.undo, step], redo: source.slice(0, -1) };

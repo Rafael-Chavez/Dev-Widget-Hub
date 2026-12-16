@@ -61,6 +61,13 @@
 .gang-dpi-reset-status:empty { margin: 0; }
 .gang-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .gang-history { margin-bottom: 10px; }
+.gang-panel legend { padding: 0; font-size: .9rem; font-weight: 700; }
+.gang-panel :is(.gang-populate, .gang-filename) {
+  gap: 8px; padding: 10px; margin: 4px 0 10px; border: 1px solid var(--gang-line); border-radius: 8px;
+}
+.gang-panel :is(.gang-populate, .gang-filename) legend { padding-inline: 4px; }
+.gang-filename-preview { overflow-wrap: anywhere; }
+
 .gang-note, .gang-warning { margin-block: 8px 0; font-size: .85rem; }
 .gang-size { margin-bottom: 8px; color: var(--gang-muted); font-size: .9rem; font-variant-numeric: tabular-nums; }
 .gang-note { color: var(--gang-muted); }

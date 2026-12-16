@@ -3,8 +3,8 @@ import type { PointerEvent, Ref } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import {
-  arrangeItems, decoCartProduct, defaultSheet, findPosition, fitArtworkToSheet, fitsSheet, footprint,
-  gangSheetCustomerLink, gangSheetStorefront, overlaps, productUrl,
+  arrangeItems, decoCartProduct, defaultSheet, defaultSheetSpacing, findPosition, fitArtworkToSheet, fitsSheet, footprint,
+  gangSheetCustomerLink, gangSheetFilename, gangSheetStorefront, maxSheetItems, maxSheetSpacing, overlaps, populatePositions, productUrl,
   renderSheet, resetArtworkToPrintSize, resizePlacement, sheetDpi, snapArtwork, validSheet,
 } from './gangSheet';
 import type { Placement, ResizeCorner, SheetItem, SheetSize, SnapGuides } from './gangSheet';
@@ -22,7 +22,6 @@ import { gangSheetSetupContext, gangSheetSetupEmbed, gangSheetVerificationKey } 
 import type { GangSheetSetupSnapshot } from './gangSheetSetups';
 import './GangSheetBuilderPage.css';
 
-const maxItems = 40;
 const cartStores = ['https://www.detailatl.com', 'https://dnpreview_rchavez-d.secure-decoration.com'];
 const maxFileSize = 20 * 1024 * 1024;
 const snapDistancePx = 8;
@@ -109,6 +108,10 @@ export default function GangSheetBuilderPage() {
   const [history, dispatch] = useReducer(gangSheetHistory, emptySheetHistory);
   const { items } = history;
   const [selectedId, setSelectedId] = useState('');
+  const [spacing, setSpacing] = useState(defaultSheetSpacing);
+  const [copyCount, setCopyCount] = useState(1);
+  const [sheetName, setSheetName] = useState('');
+  const [includeSizeInName, setIncludeSizeInName] = useState(true);
   const [message, setMessage] = useState('');
   const [dpiResetStatus, setDpiResetStatus] = useState('');
   const [copyMessage, setCopyMessage] = useState('');
@@ -149,7 +152,11 @@ export default function GangSheetBuilderPage() {
   const artworkPicker = useRef<HTMLSelectElement>(null);
   const artworkWidthInput = useRef<HTMLInputElement>(null);
   const selectedArtwork = useRef<HTMLButtonElement>(null);
-  const selected = items.find(({ id }) => id === selectedId);
+  const selected = items.find(({ id }) => id === selectedId) ?? items[0];
+  const spacingOk = Object.values(spacing).every((gap) => Number.isFinite(gap) && gap >= 0 && gap <= maxSheetSpacing);
+  const copyCountOk = Number.isInteger(copyCount) && copyCount >= 1 && copyCount <= maxSheetItems;
+  const filename = gangSheetFilename(sheetName, size, includeSizeInName);
+  const namedFile = filename !== gangSheetFilename('', size, true);
   const selectedFootprint = selected && footprint(selected);
   const lowResolutionItems = items.map((item, index) => ({ item, index, ...artworkResolution(item) }))
     .filter(resolution => resolution.belowTarget);
@@ -391,9 +398,10 @@ export default function GangSheetBuilderPage() {
   }
 
   async function addArtwork(files: FileList) {
-    const available = maxItems - items.length;
+    if (busy || !sizeOk || !spacingOk) return;
+    const available = maxSheetItems - items.length;
     const batch = Array.from(files).slice(0, available);
-    const notices = files.length > available ? ['The sheet can hold up to 40 placements.'] : [];
+    const notices = files.length > available ? [`The sheet can hold up to ${maxSheetItems} placements.`] : [];
     const uploaded: SheetItem[] = [];
     setUploading(true);
     for (const file of batch) {
@@ -411,9 +419,16 @@ export default function GangSheetBuilderPage() {
         if (!mounted.current) break;
         const ratio = image.naturalHeight / image.naturalWidth;
         const width = Math.min(size.width, size.length / ratio, 4, image.naturalWidth / sheetDpi);
-        uploaded.push({
+        const item: SheetItem = {
           id: String(++nextId.current), image, name: file.name, width, height: width * ratio, rotated: false, x: 0, y: 0,
-        });
+        };
+        const position = findPosition(item, [...items, ...uploaded], size, spacing);
+        if (position) uploaded.push({ ...item, ...position });
+        else {
+          URL.revokeObjectURL(url);
+          urls.current.delete(url);
+          notices.push(`${file.name} could not fit with the current spacing.`);
+        }
       } catch {
         URL.revokeObjectURL(url);
         urls.current.delete(url);
@@ -422,11 +437,7 @@ export default function GangSheetBuilderPage() {
     }
     if (!mounted.current) return;
     if (uploaded.length) {
-      dispatch({ type: 'contents', update: (previous) => {
-        const next = [...previous];
-        for (const item of uploaded) next.push({ ...item, ...findPosition(item, next, size) });
-        return next;
-      } });
+      dispatch({ type: 'contents', update: (previous) => [...previous, ...uploaded] });
       setSelectedId(uploaded[0].id);
     }
     setUploading(false);
@@ -492,8 +503,23 @@ export default function GangSheetBuilderPage() {
     moveItem(active.item.id, resizePlacement(active.item, active.corner, dx, dy, size), `resize-${active.pointerId}`);
   }
 
+  function populate(item: SheetItem, count: number, fill: boolean) {
+    if (busy || !sizeOk || !spacingOk || count < 1 || !Number.isInteger(count)) return;
+    const positions = populatePositions(item, items, size, spacing, count);
+    if (!positions.length) {
+      setMessage('No more copies fit at the current size and spacing.');
+      return;
+    }
+    const copies = positions.map((position) => ({ ...item, ...position, id: String(++nextId.current) }));
+    dispatch({ type: 'populate', copies });
+    const added = `Added ${copies.length} ${copies.length === 1 ? 'copy' : 'copies'}.`;
+    const capped = copies.length + items.length === maxSheetItems;
+    const limit = capped ? ` The sheet reached its ${maxSheetItems}-placement limit.` : ' No more copies fit at the current spacing.';
+    setMessage(added + (fill || copies.length < count ? limit : ''));
+  }
+
   function duplicate(item: SheetItem) {
-    const position = findPosition(item, items, size);
+    const position = findPosition(item, items, size, spacing);
     if (!position) {
       setMessage('There is no free space for a copy at this size. Try moving or resizing the artwork.');
       return;
@@ -514,6 +540,11 @@ export default function GangSheetBuilderPage() {
     setSelectedId(next[0]?.id ?? '');
   }
 
+  async function printPngForCart() {
+    const png = await renderSheet(size, items);
+    return namedFile ? new File([png], filename, { type: png.type }) : png;
+  }
+
   async function download() {
     setExporting(true);
     setMessage('');
@@ -522,7 +553,7 @@ export default function GangSheetBuilderPage() {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = 'gang-sheet-' + size.width + 'x' + size.length + 'in.png';
+      link.download = filename;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
       setMessage(checkout ? 'PNG downloaded. Attach it to the product before adding the sheet to your cart.' : 'PNG downloaded.');
@@ -538,7 +569,7 @@ export default function GangSheetBuilderPage() {
     setCartPending(true);
     setMessage('Preparing the print PNG…');
     try {
-      const png = await renderSheet(size, items);
+      const png = await printPngForCart();
       if (!mounted.current) return;
       const id = window.crypto.randomUUID();
       const timeout = window.setTimeout(() => {
@@ -565,7 +596,7 @@ export default function GangSheetBuilderPage() {
     setCartPending(true);
     setMessage('Opening the storefront and preparing the print PNG…');
     try {
-      const result = await sendSheetToStorefront(storefront.url, storefront.product.id, () => renderSheet(size, items), request.signal);
+      const result = await sendSheetToStorefront(storefront.url, storefront.product.id, printPngForCart, request.signal);
       if (!mounted.current) return;
       setCartComplete(result.ok || result.checkCart);
       setMessage(result.ok ? 'Your gang sheet and PNG are in the storefront cart.'
@@ -653,20 +684,31 @@ export default function GangSheetBuilderPage() {
         <section className="gang-panel" aria-label="Artwork controls">
           <h2>Artwork</h2>
           <fieldset disabled={busy || !sizeOk}>
-            <label>Add artwork<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={items.length >= maxItems}
+            <div className="gang-fields" role="group" aria-label="Automatic placement spacing">
+              <label>Horizontal gap (in)<input type="number" min="0" max={maxSheetSpacing} step="any"
+                value={Number.isNaN(spacing.horizontal) ? '' : spacing.horizontal}
+                onChange={(event) => setSpacing({ ...spacing, horizontal: event.target.valueAsNumber })} /></label>
+              <label>Vertical gap (in)<input type="number" min="0" max={maxSheetSpacing} step="any"
+                value={Number.isNaN(spacing.vertical) ? '' : spacing.vertical}
+                onChange={(event) => setSpacing({ ...spacing, vertical: event.target.valueAsNumber })} /></label>
+            </div>
+            <p className={spacingOk ? 'gang-note' : 'gang-warning'}>
+              {spacingOk ? 'Used when uploading, duplicating, filling, or arranging artwork.' : 'Enter a gap from 0 to 2 in for each direction.'}
+            </p>
+            <label>Add artwork<input type="file" accept="image/png,image/jpeg,image/webp" multiple disabled={!spacingOk || items.length >= maxSheetItems}
               onChange={(event) => {
                 if (event.target.files?.length) void addArtwork(event.target.files);
                 event.target.value = '';
               }} /></label>
             <p className="gang-note">PNG, JPEG, or WebP up to 20 MB each.</p>
             {!!items.length && <>
-              <label>Selected artwork<select ref={artworkPicker} value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+              <label>Selected artwork<select ref={artworkPicker} value={selected?.id ?? ''} onChange={(event) => setSelectedId(event.target.value)}>
                 {items.map((item, index) => <option key={item.id} value={item.id}>{index + 1}. {item.name}</option>)}
               </select></label>
-              <button type="button" onClick={() => {
-                const arranged = arrangeItems(items, size);
+              <button type="button" disabled={!spacingOk} onClick={() => {
+                const arranged = arrangeItems(items, size, spacing);
                 if (arranged) dispatch({ type: 'edit', update: () => arranged });
-                setMessage(arranged ? 'Artwork arranged.' : 'Auto-arrange could not fit every piece. Try resizing or moving the artwork.');
+                setMessage(arranged ? 'Artwork arranged.' : 'Auto-arrange could not fit every piece. Try reducing spacing or resizing artwork.');
               }}>Auto-arrange</button>
             </>}
             {selected && <div key={selected.id} className="gang-selection">
@@ -683,6 +725,18 @@ export default function GangSheetBuilderPage() {
                   onCommit={() => dispatch({ type: 'finish', group: 'top' })} />
               </div>
               <ArtworkResolution item={selected} />
+              <fieldset className="gang-populate">
+                <legend>Auto-populate with selected artwork</legend>
+                <label>Additional copies<input type="number" min="1" max={maxSheetItems} step="1"
+                  value={Number.isNaN(copyCount) ? '' : copyCount}
+                  onChange={(event) => setCopyCount(event.target.valueAsNumber)} /></label>
+                <div className="gang-actions">
+                  <button type="button" onClick={() => populate(selected, copyCount, false)}
+                    disabled={!copyCountOk || !spacingOk || items.length >= maxSheetItems}>Add copies</button>
+                  <button type="button" onClick={() => populate(selected, maxSheetItems, true)}
+                    disabled={!spacingOk || items.length >= maxSheetItems}>Fill remaining space</button>
+                </div>
+              </fieldset>
               <div className="gang-actions">
                 <button type="button" onClick={() => {
                   moveItem(selected.id, fitArtworkToSheet(selected, size));
@@ -694,10 +748,25 @@ export default function GangSheetBuilderPage() {
               </div>
               <div className="gang-actions">
                 <button type="button" onClick={() => moveItem(selected.id, { rotated: !selected.rotated })}>Rotate 90°</button>
-                <button type="button" onClick={() => duplicate(selected)} disabled={items.length >= maxItems}>Duplicate</button>
+                <button type="button" onClick={() => duplicate(selected)} disabled={!spacingOk || items.length >= maxSheetItems}>Duplicate</button>
                 <button type="button" onClick={() => remove(selected)}>Remove</button>
               </div>
             </div>}
+          </fieldset>
+          <fieldset className="gang-filename" disabled={busy}>
+            <legend>Print file name</legend>
+            <label>Sheet name<input type="text" maxLength={80} value={sheetName} placeholder="Gang sheet"
+              onChange={(event) => setSheetName(event.target.value)} /></label>
+            <div className="gang-actions">
+              <label className="gang-check">
+                <input type="checkbox" checked={includeSizeInName} onChange={(event) => setIncludeSizeInName(event.target.checked)} />
+                Include sheet size
+              </label>
+              {selected && <button type="button" onClick={() => setSheetName(selected.name.replace(/\.[^.]+$/, '').slice(0, 80))}>
+                Use selected artwork name
+              </button>}
+            </div>
+            {sizeOk && <p className="gang-note gang-filename-preview">{filename}</p>}
           </fieldset>
           <div className="gang-actions">
             {useCart && cartOrigin && !cartComplete && <button type="button" style={cartButtonStyle}
@@ -777,8 +846,8 @@ export default function GangSheetBuilderPage() {
               {!items.length && <p>Add artwork to start your sheet.</p>}
               {items.map((item) => {
                 const { width, height } = footprint(item);
-                return <button key={item.id} type="button" className="gang-art" ref={selectedId === item.id ? selectedArtwork : undefined}
-                  aria-label={item.name + ', placement ' + item.id} aria-pressed={selectedId === item.id} disabled={panMode}
+                return <button key={item.id} type="button" className="gang-art" ref={selected?.id === item.id ? selectedArtwork : undefined}
+                  aria-label={item.name + ', placement ' + item.id} aria-pressed={selected?.id === item.id} disabled={panMode}
                   style={{ left: (item.x / size.width * 100) + '%', top: (item.y / size.length * 100) + '%',
                     width: (width / size.width * 100) + '%', height: (height / size.length * 100) + '%' }}
                   onClick={() => setSelectedId(item.id)} onPointerDown={(event) => startDrag(event, item)}
@@ -826,9 +895,9 @@ export default function GangSheetBuilderPage() {
           <h2 id="gang-instructions-heading">How to build your sheet</h2>
           <ol>
             <li>Choose <strong>Add artwork</strong> to upload your PNG, JPEG, or WebP files.</li>
-            <li>Drag artwork to position it. Use the corner handles to resize it or <strong>Auto-arrange</strong> to place the pieces for you.</li>
+            <li>Set the gaps, then use <strong>Auto-arrange</strong> to space the artwork or <strong>Add copies</strong> to repeat the selected design.</li>
             <li>Choose <strong>Fit to view</strong> to see the whole sheet, or scroll over the canvas to zoom around your pointer. Check the print sizes and make sure the pieces fit without overlapping.</li>
-            <li>Choose <strong>Add to Cart</strong> if available, or <strong>Download print PNG</strong> to save the finished sheet.</li>
+            <li>Give the sheet a name, then choose <strong>Add to Cart</strong> if available or <strong>Download print PNG</strong>.</li>
           </ol>
           {!embedded && params.get('cart') !== 'direct' && <>
             <h3>Connect your DecoNetwork store</h3>
