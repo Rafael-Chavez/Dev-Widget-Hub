@@ -157,10 +157,18 @@ export default function SalesNotificationPage() {
         <Field label="Get purchases from">
           <select className={widgetField} value={settings.source} onChange={(event) => updateSetting('source', event.target.value as SalesSettings['source'])}>
             <option value="manual">Manually entered purchases</option>
-            <option value="deconetwork">DecoNetwork</option>
+            <option value="deconetwork">DecoNetwork (Enterprise API)</option>
             <option value="feed">Public sales feed</option>
           </select>
         </Field>
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-950">
+          <p className="font-semibold">DecoNetwork API required for automatic purchases</p>
+          <p className="mt-1">Automatic DecoNetwork alerts require the Order Management API, available on Enterprise and eligible legacy plans. Manual purchases and public sales feeds are available separately.</p>
+          <a className="mt-2 inline-block font-semibold underline underline-offset-2"
+            href="https://help.deconetwork.com/hc/en-us/articles/59787851133723-DecoNetwork-Order-Management-API-Guide">
+            DecoNetwork API requirements
+          </a>
+        </div>
         {settings.source === 'manual' ? <>
           <p className="text-sm text-slate-600">Enter real purchases from the last seven days. Use your local time. Customer details aren’t needed.</p>
           {sales.map((sale, index) => <fieldset key={sale.id} className="space-y-3 rounded-xl border border-slate-200 p-3">
