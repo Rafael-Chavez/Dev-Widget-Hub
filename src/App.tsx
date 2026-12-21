@@ -27,6 +27,7 @@ import ImageHotspotPage from './pages/ImageHotspotPage';
 import BeforeAfterSliderPage from './pages/BeforeAfterSliderPage';
 import BackToTopPage from './pages/BackToTopPage';
 import NumberCounterPage from './pages/NumberCounterPage';
+import SalesNotificationPage from './pages/SalesNotificationPage';
 import WhatsAppChatPage from './pages/WhatsAppChatPage';
 
 function App() {
@@ -60,6 +61,7 @@ function App() {
         <Route path="/before-after-slider" element={<BeforeAfterSliderPage />} />
         <Route path="/number-counter" element={<NumberCounterPage />} />
         <Route path="/back-to-top" element={<BackToTopPage />} />
+        <Route path="/sales-notification" element={<SalesNotificationPage />} />
         <Route path="/whatsapp-chat" element={<WhatsAppChatPage />} />
       </Routes>
     </Router>
