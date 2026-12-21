@@ -1,6 +1,17 @@
 import React from 'react';
 
 const previews = {
+  'sales-notification': (
+    <div className="w-4/5 max-w-60 rounded-lg border border-teal-200 bg-teal-50 p-2.5 text-teal-950 shadow-sm">
+      <div className="flex items-center gap-2">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md bg-teal-100 text-teal-800">✓</span>
+        <div>
+          <small className="block text-[9px] font-semibold text-teal-800">Example purchase</small>
+          <strong className="block text-xs">Canvas Market Tote</strong>
+        </div>
+      </div>
+    </div>
+  ),
   'gang-sheet-builder': (
     <div className="grid w-32 rotate-[-4deg] grid-cols-3 gap-1.5 rounded-md border border-blue-200 bg-white p-2 shadow-sm">
       <span className="col-span-2 flex h-10 items-center justify-center rounded bg-indigo-100 text-lg text-indigo-700">✦</span>
@@ -130,6 +141,10 @@ export const widgetCollections = {
 } as const;
 
 export const homeWidgets = [
+  {
+    id: 'sales-notification', route: '/sales-notification', category: 'website', collection: 'trust', available: true,
+    title: 'Sales Notification', description: 'Show recent purchases in compact, timed storefront alerts.',
+  },
   {
     id: 'blog-widget', route: '/blog-widget', category: 'website', collection: 'content', available: true,
     title: 'Blog', description: 'Write articles, organize them by category, and embed a responsive blog on your site.',

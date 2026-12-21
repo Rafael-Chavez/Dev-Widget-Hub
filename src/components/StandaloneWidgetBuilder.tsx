@@ -10,6 +10,7 @@ interface StandaloneWidgetBuilderProps {
   embed: string;
   previewPage?: string;
   previewHint?: string;
+  emptyEmbedHint?: string;
   previewHeight?: number;
   previewWidth?: number;
   previewAllowsPopups?: boolean;
@@ -21,7 +22,7 @@ interface StandaloneWidgetBuilderProps {
 }
 
 export default function StandaloneWidgetBuilder({
-  title, description, settings, embed, previewPage, previewHint, previewHeight, previewWidth, previewAllowsPopups, dashboard,
+  title, description, settings, embed, previewPage, previewHint, emptyEmbedHint, previewHeight, previewWidth, previewAllowsPopups, dashboard,
 }: StandaloneWidgetBuilderProps) {
   const [previewVersion, setPreviewVersion] = useState(0);
   const [copyFeedback, setCopyFeedback] = useState<{ embed: string; message: string }>();
@@ -98,14 +99,14 @@ export default function StandaloneWidgetBuilder({
               <details ref={codeDetails} className="rounded-xl border border-slate-200 bg-white px-4 py-3">
                 <summary className="cursor-pointer text-sm font-semibold">Embed code</summary>
                 <p className="mt-2 text-sm text-slate-600">
-                  {embed ? 'Paste into a custom HTML block that supports JavaScript.' : 'Add a logo to generate your embed.'}
+                  {embed ? 'Paste into a custom HTML block that supports JavaScript.' : (emptyEmbedHint ?? 'Add a logo to generate your embed.')}
                 </p>
                 {embed && code}
               </details>
             </div> : <section aria-labelledby="widget-embed" className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
               <h2 id="widget-embed" className="text-lg font-bold">Embed code</h2>
               <p className="mt-1 text-sm text-slate-600">
-                {embed ? 'Paste into a custom HTML block that supports JavaScript.' : 'Fix the settings to generate your embed.'}
+                {embed ? 'Paste into a custom HTML block that supports JavaScript.' : (emptyEmbedHint ?? 'Fix the settings to generate your embed.')}
               </p>
               {embed && <div className="mt-3">{copyButton}{code}</div>}
               <div className="mt-2">{feedback}</div>

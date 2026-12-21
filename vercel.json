@@ -2,6 +2,7 @@
   "rewrites": [
     { "source": "/faq-accordion/:path*", "destination": "/index.html" },
     { "source": "/blog-widget", "destination": "/index.html" },
+    { "source": "/sales-notification", "destination": "/index.html" },
     { "source": "/gang-sheet-builder", "destination": "/index.html" }
   ],
   "git": {
