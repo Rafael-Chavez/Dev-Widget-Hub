@@ -14,7 +14,7 @@ export interface SalesSettings {
   delay: number;
   duration: number;
   gap: number;
-  source: 'manual' | 'feed';
+  source: 'manual' | 'feed' | 'deconetwork';
   feedUrl: string;
 }
 
@@ -59,7 +59,7 @@ function seconds(value: number, min: number, max: number) {
 }
 
 export function salesNotificationEmbed(settings: SalesSettings, entries: SaleNotice[], preview = false) {
-  const feedUrl = settings.source === 'feed' && !preview ? publicHttpsUrl(settings.feedUrl) : '';
+  const feedUrl = settings.source !== 'manual' && !preview ? publicHttpsUrl(settings.feedUrl) : '';
   const sales = settings.source === 'manual' || preview
     ? entries.filter((entry) => entry.product.trim() && Number.isFinite(Date.parse(entry.purchasedAt)))
     : [];
@@ -67,7 +67,7 @@ export function salesNotificationEmbed(settings: SalesSettings, entries: SaleNot
 
   const [background, ink, accent, icon, radius] = palettes[settings.style];
   const config = JSON.stringify({
-    sales, feedUrl, preview,
+    sales, feedUrl, preview, decoNetwork: settings.source === 'deconetwork',
     delay: seconds(settings.delay, 0, 120),
     duration: seconds(settings.duration, 3, 60),
     gap: seconds(settings.gap, 2, 120),
@@ -167,7 +167,7 @@ ${styles}
       else image.removeAttribute('src');
       time.dateTime = new Date(timestamp).toISOString();
       time.textContent = new Date(timestamp).toLocaleDateString(undefined, {
-        month: 'short', day: 'numeric', year: 'numeric'
+        month: 'short', day: 'numeric', year: 'numeric', timeZone: config.decoNetwork ? 'UTC' : undefined
       });
       active = sale;
       card.hidden = false;
@@ -204,15 +204,16 @@ ${styles}
 
   async function refresh() {
     try {
-      const response = await fetch(config.feedUrl, { credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
-      if (!response.ok) return;
+      const response = await fetch(config.feedUrl, { credentials: 'omit', cache: config.decoNetwork ? 'default' : 'no-store', referrerPolicy: 'no-referrer' });
+      if (!response.ok) throw new Error('Sales feed unavailable');
       const data = await response.json();
       if (data && Array.isArray(data.sales)) {
         setSales(data.sales);
         schedule(config.delay);
-      }
+      } else if (config.decoNetwork) setSales([]);
     } catch {
       // The storefront stays usable when the feed is unavailable.
+      if (config.decoNetwork) setSales([]);
     } finally {
       if (root.isConnected) setTimeout(refresh, 60000);
     }
