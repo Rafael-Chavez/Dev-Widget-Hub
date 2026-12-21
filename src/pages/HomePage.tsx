@@ -187,7 +187,14 @@ function HomePage() {
                       <li key={widget.id} className="deco-widget">
                         <HomeWidgetPreview id={widget.id} />
                         <div className="deco-widget-info">
-                          <h2>{widget.title}</h2>
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <h2>{widget.title}</h2>
+                            {widget.id === 'sales-notification' && (
+                              <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-xs font-semibold text-indigo-900">
+                                Enterprise<span className="sr-only"> for automatic DecoNetwork purchases</span>
+                              </span>
+                            )}
+                          </div>
                           <p>{widget.description}</p>
                           {widget.available ? (
                             <Link
