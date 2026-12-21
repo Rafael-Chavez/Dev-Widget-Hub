@@ -35,6 +35,44 @@ export default function SalesNotificationPage() {
   const [settings, setSettings] = useState(defaults);
   const [sales, setSales] = useState<SaleNotice[]>([]);
   const [device, setDevice] = useState('desktop');
+  const [storeKey, setStoreKey] = useState('');
+  const [checkingUrl, setCheckingUrl] = useState('');
+  const [connection, setConnection] = useState<{ url: string; message: string; sales: SaleNotice[] }>();
+  const connectionRequest = useRef(0);
+  const normalizedStore = storeKey.trim().toLowerCase();
+  const validStore = /^[a-z0-9][a-z0-9-]{0,62}$/.test(normalizedStore);
+  const decoFeed = validStore
+    ? new URL('/api/deconetwork-sales?store=' + normalizedStore, window.location.origin).href : '';
+  const connectionResult = connection?.url === decoFeed ? connection : undefined;
+
+  async function checkConnection() {
+    const requestId = ++connectionRequest.current;
+    setCheckingUrl(decoFeed);
+    setConnection(undefined);
+    let message: string;
+    let feedSales: SaleNotice[] = [];
+    try {
+      const response = await fetch(decoFeed, { credentials: 'omit' });
+      if (response.status === 404) {
+        message = 'Store connection not found. Check the store key with your administrator.';
+      } else if (response.ok) {
+        const data = await response.json();
+        if (!Array.isArray(data?.sales)) throw new Error('Invalid sales feed');
+        feedSales = data.sales.filter((sale: SaleNotice) => typeof sale?.id === 'string' &&
+          typeof sale.product === 'string' && typeof sale.purchasedAt === 'string');
+        message = feedSales.length ? 'Connected. The preview shows recent completed purchases.' :
+          'Connected. There are no eligible recent purchases yet.';
+      } else {
+        message = 'The order connection is unavailable. Check the server setup and API access.';
+      }
+    } catch {
+      message = 'Could not check the connection. Try again.';
+    }
+    if (requestId === connectionRequest.current) {
+      setConnection({ url: decoFeed, message, sales: feedSales });
+      setCheckingUrl('');
+    }
+  }
   const [sample] = useState<SaleNotice[]>(() => [
     { id: 'example-tote', product: 'Canvas Market Tote', purchasedAt: new Date(Date.now() - 600000).toISOString() },
     { id: 'example-shirt', product: 'Printed Studio Tee', purchasedAt: new Date(Date.now() - 3600000).toISOString() },
@@ -66,8 +104,11 @@ export default function SalesNotificationPage() {
   const feedValid = Boolean(publicHttpsUrl(settings.feedUrl));
   const invalidOptionalUrl = settings.source === 'manual' && eligibleSales.some((sale) =>
     [sale.url, sale.image].some((value) => value?.trim() && !publicHttpsUrl(value)));
-  const embed = invalidOptionalUrl ? '' : salesNotificationEmbed(settings, publishableSales);
-  const previewSales = settings.source === 'manual' && publishableSales.length ? publishableSales : sample;
+  const resolvedSettings = settings.source === 'deconetwork' ? { ...settings, feedUrl: decoFeed } : settings;
+  const embed = invalidOptionalUrl ? '' : salesNotificationEmbed(resolvedSettings, publishableSales);
+  const sourceSales = settings.source === 'deconetwork' ? connectionResult?.sales :
+    settings.source === 'manual' ? publishableSales : undefined;
+  const previewSales = sourceSales?.length ? sourceSales : sample;
   const previewPage = `<main style="background:#e8eef5;color:#152646;min-height:100vh;box-sizing:border-box;padding:24px;font:1rem/1.55 system-ui">
     <div style="max-width:520px;margin:auto">
       <p style="font-weight:800;letter-spacing:.04em">FIELD &amp; FORM</p>
@@ -87,7 +128,8 @@ export default function SalesNotificationPage() {
     title="Sales Notification"
     description="Show recent purchases as lightweight storefront alerts."
     embed={embed}
-    emptyEmbedHint={settings.source === 'feed' ? 'Enter a public HTTPS sales feed URL.' :
+    emptyEmbedHint={settings.source === 'deconetwork' ? 'Enter your configured store key on the HTTPS deployment.' :
+      settings.source === 'feed' ? 'Enter a public HTTPS sales feed URL.' :
       invalidOptionalUrl ? 'Use HTTPS URLs for product links and images.' : 'Add a product and its purchase time to generate your embed.'}
     previewPage={previewPage}
     previewHint={previewSales === sample
@@ -115,6 +157,7 @@ export default function SalesNotificationPage() {
         <Field label="Get purchases from">
           <select className={widgetField} value={settings.source} onChange={(event) => updateSetting('source', event.target.value as SalesSettings['source'])}>
             <option value="manual">Manually entered purchases</option>
+            <option value="deconetwork">DecoNetwork</option>
             <option value="feed">Public sales feed</option>
           </select>
         </Field>
@@ -139,12 +182,22 @@ export default function SalesNotificationPage() {
               onClick={() => setSales((current) => current.filter(({ id }) => id !== sale.id))}>Remove</button>
           </fieldset>)}
           <button type="button" className={secondaryButton} onClick={addSale} disabled={sales.length >= 100}>Add purchase</button>
+        </> : settings.source === 'deconetwork' ? <>
+          <Field label="DecoNetwork store key">
+            <input className={widgetField} value={storeKey} maxLength={63} placeholder="your-store"
+              aria-invalid={Boolean(storeKey.trim()) && !validStore}
+              onChange={(event) => setStoreKey(event.target.value)} />
+          </Field>
+          <p className="text-sm text-slate-600">Use the public store key your administrator configured. Alerts show paid storefront orders. API credentials stay on the server.</p>
+          <button type="button" className={secondaryButton} disabled={!decoFeed || checkingUrl === decoFeed}
+            onClick={checkConnection}>{checkingUrl === decoFeed ? 'Checking…' : 'Check connection'}</button>
+          <p role="status" className="text-sm text-slate-600 empty:hidden">{connectionResult?.message}</p>
         </> : <>
           <Field label="Public HTTPS feed URL">
             <input className={widgetField} type="url" value={settings.feedUrl} aria-invalid={Boolean(settings.feedUrl.trim()) && !feedValid}
               placeholder="https://your-store.com/recent-sales.json" onChange={(event) => updateSetting('feedUrl', event.target.value)} />
           </Field>
-          <p className="text-sm text-slate-600">The embed checks this feed every minute. For DecoNetwork, use a separate server-side connection to publish completed purchases. Keep API credentials and customer information out of the public feed.</p>
+          <p className="text-sm text-slate-600">The embed checks this feed every minute. Keep API credentials and customer information out of the public feed.</p>
           <details className="text-sm text-slate-700">
             <summary className="cursor-pointer font-semibold">Feed format</summary>
             <p className="mt-2">Return JSON with up to 100 recent purchases, newest first. Use a stable ID for each alert and an ISO timestamp with a time zone. Optional HTTPS links go in <code>url</code> and <code>image</code>. If the feed is on a different domain, allow requests from your storefront origin.</p>
